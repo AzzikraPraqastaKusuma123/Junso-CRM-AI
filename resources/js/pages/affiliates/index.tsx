@@ -29,6 +29,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AffiliateTrackingLinksSection } from "@/components/affiliate-tracking-links";
 import type { AffiliateTrackingLinksData } from "@/components/affiliate-tracking-links";
+import { TikTokAffiliatePlatformHub } from "@/components/tiktok-affiliate-platform-hub";
 import { btn, InfoTip, PageHeader, SectionCard } from "@/components/ui";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { Paginated, SharedProps } from "@/types";
@@ -908,6 +909,19 @@ export default function AffiliatesIndex() {
                         </div>
                     </div>
                 </div>
+
+                {/* Pusat Kendali Platform TikTok Affiliate (5 Tab: Open Collab, Target Collab, Sampel, Cari Kreator, Inbox DM) */}
+                <TikTokAffiliatePlatformHub
+                    canManage={canManage}
+                    canViewFinancials={canViewFinancials}
+                    tiktokConnected={tiktokStatus.tiktok_connected}
+                    shopName={tiktokStatus.shop_name}
+                    onCreatorImported={() =>
+                        router.reload({
+                            only: ["submissions", "summary", "tiktokPerformance"],
+                        })
+                    }
+                />
 
                 {/* Cek Cepat @username TikTok Affiliate (Followers, Viewers dan GMV) */}
                 {canManage && (

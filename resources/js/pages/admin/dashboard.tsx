@@ -20,6 +20,10 @@ import type { AdminAlertsSummary, SharedProps } from "@/types";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
+import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
+import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
+import { MetaCommandCard } from "@/components/meta-command-card";
+import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
 
 type AdminDashboardProps = SharedProps & {
     channels: Array<{
@@ -74,6 +78,8 @@ type AdminDashboardProps = SharedProps & {
         };
     };
     liveMonitor?: LiveMonitorData;
+    tiktokAffiliate?: TikTokAffiliateDashboardData;
+    metaSuite?: MetaSuiteDashboardData;
     securityStats: {
         total_users: number;
         active_users: number;
@@ -125,6 +131,8 @@ function humanEventLabel(event: string): string {
             return "Sandi Salah";
         case "inactive_blocked":
             return "Akun Nonaktif";
+        case "not_app_blocked":
+            return "Ditolak di Aplikasi HP";
         case "password_changed":
             return "Ganti Sandi";
         case "logout":
@@ -142,6 +150,8 @@ export default function AdminDashboard() {
         systemAlerts,
         tokenMonitor,
         liveMonitor,
+        tiktokAffiliate,
+        metaSuite,
         securityStats,
         recentAuditLogs,
         recentSyncLogs,
@@ -291,6 +301,24 @@ export default function AdminDashboard() {
                 )}
 
                 {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+
+                {tiktokAffiliate && (
+                    <TikTokAffiliateCard
+                        data={tiktokAffiliate}
+                        canManage={true}
+                        showNotShortcut={false}
+                        showChannelsShortcut={true}
+                    />
+                )}
+
+                {metaSuite && (
+                    <MetaCommandCard
+                        data={metaSuite}
+                        canManageSettings={true}
+                        canManageCapi={true}
+                        canToggleCampaign={false}
+                    />
+                )}
 
                 {/* 4 Ringkasan Sistem dan Keamanan */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">

@@ -11,6 +11,7 @@ import {
     ShieldCheck,
     ShoppingBag,
     Sparkles,
+    Video,
     Wifi,
     X,
     type LucideIcon,
@@ -308,12 +309,38 @@ export function ActivityFeedList({
             ) : (
                 <ul className="max-h-80 space-y-0.5 overflow-y-auto">
                     {feed.items.map((item) => {
+                        const action = item.action ?? "";
+                        const isAssistantRoomNotif = action.startsWith(
+                            "not.assistant.",
+                        );
+                        const isAssistantLive =
+                            action === "not.assistant.live_start" ||
+                            action === "not.assistant.live_end";
+                        const isAssistantVideo =
+                            action === "not.assistant.content" ||
+                            action === "not.assistant.video_draft";
                         const isBriefingNotif =
                             item.link === "#open-assistant-briefing" ||
-                            item.module === "Asisten AI";
+                            item.module === "Asisten AI" ||
+                            isAssistantRoomNotif;
+                        const moduleLabel = isAssistantLive
+                            ? "LIVE"
+                            : isAssistantVideo
+                              ? "Konten Video"
+                              : isAssistantRoomNotif
+                                ? "Asisten Junso"
+                                : item.module;
                         const body = (
                             <>
-                                {isBriefingNotif ? (
+                                {isAssistantLive ? (
+                                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white shadow-2xs">
+                                        <Radio className="h-3.5 w-3.5" />
+                                    </span>
+                                ) : isAssistantVideo ? (
+                                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-navy text-sky-200 shadow-2xs">
+                                        <Video className="h-3.5 w-3.5" />
+                                    </span>
+                                ) : isBriefingNotif ? (
                                     <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-navy text-amber-300 shadow-2xs">
                                         <Sparkles className="h-3.5 w-3.5" />
                                     </span>
@@ -328,7 +355,7 @@ export function ActivityFeedList({
                                                 : item.actor}
                                         </strong>{" "}
                                         <span className="text-text-muted">
-                                            · {item.module}
+                                            · {moduleLabel}
                                         </span>
                                     </span>
                                     <span className="mt-0.5 block text-[12px] leading-snug text-text-primary">
@@ -421,9 +448,25 @@ export function ActivityToast({
     stacked?: boolean;
 }) {
     if (!item) return null;
+    const action = item.action ?? "";
+    const isAssistantRoomNotif = action.startsWith("not.assistant.");
+    const isAssistantLive =
+        action === "not.assistant.live_start" ||
+        action === "not.assistant.live_end";
+    const isAssistantVideo =
+        action === "not.assistant.content" ||
+        action === "not.assistant.video_draft";
     const isBriefing =
         item.link === "#open-assistant-briefing" ||
-        item.module === "Asisten AI";
+        item.module === "Asisten AI" ||
+        isAssistantRoomNotif;
+    const moduleLabel = isAssistantLive
+        ? "LIVE"
+        : isAssistantVideo
+          ? "Konten Video"
+          : isAssistantRoomNotif
+            ? "Asisten Junso"
+            : item.module;
     return (
         <div
             role="status"
@@ -438,7 +481,15 @@ export function ActivityToast({
             }`}
         >
             <div className="flex items-start gap-2.5">
-                {isBriefing ? (
+                {isAssistantLive ? (
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white ring-1 ring-white/25">
+                        <Radio className="h-3.5 w-3.5" />
+                    </span>
+                ) : isAssistantVideo ? (
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/15 text-sky-200 ring-1 ring-white/20">
+                        <Video className="h-3.5 w-3.5" />
+                    </span>
+                ) : isBriefing ? (
                     <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/15 text-amber-300 ring-1 ring-white/20">
                         <Sparkles className="h-3.5 w-3.5" />
                     </span>
@@ -464,7 +515,7 @@ export function ActivityToast({
                         className={`text-[12px] font-semibold ${isBriefing ? "text-white" : "text-text-primary"}`}
                     >
                         {isBriefing ? "Asisten Junso" : item.actor} ·{" "}
-                        {item.module}
+                        {moduleLabel}
                     </p>
                     <p
                         className={`mt-0.5 text-[12px] leading-snug ${isBriefing ? "text-white/90" : "text-text-primary"}`}
@@ -473,7 +524,9 @@ export function ActivityToast({
                     </p>
                     {isBriefing && (
                         <span className="mt-1.5 inline-block text-[11px] font-semibold text-amber-300">
-                            Klik untuk buka laporan lengkap →
+                            {isAssistantRoomNotif
+                                ? "Klik untuk buka di Asisten Junso →"
+                                : "Klik untuk buka laporan lengkap →"}
                         </span>
                     )}
                 </button>

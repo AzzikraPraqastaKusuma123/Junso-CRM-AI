@@ -221,6 +221,7 @@ export type PermissionOption = {
 export type ActivityItem = {
     id: number;
     module: string;
+    action?: string | null;
     message: string;
     actor: string;
     actor_role: string | null;

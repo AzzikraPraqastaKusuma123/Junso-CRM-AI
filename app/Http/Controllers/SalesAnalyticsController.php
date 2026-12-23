@@ -131,6 +131,12 @@ class SalesAnalyticsController extends Controller
             $session->products()->sync($this->productSync($data));
         });
 
+        try {
+            app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+        } catch (Throwable) {
+            // Jangan gagalkan simpan LIVE bila feed grup sedang sibuk.
+        }
+
         return back()->with('success', 'Sesi Live tersimpan.');
     }
 
@@ -212,6 +218,12 @@ class SalesAnalyticsController extends Controller
         }
 
         if ($summaries !== []) {
+            try {
+                app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+            } catch (Throwable) {
+                // Jangan gagalkan hasil sinkron bila notifikasi grup sedang sibuk.
+            }
+
             $suffix = $errors !== [] ? ' | Kendala sebagian: '.implode('; ', $errors) : '.';
 
             return back()->with('success', 'Sinkron real-time selesai: '.implode(' · ', $summaries).$suffix);
@@ -259,6 +271,12 @@ class SalesAnalyticsController extends Controller
             ]);
             $post->products()->sync($this->productSync($data));
         });
+
+        try {
+            app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+        } catch (Throwable) {
+            // Jangan gagalkan simpan konten bila feed grup sedang sibuk.
+        }
 
         return back()->with('success', 'Konten tersimpan.');
     }

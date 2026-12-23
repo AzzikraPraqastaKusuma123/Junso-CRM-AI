@@ -141,6 +141,20 @@ export function AssistantWidget({
     const seenKey = `junso.assistant.briefing.${userId}`;
     const expandKey = `junso.assistant.fullscreen.${userId}`;
     const [open, setOpen] = useState(false);
+    // HP: tombol asisten bersembunyi saat halaman digulir ke bawah agar tidak menutupi isi,
+    // dan muncul lagi saat digulir ke atas.
+    const [fabTucked, setFabTucked] = useState(false);
+    useEffect(() => {
+        let last = window.scrollY;
+        const onScroll = () => {
+            const y = window.scrollY;
+            if (Math.abs(y - last) < 8) return;
+            setFabTucked(y > last && y > 120);
+            last = y;
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        return () => window.removeEventListener("scroll", onScroll);
+    }, []);
     const [expanded, setExpanded] = useState(false);
     const [messages, setMessages] = useState<Message[]>([]);
     const [context, setContext] = useState<Record<string, unknown>>({});
@@ -680,7 +694,11 @@ export function AssistantWidget({
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim")
                             ? "hidden md:right-4 md:bottom-4 md:inline-flex md:h-11 md:w-11"
-                            : "right-3.5 bottom-[5.25rem] inline-flex h-[52px] w-[52px] md:right-6 md:bottom-6 md:h-[56px] md:w-[56px]"
+                            : `right-3 bottom-[5.5rem] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-[56px] md:w-[56px] ${
+                                  fabTucked
+                                      ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
+                                      : ""
+                              }`
                     }`}
                 >
                     <span className="relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-white/25">

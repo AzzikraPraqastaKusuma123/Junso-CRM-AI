@@ -482,4 +482,30 @@ class NotAppTest extends TestCase
         $this->assertNotSame('token-lama', $fresh->remember_token);
         $this->assertStringContainsString($fresh->remember_token, $response->getCookie($recaller)->getValue());
     }
+
+    public function test_asisten_junso_live_and_video_push_notifies_both_owner_and_karyawan(): void
+    {
+        $this->subscribe($this->owner);
+        $this->subscribe($this->budi);
+        $this->subscribe($this->sari);
+
+        $groups = app(\App\Services\Not\NotGroupService::class);
+        $groups->ensure();
+        app(NotPushNotifier::class)->flush();
+        $this->pushed = [];
+
+        $daily = $groups->room(\App\Services\Not\NotGroupService::DAILY);
+        $this->assertNotNull($daily);
+        $this->assertSame('Asisten Junso', $daily->title);
+
+        $msg = $groups->post($daily, "LIVE Dimulai · TikTok\nHost: Host Junso — \"Flash Sale\"\nLink LIVE: https://www.tiktok.com/@junso/live");
+        app(NotPushNotifier::class)->flush();
+
+        // Pembuat grup (Owner) DAN seluruh Karyawan menerima push notification berjudul "Asisten Junso" (bukan "Owner:").
+        $this->assertEqualsCanonicalizing([$this->owner->id, $this->budi->id, $this->sari->id], $this->pushedTo());
+        $payload = $this->pushed[0]['payload'];
+        $this->assertSame('Asisten Junso', $payload['title']);
+        $this->assertStringStartsWith('LIVE Dimulai · TikTok', $payload['body']);
+        $this->assertSame('/tasks?app=not&task='.$daily->id.'&msg='.$msg->id, $payload['url']);
+    }
 }

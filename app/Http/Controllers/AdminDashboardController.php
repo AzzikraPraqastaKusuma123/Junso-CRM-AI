@@ -13,7 +13,9 @@ use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
+use App\Services\Social\MetaPlatformSuiteService;
 use App\Services\SystemAlertService;
+use App\Services\TikTokAffiliatePlatformService;
 use App\Services\TokenMonitorService;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -106,6 +108,10 @@ class AdminDashboardController extends Controller
             'tokenMonitor' => $tokens->summaryForDashboard(),
             // Pantauan LIVE & konten (tanpa rupiah untuk Administrator).
             'liveMonitor' => app(LiveMonitorService::class)->dashboard((bool) auth()->user()?->canViewFinancialReports()),
+            // Pantauan dan kendali TikTok Shop Affiliate (tanpa rupiah untuk Administrator).
+            'tiktokAffiliate' => app(TikTokAffiliatePlatformService::class)->dashboardWidget(false),
+            // Pantauan dan kendali Ekosistem Meta (tanpa rupiah untuk Administrator).
+            'metaSuite' => app(MetaPlatformSuiteService::class)->dashboardWidget(false),
             'securityStats' => $securityStats,
             'recentAuditLogs' => $recentAuditLogs,
             'recentSyncLogs' => $recentSyncLogs,

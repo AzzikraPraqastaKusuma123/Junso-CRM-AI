@@ -58,6 +58,7 @@ import {
     useActivityFeed,
 } from "@/components/activity-feed";
 import { AssistantWidget } from "@/components/assistant-widget";
+import { MobileSystemNotice } from "@/components/mobile-system-notice";
 import { CommandPalette } from "@/components/command-palette";
 import { PageTourButton } from "@/components/page-tour";
 import { SearchResults, useGlobalSearch } from "@/components/global-search";
@@ -1145,6 +1146,28 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         >
                             <X className="h-5 w-5" />
                         </button>
+                        {/* HP: tombol suara notifikasi pindah ke sini agar header tidak padat. */}
+                        <button
+                            type="button"
+                            onClick={toggleSound}
+                            className="absolute top-3.5 right-11 z-20 rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                            aria-label={
+                                soundEnabled
+                                    ? "Bisukan suara notifikasi"
+                                    : "Aktifkan suara notifikasi"
+                            }
+                            title={
+                                soundEnabled
+                                    ? "Suara notifikasi aktif"
+                                    : "Suara notifikasi dibisukan"
+                            }
+                        >
+                            {soundEnabled ? (
+                                <Volume2 className="h-5 w-5" />
+                            ) : (
+                                <VolumeX className="h-5 w-5 opacity-60" />
+                            )}
+                        </button>
                         {renderSidebar("full")}
                     </aside>
                 </div>
@@ -1250,7 +1273,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         ? "Bisukan suara notifikasi"
                                         : "Aktifkan suara notifikasi"
                                 }
-                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary sm:p-2"
+                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary max-md:hidden sm:p-2"
                             >
                                 {soundEnabled ? (
                                     <Volume2 className="h-[18px] w-[18px]" />
@@ -1765,6 +1788,56 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             : "mx-auto w-full max-w-[1440px] flex-1 px-3 pt-3 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-5 md:pb-24 lg:px-8 lg:pt-6"
                     }
                 >
+                    {/* HP: dua kotak peringatan di bawah diringkas jadi satu baris kecil yang bisa diketuk. */}
+                    {(role === "administrator" || role === "owner") && (
+                        <MobileSystemNotice
+                            isAdmin={role === "administrator"}
+                            alert={
+                                openSystemAlertsCount > 0 &&
+                                !url.startsWith("/admin/alerts") &&
+                                liveAdminAlerts?.alerts[0]
+                                    ? {
+                                          count: openSystemAlertsCount,
+                                          critical:
+                                              liveAdminAlerts.critical_count > 0,
+                                          title: liveAdminAlerts.alerts[0].title,
+                                          channelName:
+                                              liveAdminAlerts.alerts[0]
+                                                  .channel_name,
+                                          message:
+                                              liveAdminAlerts.alerts[0].message,
+                                          actionUrl:
+                                              liveAdminAlerts.alerts[0]
+                                                  .action_url ?? null,
+                                      }
+                                    : null
+                            }
+                            api={
+                                apiStatus &&
+                                !apiStatus.all_connected &&
+                                !apiBannerDismissed &&
+                                !url.startsWith("/settings")
+                                    ? {
+                                          disconnected:
+                                              apiStatus.disconnected_count,
+                                          total: apiStatus.total,
+                                          names: apiStatus.disconnected_names,
+                                      }
+                                    : null
+                            }
+                            onDismissApi={() => {
+                                setApiBannerDismissed(true);
+                                try {
+                                    window.sessionStorage.setItem(
+                                        "junso.banner.api.dismissed",
+                                        "1",
+                                    );
+                                } catch {
+                                    // Abaikan.
+                                }
+                            }}
+                        />
+                    )}
                     {apiStatus &&
                         !apiStatus.all_connected &&
                         !apiBannerDismissed &&
@@ -1772,7 +1845,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         !url.startsWith("/settings") && (
                             <div
                                 role="status"
-                                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
+                                className="mb-3 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 md:flex"
                             >
                                 <div className="flex min-w-0 flex-1 items-center gap-2">
                                     <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
@@ -1858,7 +1931,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         liveAdminAlerts?.alerts[0] && (
                             <div
                                 role="alert"
-                                className={`mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs ${
+                                className={`mb-3 hidden flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs md:flex ${
                                     liveAdminAlerts.critical_count > 0
                                         ? "border-rose-300 bg-rose-50 text-rose-950"
                                         : "border-amber-300 bg-amber-50 text-amber-950"

@@ -208,6 +208,9 @@ type ModalState =
     | { kind: "edit"; item: ScheduleItem }
     | null;
 
+type FocusSection = "all" | "tasks" | "assistant" | "technical";
+type AiCategoryFilter = "all" | "report" | "live" | "content" | "stock";
+
 export function ScheduleBoard({
     schedule,
     isOwner,
@@ -226,7 +229,23 @@ export function ScheduleBoard({
     onOpenTask: (taskId: number, messageId?: number | null) => void;
 }) {
     const [modal, setModal] = useState<ModalState>(null);
+    const [focusSection, setFocusSection] = useState<FocusSection>("all");
+    const [aiCategory, setAiCategory] = useState<AiCategoryFilter>("all");
+    const [detail, setDetail] = useState<DayDetailModal>(null);
     const canEdit = schedule.can_edit ?? isOwner;
+
+    const assistantReports = schedule.assistant_reports ?? [];
+    const technicalIssues = schedule.technical_issues ?? [];
+
+    const filteredAiReports = useMemo(() => {
+        if (aiCategory === "all") return assistantReports;
+        if (aiCategory === "report") {
+            return assistantReports.filter(
+                (r) => r.kind === "daily_report" || r.kind === "evening_recap",
+            );
+        }
+        return assistantReports.filter((r) => r.kind === aiCategory);
+    }, [assistantReports, aiCategory]);
 
     const go = (patch: Record<string, string | number>) => {
         router.get(
@@ -260,10 +279,20 @@ export function ScheduleBoard({
             ? schedule.today
             : schedule.from;
 
+    const showTasks = focusSection === "all" || focusSection === "tasks";
+    const showAssistant =
+        focusSection === "all" || focusSection === "assistant";
+    const showTechnical =
+        focusSection === "all" || focusSection === "technical";
+    const totalAll =
+        schedule.items.length +
+        assistantReports.length +
+        technicalIssues.length;
+
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            {/* Navigasi rentang & tombol input / hak akses */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3 py-2.5 sm:px-4">
+            {/* Baris 1: Navigasi tanggal, rentang Timeline, dan tombol input jadwal */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <button
                         type="button"
@@ -271,14 +300,14 @@ export function ScheduleBoard({
                             go({ from: addDays(schedule.from, -step) })
                         }
                         aria-label="Sebelumnya"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:border-navy/35 hover:text-navy"
                     >
                         <ChevronLeft className="h-4 w-4" />
                     </button>
                     <button
                         type="button"
                         onClick={() => go({ from: schedule.today })}
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted"
+                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
                     >
                         Minggu ini
                     </button>
@@ -288,7 +317,7 @@ export function ScheduleBoard({
                             go({ from: addDays(schedule.from, step) })
                         }
                         aria-label="Berikutnya"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:border-navy/35 hover:text-navy"
                     >
                         <ChevronRight className="h-4 w-4" />
                     </button>
@@ -300,7 +329,7 @@ export function ScheduleBoard({
 
                 <div className="flex flex-wrap items-center gap-2">
                     {schedule.mode === "timeline" && (
-                        <div className="inline-flex rounded-lg border border-border-subtle bg-surface-muted/60 p-0.5">
+                        <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted/70 p-0.5">
                             {[
                                 { v: 7, l: "1 minggu" },
                                 { v: 14, l: "2 minggu" },
@@ -310,9 +339,9 @@ export function ScheduleBoard({
                                     key={o.v}
                                     type="button"
                                     onClick={() => go({ span: o.v })}
-                                    className={`h-7 rounded-md px-2.5 text-xs font-medium ${
+                                    className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-colors ${
                                         schedule.span === o.v
-                                            ? "bg-surface text-text-primary shadow-xs"
+                                            ? "bg-navy text-white shadow-2xs"
                                             : "text-text-muted hover:text-text-primary"
                                     }`}
                                 >
@@ -321,7 +350,6 @@ export function ScheduleBoard({
                             ))}
                         </div>
                     )}
-                    <Legend />
 
                     {canEdit ? (
                         <button
@@ -332,21 +360,21 @@ export function ScheduleBoard({
                                     defaultDate: defaultCreateDate,
                                 })
                             }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-navy px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
                         >
                             <Plus className="h-3.5 w-3.5" />
                             Input Jadwal
                         </button>
                     ) : (
                         <div className="flex items-center gap-1.5">
-                            <span className="inline-flex h-8 items-center gap-1 rounded-lg bg-surface-muted px-2.5 text-[11px] font-semibold text-text-muted">
+                            <span className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-muted px-2.5 text-[11px] font-semibold text-text-muted">
                                 <Lock className="h-3 w-3" />
                                 Lihat saja
                             </span>
                             <button
                                 type="button"
                                 onClick={() => requestAccess("schedule.manage")}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
                                 Minta akses
@@ -359,245 +387,8 @@ export function ScheduleBoard({
                 </div>
             </div>
 
-            {schedule.mode === "week" ? (
-                <WeekView
-                    schedule={schedule}
-                    canEdit={canEdit}
-                    onOpenTask={onOpenTask}
-                    onToggleDone={toggleDone}
-                    onCreateForDay={(day) =>
-                        setModal({ kind: "create", defaultDate: day })
-                    }
-                    onEdit={(item) => setModal({ kind: "edit", item })}
-                />
-            ) : (
-                <TimelineView
-                    schedule={schedule}
-                    canEdit={canEdit}
-                    onOpenTask={onOpenTask}
-                    onCreate={() =>
-                        setModal({
-                            kind: "create",
-                            defaultDate: defaultCreateDate,
-                        })
-                    }
-                    onEdit={(item) => setModal({ kind: "edit", item })}
-                />
-            )}
-
-            {modal?.kind === "create" && (
-                <ScheduleFormModal
-                    mode="create"
-                    defaultDate={modal.defaultDate}
-                    employees={employees}
-                    currentUserId={currentUserId}
-                    categories={categories}
-                    priorities={priorities}
-                    onClose={() => setModal(null)}
-                />
-            )}
-            {modal?.kind === "edit" && (
-                <ScheduleFormModal
-                    mode="edit"
-                    item={modal.item}
-                    employees={employees}
-                    currentUserId={currentUserId}
-                    categories={categories}
-                    priorities={priorities}
-                    onClose={() => setModal(null)}
-                />
-            )}
-        </div>
-    );
-}
-
-function Legend() {
-    return (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-text-muted">
-            {LEGEND.map((l) => (
-                <span
-                    key={l.status}
-                    className="inline-flex items-center gap-1.5"
-                >
-                    <span
-                        className={`h-2.5 w-2.5 rounded-sm ${STATUS_SWATCH[l.status]}`}
-                    />
-                    {l.label}
-                </span>
-            ))}
-            <span className="inline-flex items-center gap-1.5">
-                <span
-                    className="h-2.5 w-2.5 rounded-sm border border-rose-300"
-                    style={OVERDUE_STRIPES}
-                />
-                Terlambat
-            </span>
-        </div>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Minggu Ini: to-do & jadwal per hari, Senin sampai Minggu.
-// ---------------------------------------------------------------------------
-
-function assistantKindBadge(kind: string): string {
-    switch (kind) {
-        case "daily_report":
-            return "border-navy/20 bg-indigo-50 text-navy";
-        case "evening_recap":
-            return "border-slate-200 bg-slate-100 text-slate-700";
-        case "live":
-            return "border-rose-200 bg-rose-50 text-rose-700";
-        case "content":
-            return "border-sky-200 bg-sky-50 text-sky-800";
-        case "stock":
-            return "border-amber-200 bg-amber-50 text-amber-800";
-        default:
-            return "border-border-subtle bg-surface-muted text-text-secondary";
-    }
-}
-
-function techRoleBadge(role: string): string {
-    if (role === "administrator") {
-        return "border-navy/25 bg-navy text-white";
-    }
-    if (role === "owner") {
-        return "border-indigo-200 bg-indigo-50 text-navy";
-    }
-    return "border-border-subtle bg-surface-muted text-text-secondary";
-}
-
-function assistantExcerpt(rep: ScheduleAssistantReport): string {
-    const lines = rep.body
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-    if (lines.length === 0) return "";
-    const normTitle = rep.title.trim().toLowerCase();
-    const first = lines[0].toLowerCase();
-    const bodyLines =
-        first === normTitle || first.startsWith(normTitle)
-            ? lines.slice(1)
-            : lines;
-    return bodyLines.slice(0, 2).join(" · ");
-}
-
-type DayDetailModal =
-    | { kind: "assistant"; item: ScheduleAssistantReport }
-    | { kind: "technical"; item: ScheduleTechnicalIssue }
-    | null;
-
-function WeekView({
-    schedule,
-    canEdit,
-    onOpenTask,
-    onToggleDone,
-    onCreateForDay,
-    onEdit,
-}: {
-    schedule: SchedulePayload;
-    canEdit: boolean;
-    onOpenTask: (id: number, messageId?: number | null) => void;
-    onToggleDone: (item: ScheduleItem) => void;
-    onCreateForDay: (day: string) => void;
-    onEdit: (item: ScheduleItem) => void;
-}) {
-    const days = useMemo(
-        () => Array.from({ length: 7 }, (_, i) => addDays(schedule.from, i)),
-        [schedule.from],
-    );
-    const scrollRef = useRef<HTMLDivElement | null>(null);
-    const [focusSection, setFocusSection] = useState<
-        "all" | "tasks" | "assistant" | "technical"
-    >("all");
-    const [aiCategory, setAiCategory] = useState<
-        "all" | "report" | "live" | "content" | "stock"
-    >("all");
-    const [detail, setDetail] = useState<DayDetailModal>(null);
-
-    const assistantReports = schedule.assistant_reports ?? [];
-    const technicalIssues = schedule.technical_issues ?? [];
-
-    const filteredAiReports = useMemo(() => {
-        if (aiCategory === "all") return assistantReports;
-        if (aiCategory === "report") {
-            return assistantReports.filter(
-                (r) => r.kind === "daily_report" || r.kind === "evening_recap",
-            );
-        }
-        return assistantReports.filter((r) => r.kind === aiCategory);
-    }, [assistantReports, aiCategory]);
-
-    // Kelompokkan laporan Asisten AI & Masalah Teknis per tanggal WIB agar langsung tampil di kotak harian.
-    const aiByDay = useMemo(() => {
-        const map = new Map<string, ScheduleAssistantReport[]>();
-        const sorted = [...filteredAiReports].sort((a, b) =>
-            a.time_wib === b.time_wib
-                ? a.id - b.id
-                : a.time_wib.localeCompare(b.time_wib),
-        );
-        for (const rep of sorted) {
-            const list = map.get(rep.date_wib) ?? [];
-            list.push(rep);
-            map.set(rep.date_wib, list);
-        }
-        return map;
-    }, [filteredAiReports]);
-
-    const techByDay = useMemo(() => {
-        const map = new Map<string, ScheduleTechnicalIssue[]>();
-        const sorted = [...technicalIssues].sort((a, b) =>
-            a.time_wib === b.time_wib
-                ? a.id - b.id
-                : a.time_wib.localeCompare(b.time_wib),
-        );
-        for (const iss of sorted) {
-            const list = map.get(iss.date_wib) ?? [];
-            list.push(iss);
-            map.set(iss.date_wib, list);
-        }
-        return map;
-    }, [technicalIssues]);
-
-    // Di HP hari-hari tersusun ke bawah: langsung tampilkan hari ini.
-    useEffect(() => {
-        const box = scrollRef.current;
-        const today = box?.querySelector<HTMLElement>("[data-today='1']");
-        if (box && today && window.innerWidth < 1280) {
-            box.scrollTop = Math.max(0, today.offsetTop - 12);
-        }
-    }, [schedule.from]);
-
-    const showTasks = focusSection === "all" || focusSection === "tasks";
-    const showAssistant =
-        focusSection === "all" || focusSection === "assistant";
-    const showTechnical =
-        focusSection === "all" || focusSection === "technical";
-    const totalAll =
-        schedule.items.length +
-        assistantReports.length +
-        technicalIssues.length;
-
-    const emptyLabel = (isPast: boolean): string => {
-        if (focusSection === "tasks") {
-            return isPast ? "Tidak ada tugas" : "Belum ada tugas";
-        }
-        if (focusSection === "assistant") {
-            return "Tidak ada laporan AI";
-        }
-        if (focusSection === "technical") {
-            return "Tidak ada kendala IT";
-        }
-        return isPast ? "Tidak ada aktivitas" : "Belum ada jadwal";
-    };
-
-    return (
-        <div
-            ref={scrollRef}
-            className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-surface-muted/30 p-3 sm:p-4"
-        >
-            {/* Bar filter kotak harian + pintasan buka grup Asisten AI & Masalah Teknis */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Baris 2: Filter terpadu (Minggu Ini & Timeline) + pintasan grup */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 bg-surface-muted/30 px-3 py-2 sm:px-4">
                 <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                     {(
                         [
@@ -613,7 +404,7 @@ function WeekView({
                             },
                             {
                                 key: "assistant",
-                                label: "Asisten AI",
+                                label: "Asisten Junso",
                                 count: assistantReports.length,
                             },
                             {
@@ -678,37 +469,422 @@ function WeekView({
                         )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {schedule.assistant_room_id && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                onOpenTask(schedule.assistant_room_id!)
-                            }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
-                        >
-                            <GroupRoomAvatar type="daily_assistant" size={16} />
-                            <span>Asisten AI</span>
-                            <ArrowUpRight className="h-3 w-3 opacity-70" />
-                        </button>
-                    )}
-                    {schedule.technical_room_id && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                onOpenTask(schedule.technical_room_id!)
-                            }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-teal-600/40 hover:text-teal-800"
-                        >
-                            <GroupRoomAvatar type="tech_support" size={16} />
-                            <span>Masalah Teknis</span>
-                            <ArrowUpRight className="h-3 w-3 opacity-70" />
-                        </button>
-                    )}
+                <div className="flex flex-wrap items-center gap-2">
+                    {showTasks && schedule.items.length > 0 && <Legend />}
+                    <div className="flex items-center gap-1.5">
+                        {schedule.assistant_room_id && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onOpenTask(schedule.assistant_room_id!)
+                                }
+                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                            >
+                                <GroupRoomAvatar
+                                    type="daily_assistant"
+                                    size={16}
+                                />
+                                <span>Asisten Junso</span>
+                                <ArrowUpRight className="h-3 w-3 opacity-70" />
+                            </button>
+                        )}
+                        {schedule.technical_room_id && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onOpenTask(schedule.technical_room_id!)
+                                }
+                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-teal-600/40 hover:text-teal-800"
+                            >
+                                <GroupRoomAvatar
+                                    type="tech_support"
+                                    size={16}
+                                />
+                                <span>Masalah Teknis</span>
+                                <ArrowUpRight className="h-3 w-3 opacity-70" />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
-            {/* 7 Kotak Harian (Senin sampai Minggu): Tugas + Laporan Asisten AI + Masalah Teknis */}
+            {schedule.mode === "week" ? (
+                <WeekView
+                    schedule={schedule}
+                    canEdit={canEdit}
+                    focusSection={focusSection}
+                    showTasks={showTasks}
+                    showAssistant={showAssistant}
+                    showTechnical={showTechnical}
+                    assistantReports={filteredAiReports}
+                    technicalIssues={technicalIssues}
+                    onOpenTask={onOpenTask}
+                    onOpenDetail={setDetail}
+                    onToggleDone={toggleDone}
+                    onCreateForDay={(day) =>
+                        setModal({ kind: "create", defaultDate: day })
+                    }
+                    onEdit={(item) => setModal({ kind: "edit", item })}
+                />
+            ) : (
+                <TimelineView
+                    schedule={schedule}
+                    canEdit={canEdit}
+                    focusSection={focusSection}
+                    showTasks={showTasks}
+                    showAssistant={showAssistant}
+                    showTechnical={showTechnical}
+                    assistantReports={filteredAiReports}
+                    technicalIssues={technicalIssues}
+                    onOpenTask={onOpenTask}
+                    onOpenDetail={setDetail}
+                    onCreate={() =>
+                        setModal({
+                            kind: "create",
+                            defaultDate: defaultCreateDate,
+                        })
+                    }
+                    onEdit={(item) => setModal({ kind: "edit", item })}
+                />
+            )}
+
+            {/* Panel detail bersama saat laporan Asisten Junso atau Masalah Teknis diklik dari Minggu Ini maupun Timeline */}
+            {detail?.kind === "assistant" && (
+                <SidePanel
+                    title={detail.item.title}
+                    description={`Grup Asisten Junso · ${detail.item.day_label} · ${detail.item.time_wib} WIB`}
+                    onClose={() => setDetail(null)}
+                    width="30rem"
+                >
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <GroupRoomAvatar
+                                    type="daily_assistant"
+                                    size={32}
+                                />
+                                <div>
+                                    <p className="text-xs font-semibold text-text-primary">
+                                        Asisten Junso
+                                    </p>
+                                    <p className="text-[11px] text-text-muted">
+                                        {detail.item.day_label} ·{" "}
+                                        {detail.item.time_wib} WIB
+                                    </p>
+                                </div>
+                            </div>
+                            <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${assistantKindBadge(detail.item.kind)}`}
+                            >
+                                {detail.item.kind_label}
+                            </span>
+                        </div>
+
+                        <div className="rounded-xl border border-border-subtle bg-surface p-4">
+                            <RichMessage
+                                text={detail.item.body}
+                                collapseAfter={60}
+                                className="text-[13px] leading-relaxed text-text-primary"
+                            />
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const target = detail.item;
+                                    setDetail(null);
+                                    onOpenTask(target.task_id, target.id);
+                                }}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                            >
+                                <span>Buka di Grup Asisten Junso</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                </SidePanel>
+            )}
+
+            {detail?.kind === "technical" && (
+                <SidePanel
+                    title={`Masalah Teknis · ${detail.item.sender_name}`}
+                    description={`Grup Masalah Teknis · ${detail.item.day_label} · ${detail.item.time_wib} WIB`}
+                    onClose={() => setDetail(null)}
+                    width="30rem"
+                >
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/80 bg-teal-50/45 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <GroupRoomAvatar
+                                    type="tech_support"
+                                    size={32}
+                                />
+                                <div>
+                                    <div className="flex items-center gap-1.5">
+                                        <p className="text-xs font-semibold text-text-primary">
+                                            {detail.item.sender_name}
+                                        </p>
+                                        <span
+                                            className={`rounded border px-1.5 py-px text-[10px] font-semibold ${techRoleBadge(detail.item.sender_role)}`}
+                                        >
+                                            {detail.item.sender_role_label}
+                                        </span>
+                                    </div>
+                                    <p className="text-[11px] text-text-muted">
+                                        {detail.item.day_label} ·{" "}
+                                        {detail.item.time_wib} WIB
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl border border-border-subtle bg-surface p-4">
+                            <RichMessage
+                                text={detail.item.message}
+                                collapseAfter={60}
+                                className="text-[13px] leading-relaxed text-text-primary"
+                            />
+                            {detail.item.has_attachment && (
+                                <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-2.5 py-1 text-xs text-text-secondary">
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                    <span>
+                                        {detail.item.attachment_name ||
+                                            "Lampiran file"}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const target = detail.item;
+                                    setDetail(null);
+                                    onOpenTask(target.task_id, target.id);
+                                }}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                            >
+                                <span>Buka di Grup Masalah Teknis</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                </SidePanel>
+            )}
+
+            {modal?.kind === "create" && (
+                <ScheduleFormModal
+                    mode="create"
+                    defaultDate={modal.defaultDate}
+                    employees={employees}
+                    currentUserId={currentUserId}
+                    categories={categories}
+                    priorities={priorities}
+                    onClose={() => setModal(null)}
+                />
+            )}
+            {modal?.kind === "edit" && (
+                <ScheduleFormModal
+                    mode="edit"
+                    item={modal.item}
+                    employees={employees}
+                    currentUserId={currentUserId}
+                    categories={categories}
+                    priorities={priorities}
+                    onClose={() => setModal(null)}
+                />
+            )}
+        </div>
+    );
+}
+
+function Legend() {
+    return (
+        <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-text-muted xl:flex">
+            {LEGEND.map((l) => (
+                <span
+                    key={l.status}
+                    className="inline-flex items-center gap-1.5"
+                >
+                    <span
+                        className={`h-2.5 w-2.5 rounded-sm ${STATUS_SWATCH[l.status]}`}
+                    />
+                    {l.label}
+                </span>
+            ))}
+            <span className="inline-flex items-center gap-1.5">
+                <span
+                    className="h-2.5 w-2.5 rounded-sm border border-rose-300"
+                    style={OVERDUE_STRIPES}
+                />
+                Terlambat
+            </span>
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Minggu Ini: 7 kotak harian (Senin sampai Minggu) berisi Tugas, Asisten Junso, dan Masalah Teknis.
+// ---------------------------------------------------------------------------
+
+function assistantKindBadge(kind: string): string {
+    switch (kind) {
+        case "daily_report":
+            return "border-navy/20 bg-indigo-50 text-navy";
+        case "evening_recap":
+            return "border-slate-200 bg-slate-100 text-slate-700";
+        case "live":
+            return "border-rose-200 bg-rose-50 text-rose-700";
+        case "content":
+            return "border-sky-200 bg-sky-50 text-sky-800";
+        case "stock":
+            return "border-amber-200 bg-amber-50 text-amber-800";
+        default:
+            return "border-border-subtle bg-surface-muted text-text-secondary";
+    }
+}
+
+function assistantCardAccent(kind: string): string {
+    switch (kind) {
+        case "daily_report":
+            return "border-l-navy border-indigo-200/80 bg-indigo-50/35 hover:border-indigo-300 hover:bg-indigo-50/75";
+        case "evening_recap":
+            return "border-l-slate-500 border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/70";
+        case "live":
+            return "border-l-rose-500 border-rose-200/80 bg-rose-50/35 hover:border-rose-300 hover:bg-rose-50/75";
+        case "content":
+            return "border-l-sky-600 border-sky-200/80 bg-sky-50/35 hover:border-sky-300 hover:bg-sky-50/75";
+        case "stock":
+            return "border-l-amber-500 border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80";
+        default:
+            return "border-l-navy/60 border-border-subtle bg-surface-muted/35 hover:border-navy/35 hover:bg-surface-muted/70";
+    }
+}
+
+function techRoleBadge(role: string): string {
+    if (role === "administrator") {
+        return "border-navy/25 bg-navy text-white";
+    }
+    if (role === "owner") {
+        return "border-indigo-200 bg-indigo-50 text-navy";
+    }
+    return "border-border-subtle bg-surface-muted text-text-secondary";
+}
+
+function assistantExcerpt(rep: ScheduleAssistantReport): string {
+    const lines = rep.body
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    if (lines.length === 0) return "";
+    const normTitle = rep.title.trim().toLowerCase();
+    const first = lines[0].toLowerCase();
+    const bodyLines =
+        first === normTitle || first.startsWith(normTitle)
+            ? lines.slice(1)
+            : lines;
+    return bodyLines.slice(0, 2).join(" · ");
+}
+
+type DayDetailModal =
+    | { kind: "assistant"; item: ScheduleAssistantReport }
+    | { kind: "technical"; item: ScheduleTechnicalIssue }
+    | null;
+
+function WeekView({
+    schedule,
+    canEdit,
+    focusSection,
+    showTasks,
+    showAssistant,
+    showTechnical,
+    assistantReports,
+    technicalIssues,
+    onOpenTask,
+    onOpenDetail,
+    onToggleDone,
+    onCreateForDay,
+    onEdit,
+}: {
+    schedule: SchedulePayload;
+    canEdit: boolean;
+    focusSection: FocusSection;
+    showTasks: boolean;
+    showAssistant: boolean;
+    showTechnical: boolean;
+    assistantReports: ScheduleAssistantReport[];
+    technicalIssues: ScheduleTechnicalIssue[];
+    onOpenTask: (id: number, messageId?: number | null) => void;
+    onOpenDetail: (detail: DayDetailModal) => void;
+    onToggleDone: (item: ScheduleItem) => void;
+    onCreateForDay: (day: string) => void;
+    onEdit: (item: ScheduleItem) => void;
+}) {
+    const days = useMemo(
+        () => Array.from({ length: 7 }, (_, i) => addDays(schedule.from, i)),
+        [schedule.from],
+    );
+    const scrollRef = useRef<HTMLDivElement | null>(null);
+
+    const aiByDay = useMemo(() => {
+        const map = new Map<string, ScheduleAssistantReport[]>();
+        const sorted = [...assistantReports].sort((a, b) =>
+            a.time_wib === b.time_wib
+                ? a.id - b.id
+                : a.time_wib.localeCompare(b.time_wib),
+        );
+        for (const rep of sorted) {
+            const list = map.get(rep.date_wib) ?? [];
+            list.push(rep);
+            map.set(rep.date_wib, list);
+        }
+        return map;
+    }, [assistantReports]);
+
+    const techByDay = useMemo(() => {
+        const map = new Map<string, ScheduleTechnicalIssue[]>();
+        const sorted = [...technicalIssues].sort((a, b) =>
+            a.time_wib === b.time_wib
+                ? a.id - b.id
+                : a.time_wib.localeCompare(b.time_wib),
+        );
+        for (const iss of sorted) {
+            const list = map.get(iss.date_wib) ?? [];
+            list.push(iss);
+            map.set(iss.date_wib, list);
+        }
+        return map;
+    }, [technicalIssues]);
+
+    // Di HP hari-hari tersusun ke bawah: langsung tampilkan hari ini.
+    useEffect(() => {
+        const box = scrollRef.current;
+        const today = box?.querySelector<HTMLElement>("[data-today='1']");
+        if (box && today && window.innerWidth < 1280) {
+            box.scrollTop = Math.max(0, today.offsetTop - 12);
+        }
+    }, [schedule.from]);
+
+    const emptyLabel = (isPast: boolean): string => {
+        if (focusSection === "tasks") {
+            return isPast ? "Tidak ada tugas" : "Belum ada tugas";
+        }
+        if (focusSection === "assistant") {
+            return "Tidak ada laporan Asisten Junso";
+        }
+        if (focusSection === "technical") {
+            return "Tidak ada kendala IT";
+        }
+        return isPast ? "Tidak ada aktivitas" : "Belum ada jadwal";
+    };
+
+    return (
+        <div
+            ref={scrollRef}
+            className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-muted/30 p-3 sm:p-4"
+        >
             <div className="grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">
                 {days.map((day) => {
                     const dayTasks = showTasks
@@ -734,20 +910,20 @@ function WeekView({
                         dayTech.length === 0
                             ? `${doneCount}/${dayTasks.length}`
                             : `${totalEntries}`;
-                    const headerTitle = `${dayTasks.length} tugas · ${dayAi.length} laporan Asisten AI · ${dayTech.length} masalah teknis`;
+                    const headerTitle = `${dayTasks.length} tugas · ${dayAi.length} laporan Asisten Junso · ${dayTech.length} masalah teknis`;
 
                     return (
                         <section
                             key={day}
                             data-today={isToday ? "1" : undefined}
-                            className={`flex min-h-[200px] flex-col rounded-xl border bg-surface shadow-2xs xl:min-h-[460px] ${
+                            className={`flex min-h-[200px] flex-col overflow-hidden rounded-xl border bg-surface shadow-2xs xl:min-h-[460px] xl:max-h-[680px] ${
                                 isToday
                                     ? "border-navy shadow-[0_0_0_1px_var(--color-navy)]"
                                     : "border-border-subtle"
                             }`}
                         >
                             <header
-                                className={`flex items-center justify-between gap-2 rounded-t-xl border-b px-3 py-2 ${
+                                className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 ${
                                     isToday
                                         ? "border-navy/20 bg-navy text-white"
                                         : "border-border-subtle bg-surface-muted/50"
@@ -797,7 +973,7 @@ function WeekView({
                                 </div>
                             </header>
 
-                            <ul className="flex-1 space-y-2 p-2">
+                            <ul className="flex-1 space-y-2 overflow-y-auto p-2">
                                 {totalEntries === 0 ? (
                                     <li className="flex h-full min-h-[120px] flex-col items-center justify-center gap-1.5 px-2 py-6 text-center text-[11px] text-text-muted">
                                         <span>{emptyLabel(isPast)}</span>
@@ -920,7 +1096,7 @@ function WeekView({
                                             );
                                         })}
 
-                                        {/* 2. Laporan Grup Asisten AI pada hari ini */}
+                                        {/* 2. Laporan Grup Asisten Junso pada hari ini */}
                                         {dayAi.map((rep) => {
                                             const excerpt =
                                                 assistantExcerpt(rep);
@@ -929,16 +1105,16 @@ function WeekView({
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            setDetail({
+                                                            onOpenDetail({
                                                                 kind: "assistant",
                                                                 item: rep,
                                                             })
                                                         }
-                                                        className="group block w-full rounded-lg border border-indigo-200/80 bg-indigo-50/40 px-2.5 py-2 text-left transition-all hover:border-navy/40 hover:bg-indigo-50/80 hover:shadow-2xs"
+                                                        className={`group block w-full rounded-lg border border-l-[3px] px-2.5 py-2 text-left transition-all hover:shadow-2xs ${assistantCardAccent(rep.kind)}`}
                                                     >
                                                         <div className="flex items-center justify-between gap-1.5">
                                                             <span
-                                                                className={`inline-flex max-w-[72%] items-center gap-1 truncate rounded-md border px-1.5 py-px text-[10px] font-semibold ${assistantKindBadge(rep.kind)}`}
+                                                                className={`inline-flex max-w-[74%] items-center gap-1 truncate rounded-md border px-1.5 py-px text-[10px] font-semibold ${assistantKindBadge(rep.kind)}`}
                                                             >
                                                                 <GroupRoomAvatar
                                                                     type="daily_assistant"
@@ -973,15 +1149,15 @@ function WeekView({
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        setDetail({
+                                                        onOpenDetail({
                                                             kind: "technical",
                                                             item: iss,
                                                         })
                                                     }
-                                                    className="group block w-full rounded-lg border border-teal-200/85 bg-teal-50/40 px-2.5 py-2 text-left transition-all hover:border-teal-600/45 hover:bg-teal-50/80 hover:shadow-2xs"
+                                                    className="group block w-full rounded-lg border border-teal-200/85 border-l-[3px] border-l-teal-600 bg-teal-50/40 px-2.5 py-2 text-left transition-all hover:border-teal-400 hover:bg-teal-50/80 hover:shadow-2xs"
                                                 >
                                                     <div className="flex items-center justify-between gap-1.5">
-                                                        <span className="inline-flex max-w-[72%] items-center gap-1 truncate rounded-md border border-teal-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-teal-800">
+                                                        <span className="inline-flex max-w-[74%] items-center gap-1 truncate rounded-md border border-teal-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-teal-800">
                                                             <GroupRoomAvatar
                                                                 type="tech_support"
                                                                 size={12}
@@ -1028,152 +1204,86 @@ function WeekView({
                     );
                 })}
             </div>
-
-            {/* Panel detail saat laporan Asisten AI atau Masalah Teknis diklik dari kotak harian */}
-            {detail?.kind === "assistant" && (
-                <SidePanel
-                    title={detail.item.title}
-                    description={`Grup Asisten AI · ${detail.item.day_label} · ${detail.item.time_wib} WIB`}
-                    onClose={() => setDetail(null)}
-                    width="30rem"
-                >
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 px-3.5 py-2.5">
-                            <div className="flex items-center gap-2.5">
-                                <GroupRoomAvatar
-                                    type="daily_assistant"
-                                    size={32}
-                                />
-                                <div>
-                                    <p className="text-xs font-semibold text-text-primary">
-                                        Asisten AI
-                                    </p>
-                                    <p className="text-[11px] text-text-muted">
-                                        {detail.item.day_label} ·{" "}
-                                        {detail.item.time_wib} WIB
-                                    </p>
-                                </div>
-                            </div>
-                            <span
-                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${assistantKindBadge(detail.item.kind)}`}
-                            >
-                                {detail.item.kind_label}
-                            </span>
-                        </div>
-
-                        <div className="rounded-xl border border-border-subtle bg-surface p-4">
-                            <RichMessage
-                                text={detail.item.body}
-                                collapseAfter={60}
-                                className="text-[13px] leading-relaxed text-text-primary"
-                            />
-                        </div>
-
-                        <div className="flex justify-end">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const target = detail.item;
-                                    setDetail(null);
-                                    onOpenTask(target.task_id, target.id);
-                                }}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
-                            >
-                                <span>Buka di Grup Asisten AI</span>
-                                <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    </div>
-                </SidePanel>
-            )}
-
-            {detail?.kind === "technical" && (
-                <SidePanel
-                    title={`Masalah Teknis · ${detail.item.sender_name}`}
-                    description={`Grup Masalah Teknis · ${detail.item.day_label} · ${detail.item.time_wib} WIB`}
-                    onClose={() => setDetail(null)}
-                    width="30rem"
-                >
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/80 bg-teal-50/45 px-3.5 py-2.5">
-                            <div className="flex items-center gap-2.5">
-                                <GroupRoomAvatar
-                                    type="tech_support"
-                                    size={32}
-                                />
-                                <div>
-                                    <div className="flex items-center gap-1.5">
-                                        <p className="text-xs font-semibold text-text-primary">
-                                            {detail.item.sender_name}
-                                        </p>
-                                        <span
-                                            className={`rounded border px-1.5 py-px text-[10px] font-semibold ${techRoleBadge(detail.item.sender_role)}`}
-                                        >
-                                            {detail.item.sender_role_label}
-                                        </span>
-                                    </div>
-                                    <p className="text-[11px] text-text-muted">
-                                        {detail.item.day_label} ·{" "}
-                                        {detail.item.time_wib} WIB
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="rounded-xl border border-border-subtle bg-surface p-4">
-                            <RichMessage
-                                text={detail.item.message}
-                                collapseAfter={60}
-                                className="text-[13px] leading-relaxed text-text-primary"
-                            />
-                            {detail.item.has_attachment && (
-                                <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-2.5 py-1 text-xs text-text-secondary">
-                                    <Paperclip className="h-3.5 w-3.5" />
-                                    <span>
-                                        {detail.item.attachment_name ||
-                                            "Lampiran file"}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex justify-end">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const target = detail.item;
-                                    setDetail(null);
-                                    onOpenTask(target.task_id, target.id);
-                                }}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
-                            >
-                                <span>Buka di Grup Masalah Teknis</span>
-                                <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    </div>
-                </SidePanel>
-            )}
         </div>
     );
 }
 
 // ---------------------------------------------------------------------------
-// Timeline: Gantt chart per staf. Satu baris per NOT, batang dari mulai sampai selesai.
+// Timeline: Gantt & Lini Masa Terpadu (Asisten Junso, Masalah Teknis, dan Jadwal Staf).
+// Menggunakan CSS Grid penuh agar 1 minggu / 2 minggu mengisi layar rapi tanpa ruang kosong.
 // ---------------------------------------------------------------------------
 
-const DAY_WIDTH: Record<number, number> = { 7: 96, 14: 64, 31: 40 };
+const DAY_WIDTH: Record<number, number> = { 7: 112, 14: 74, 31: 46 };
+
+const TIMELINE_AI_LANES: Array<{
+    key: string;
+    label: string;
+    match: (kind: string) => boolean;
+    pillCls: string;
+    dotCls: string;
+}> = [
+    {
+        key: "report",
+        label: "Laporan Harian",
+        match: (k) => k === "daily_report" || k === "evening_recap",
+        pillCls:
+            "border-navy/20 bg-indigo-50/90 text-navy hover:border-navy/45 hover:bg-indigo-100/80",
+        dotCls: "bg-navy",
+    },
+    {
+        key: "live",
+        label: "LIVE Streaming",
+        match: (k) => k === "live",
+        pillCls:
+            "border-rose-200 bg-rose-50/90 text-rose-800 hover:border-rose-400 hover:bg-rose-100/80",
+        dotCls: "bg-rose-500",
+    },
+    {
+        key: "content",
+        label: "Konten Video",
+        match: (k) => k === "content",
+        pillCls:
+            "border-sky-200 bg-sky-50/90 text-sky-900 hover:border-sky-400 hover:bg-sky-100/80",
+        dotCls: "bg-sky-600",
+    },
+    {
+        key: "other",
+        label: "Stok dan Aktivitas",
+        match: (k) =>
+            k !== "daily_report" &&
+            k !== "evening_recap" &&
+            k !== "live" &&
+            k !== "content",
+        pillCls:
+            "border-amber-200 bg-amber-50/90 text-amber-900 hover:border-amber-400 hover:bg-amber-100/80",
+        dotCls: "bg-amber-500",
+    },
+];
 
 function TimelineView({
     schedule,
     canEdit,
+    focusSection,
+    showTasks,
+    showAssistant,
+    showTechnical,
+    assistantReports,
+    technicalIssues,
     onOpenTask,
+    onOpenDetail,
     onCreate,
     onEdit,
 }: {
     schedule: SchedulePayload;
     canEdit: boolean;
-    onOpenTask: (id: number) => void;
+    focusSection: FocusSection;
+    showTasks: boolean;
+    showAssistant: boolean;
+    showTechnical: boolean;
+    assistantReports: ScheduleAssistantReport[];
+    technicalIssues: ScheduleTechnicalIssue[];
+    onOpenTask: (id: number, messageId?: number | null) => void;
+    onOpenDetail: (detail: DayDetailModal) => void;
     onCreate: () => void;
     onEdit: (item: ScheduleItem) => void;
 }) {
@@ -1184,18 +1294,19 @@ function TimelineView({
             ),
         [schedule.from, schedule.span],
     );
-    const dayWidth = DAY_WIDTH[schedule.span] ?? 48;
+    const dayWidth = DAY_WIDTH[schedule.span] ?? 54;
     const [nameWidth, setNameWidth] = useState(() =>
-        typeof window !== "undefined" && window.innerWidth < 640 ? 116 : 168,
+        typeof window !== "undefined" && window.innerWidth < 640 ? 128 : 188,
     );
     useEffect(() => {
         const onResize = () =>
-            setNameWidth(window.innerWidth < 640 ? 116 : 168);
+            setNameWidth(window.innerWidth < 640 ? 128 : 188);
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
 
     const groups = useMemo(() => {
+        if (!showTasks) return [];
         const map = new Map<string, ScheduleItem[]>();
         for (const it of schedule.items) {
             const key = it.assignee_name;
@@ -1208,33 +1319,76 @@ function TimelineView({
                   ? 1
                   : a.localeCompare(b),
         );
-    }, [schedule.items]);
+    }, [schedule.items, showTasks]);
 
-    const todayIndex = diffDays(schedule.from, schedule.today);
-    const showToday = todayIndex >= 0 && todayIndex < schedule.span;
-    const [hover, setHover] = useState<{
-        item: ScheduleItem;
-        x: number;
-        y: number;
-    } | null>(null);
+    const visibleAiLanes = useMemo(() => {
+        if (!showAssistant || assistantReports.length === 0) return [];
+        const sorted = [...assistantReports].sort((a, b) =>
+            a.time_wib === b.time_wib
+                ? a.id - b.id
+                : a.time_wib.localeCompare(b.time_wib),
+        );
+        return TIMELINE_AI_LANES.map((lane) => {
+            const byDay = new Map<string, ScheduleAssistantReport[]>();
+            let count = 0;
+            for (const rep of sorted) {
+                if (!lane.match(rep.kind)) continue;
+                const list = byDay.get(rep.date_wib) ?? [];
+                list.push(rep);
+                byDay.set(rep.date_wib, list);
+                count += 1;
+            }
+            return { ...lane, byDay, count };
+        }).filter((lane) => lane.count > 0);
+    }, [assistantReports, showAssistant]);
 
-    if (schedule.items.length === 0) {
+    const techByDay = useMemo(() => {
+        const map = new Map<string, ScheduleTechnicalIssue[]>();
+        if (!showTechnical) return map;
+        const sorted = [...technicalIssues].sort((a, b) =>
+            a.time_wib === b.time_wib
+                ? a.id - b.id
+                : a.time_wib.localeCompare(b.time_wib),
+        );
+        for (const iss of sorted) {
+            const list = map.get(iss.date_wib) ?? [];
+            list.push(iss);
+            map.set(iss.date_wib, list);
+        }
+        return map;
+    }, [technicalIssues, showTechnical]);
+
+    const visibleTechCount = showTechnical ? technicalIssues.length : 0;
+    const hasAnything =
+        groups.length > 0 || visibleAiLanes.length > 0 || visibleTechCount > 0;
+
+    const gridCols = `${nameWidth}px repeat(${schedule.span}, minmax(${dayWidth}px, 1fr))`;
+    const minTotalWidth = nameWidth + dayWidth * schedule.span;
+    const isDense = schedule.span >= 31;
+
+    if (!hasAnything) {
         return (
-            <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
-                <CalendarClock className="mb-2 h-8 w-8 text-text-muted/60" />
+            <div className="flex flex-1 flex-col items-center justify-center bg-surface-muted/20 p-10 text-center">
+                <CalendarClock className="mb-2.5 h-8 w-8 text-text-muted/55" />
                 <p className="text-sm font-semibold text-text-primary">
-                    Belum ada jadwal di rentang ini
+                    {focusSection === "assistant"
+                        ? "Belum ada laporan Asisten Junso di rentang ini"
+                        : focusSection === "technical"
+                          ? "Tidak ada laporan masalah teknis di rentang ini"
+                          : "Belum ada jadwal atau laporan di rentang ini"}
                 </p>
-                <p className="mt-1 text-xs text-text-muted">
-                    {canEdit
-                        ? "Klik Input Jadwal untuk menambahkan tugas, tanggal, dan jam kerja."
-                        : "Belum ada jadwal yang masuk ke rentang ini."}
+                <p className="mt-1 max-w-md text-xs text-text-muted">
+                    {focusSection === "technical"
+                        ? "Jika ada kendala aplikasi atau error, kirim laporan di grup Masalah Teknis agar langsung tercatat di lini masa ini."
+                        : canEdit
+                          ? "Klik Input Jadwal untuk menambahkan tugas dengan tanggal dan jam kerja, atau geser rentang minggu."
+                          : "Coba geser rentang waktu untuk melihat jadwal dan laporan pada periode lain."}
                 </p>
-                {canEdit && (
+                {canEdit && focusSection !== "technical" && (
                     <button
                         type="button"
                         onClick={onCreate}
-                        className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                        className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         <Plus className="h-3.5 w-3.5" />
                         Input Jadwal Pertama
@@ -1245,18 +1399,18 @@ function TimelineView({
     }
 
     return (
-        <div className="relative min-h-0 flex-1 overflow-auto">
+        <div className="relative min-h-0 flex-1 overflow-auto bg-surface">
             <div
-                style={{ width: nameWidth + dayWidth * schedule.span }}
-                className="relative"
+                style={{ minWidth: minTotalWidth }}
+                className="relative w-full"
             >
-                {/* Kepala tanggal */}
-                <div className="sticky top-0 z-20 flex border-b border-border-subtle bg-surface">
-                    <div
-                        style={{ width: nameWidth }}
-                        className="sticky left-0 z-10 shrink-0 border-r border-border-subtle bg-surface px-3 py-2 text-[11px] font-semibold text-text-muted"
-                    >
-                        Staf dan tugas
+                {/* Kepala tanggal sticky */}
+                <div
+                    style={{ gridTemplateColumns: gridCols }}
+                    className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface shadow-2xs"
+                >
+                    <div className="sticky left-0 z-30 flex items-center border-r border-border-subtle bg-surface px-3 py-2 text-[11px] font-semibold text-text-muted">
+                        Aktivitas dan Staf
                     </div>
                     {days.map((d) => {
                         const dow = dayOfWeek(d);
@@ -1265,13 +1419,16 @@ function TimelineView({
                         return (
                             <div
                                 key={d}
-                                style={{ width: dayWidth }}
-                                className={`shrink-0 border-r border-border-subtle/70 py-1.5 text-center ${
-                                    weekend ? "bg-surface-muted/60" : ""
+                                className={`border-r border-border-subtle/70 py-1.5 text-center ${
+                                    isToday
+                                        ? "bg-navy/[0.06]"
+                                        : weekend
+                                          ? "bg-surface-muted/60"
+                                          : ""
                                 }`}
                             >
                                 <p
-                                    className={`text-[10px] ${isToday ? "font-semibold text-navy" : "text-text-muted"}`}
+                                    className={`text-[10px] ${isToday ? "font-bold text-navy" : "text-text-muted"}`}
                                 >
                                     {DAY_SHORT[dow]}
                                 </p>
@@ -1279,150 +1436,314 @@ function TimelineView({
                                     className={`mx-auto mt-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${
                                         isToday
                                             ? "bg-navy font-semibold text-white"
-                                            : "text-text-primary"
+                                            : "font-medium text-text-primary"
                                     }`}
                                 >
                                     {toDate(d).getUTCDate()}
                                 </p>
+                                {!isDense && (
+                                    <p className="text-[9.5px] text-text-muted/80">
+                                        {MONTH_SHORT[toDate(d).getUTCMonth()]}
+                                    </p>
+                                )}
                             </div>
                         );
                     })}
                 </div>
 
-                {/* Baris */}
-                <div className="relative">
-                    {/* Latar kolom akhir pekan */}
-                    <div
-                        className="pointer-events-none absolute inset-0 flex"
-                        style={{ paddingLeft: nameWidth }}
-                    >
-                        {days.map((d) => {
-                            const dow = dayOfWeek(d);
-                            return (
-                                <div
-                                    key={d}
-                                    style={{ width: dayWidth }}
-                                    className={`shrink-0 border-r border-border-subtle/50 ${
-                                        dow === 0 || dow === 6
-                                            ? "bg-surface-muted/40"
-                                            : ""
-                                    }`}
+                {/* 1. Lini Masa Laporan Asisten Junso */}
+                {visibleAiLanes.length > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-indigo-50/55 px-3 py-2">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <GroupRoomAvatar
+                                    type="daily_assistant"
+                                    size={20}
                                 />
-                            );
-                        })}
-                    </div>
-
-                    {showToday && (
-                        <div
-                            className="pointer-events-none absolute top-0 bottom-0 z-10 w-0.5 bg-navy/70"
-                            style={{
-                                left:
-                                    nameWidth +
-                                    dayWidth * todayIndex +
-                                    dayWidth / 2 -
-                                    1,
-                            }}
-                        />
-                    )}
-
-                    {groups.map(([name, items]) => (
-                        <div key={name} className="relative">
-                            <div
-                                className="sticky left-0 z-10 flex items-center gap-2 border-b border-border-subtle bg-surface-muted/80 px-3 py-1.5 backdrop-blur"
-                                style={{ width: nameWidth }}
-                            >
-                                <span className="truncate text-xs font-semibold text-text-primary">
-                                    {name}
+                                <span className="text-xs font-semibold text-navy">
+                                    Asisten Junso
                                 </span>
-                                <span className="shrink-0 rounded-full bg-surface px-1.5 text-[10px] font-semibold text-text-muted tabular-nums">
-                                    {items.length}
+                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-navy tabular-nums ring-1 ring-navy/15">
+                                    {assistantReports.length}
+                                </span>
+                                <span className="hidden text-[11px] text-text-muted sm:inline">
+                                    · Klik item untuk membaca detail laporan
                                 </span>
                             </div>
-                            {items.map((it) => {
-                                const startIdx = Math.max(
-                                    0,
-                                    diffDays(schedule.from, it.start_date),
-                                );
-                                const endIdx = Math.min(
-                                    schedule.span - 1,
-                                    diffDays(schedule.from, it.end_date),
-                                );
-                                const clippedLeft =
-                                    diffDays(schedule.from, it.start_date) < 0;
-                                const clippedRight =
-                                    diffDays(schedule.from, it.end_date) >
-                                    schedule.span - 1;
-                                const left =
-                                    nameWidth + startIdx * dayWidth + 3;
-                                const width = Math.max(
-                                    dayWidth - 6,
-                                    (endIdx - startIdx + 1) * dayWidth - 6,
-                                );
-                                const done = isDone(it.status);
-                                const timeText = formatTimeRange(
-                                    it.start_time,
-                                    it.due_time,
-                                );
+                        </div>
+
+                        {visibleAiLanes.map((lane) => (
+                            <div
+                                key={lane.key}
+                                style={{ gridTemplateColumns: gridCols }}
+                                className="grid border-b border-border-subtle/70"
+                            >
+                                <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
+                                    <span
+                                        className={`h-2 w-2 shrink-0 rounded-full ${lane.dotCls}`}
+                                    />
+                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                        {lane.label}
+                                    </span>
+                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                        {lane.count}
+                                    </span>
+                                </div>
+
+                                {days.map((d) => {
+                                    const dow = dayOfWeek(d);
+                                    const weekend = dow === 0 || dow === 6;
+                                    const isToday = d === schedule.today;
+                                    const list = lane.byDay.get(d) ?? [];
+
+                                    return (
+                                        <div
+                                            key={d}
+                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                                isToday
+                                                    ? "bg-navy/[0.035]"
+                                                    : weekend
+                                                      ? "bg-surface-muted/35"
+                                                      : ""
+                                            }`}
+                                        >
+                                            {list.map((rep) => (
+                                                <button
+                                                    key={rep.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "assistant",
+                                                            item: rep,
+                                                        })
+                                                    }
+                                                    title={`${rep.time_wib} WIB · ${rep.title}`}
+                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-all hover:shadow-2xs ${lane.pillCls}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="truncate text-[10px] font-semibold tabular-nums">
+                                                            {rep.time_wib}
+                                                        </span>
+                                                        {!isDense && (
+                                                            <span className="truncate text-[9.5px] opacity-80">
+                                                                {rep.kind_label}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {!isDense && (
+                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                            {rep.title}
+                                                        </p>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* 2. Lini Masa Masalah Teknis */}
+                {visibleTechCount > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-teal-50/55 px-3 py-2">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <GroupRoomAvatar
+                                    type="tech_support"
+                                    size={20}
+                                />
+                                <span className="text-xs font-semibold text-teal-900">
+                                    Masalah Teknis
+                                </span>
+                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-teal-800 tabular-nums ring-1 ring-teal-200">
+                                    {visibleTechCount}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            style={{ gridTemplateColumns: gridCols }}
+                            className="grid border-b border-border-subtle/70"
+                        >
+                            <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
+                                <span className="h-2 w-2 shrink-0 rounded-full bg-teal-600" />
+                                <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                    Laporan Kendala IT
+                                </span>
+                                <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                    {visibleTechCount}
+                                </span>
+                            </div>
+
+                            {days.map((d) => {
+                                const dow = dayOfWeek(d);
+                                const weekend = dow === 0 || dow === 6;
+                                const isToday = d === schedule.today;
+                                const list = techByDay.get(d) ?? [];
 
                                 return (
                                     <div
-                                        key={it.id}
-                                        className="relative flex h-10 items-center border-b border-border-subtle/60"
+                                        key={d}
+                                        className={`flex min-h-[48px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                            isToday
+                                                ? "bg-navy/[0.035]"
+                                                : weekend
+                                                  ? "bg-surface-muted/35"
+                                                  : ""
+                                        }`}
+                                    >
+                                        {list.map((iss) => (
+                                            <button
+                                                key={iss.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    onOpenDetail({
+                                                        kind: "technical",
+                                                        item: iss,
+                                                    })
+                                                }
+                                                title={`${iss.sender_name} (${iss.time_wib} WIB): ${iss.message}`}
+                                                className="w-full rounded-md border border-teal-200 bg-teal-50/90 px-1.5 py-1 text-left text-teal-900 transition-all hover:border-teal-400 hover:bg-teal-100/80 hover:shadow-2xs"
+                                            >
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <span className="truncate text-[10px] font-semibold tabular-nums">
+                                                        {iss.time_wib}
+                                                    </span>
+                                                    {iss.has_attachment && (
+                                                        <Paperclip className="h-2.5 w-2.5 shrink-0 opacity-75" />
+                                                    )}
+                                                </div>
+                                                {!isDense && (
+                                                    <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                        {iss.sender_name}:{" "}
+                                                        {iss.message}
+                                                    </p>
+                                                )}
+                                            </button>
+                                        ))}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* 3. Lini Masa Jadwal Tugas per Staf (Gantt Grid Penuh) */}
+                {groups.map(([name, items]) => (
+                    <div key={name}>
+                        <div className="flex items-center border-b border-border-subtle bg-surface-muted/75 px-3 py-1.5">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <span className="truncate text-xs font-semibold text-text-primary">
+                                    {name}
+                                </span>
+                                <span className="shrink-0 rounded-full bg-surface px-1.5 text-[10px] font-semibold text-text-muted tabular-nums ring-1 ring-border-subtle">
+                                    {items.length}
+                                </span>
+                            </div>
+                        </div>
+
+                        {items.map((it) => {
+                            const startIdx = Math.max(
+                                0,
+                                diffDays(schedule.from, it.start_date),
+                            );
+                            const endIdx = Math.min(
+                                schedule.span - 1,
+                                diffDays(schedule.from, it.end_date),
+                            );
+                            const clippedLeft =
+                                diffDays(schedule.from, it.start_date) < 0;
+                            const clippedRight =
+                                diffDays(schedule.from, it.end_date) >
+                                schedule.span - 1;
+                            const done = isDone(it.status);
+                            const timeText = formatTimeRange(
+                                it.start_time,
+                                it.due_time,
+                            );
+                            const spanCols = Math.max(
+                                1,
+                                endIdx - startIdx + 1,
+                            );
+
+                            return (
+                                <div
+                                    key={it.id}
+                                    style={{ gridTemplateColumns: gridCols }}
+                                    className="relative grid min-h-[42px] items-center border-b border-border-subtle/60"
+                                >
+                                    {/* Latar sel tanggal */}
+                                    {days.map((d, idx) => {
+                                        const dow = dayOfWeek(d);
+                                        const weekend =
+                                            dow === 0 || dow === 6;
+                                        const isToday = d === schedule.today;
+                                        return (
+                                            <div
+                                                key={d}
+                                                style={{
+                                                    gridRow: 1,
+                                                    gridColumn: idx + 2,
+                                                }}
+                                                className={`h-full border-r border-border-subtle/45 ${
+                                                    isToday
+                                                        ? "bg-navy/[0.035]"
+                                                        : weekend
+                                                          ? "bg-surface-muted/35"
+                                                          : ""
+                                                }`}
+                                            />
+                                        );
+                                    })}
+
+                                    {/* Label kiri sticky */}
+                                    <button
+                                        type="button"
+                                        onClick={() => onOpenTask(it.id)}
+                                        style={{ gridRow: 1, gridColumn: 1 }}
+                                        className="sticky left-0 z-10 flex h-full items-center gap-1.5 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
+                                    >
+                                        <span
+                                            className={`h-2 w-2 shrink-0 rounded-full ${STATUS_SWATCH[it.status]}`}
+                                        />
+                                        <span
+                                            className={`truncate text-xs text-text-primary ${done ? "line-through opacity-60" : ""}`}
+                                        >
+                                            {it.title}
+                                        </span>
+                                    </button>
+
+                                    {/* Batang Gantt selaras 100% dengan kolom tanggal */}
+                                    <div
+                                        style={{
+                                            gridRow: 1,
+                                            gridColumn: `${startIdx + 2} / span ${spanCols}`,
+                                        }}
+                                        className="z-[5] flex items-center gap-1 px-1 py-1.5"
                                     >
                                         <button
                                             type="button"
                                             onClick={() => onOpenTask(it.id)}
-                                            style={{ width: nameWidth }}
-                                            className="sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
-                                        >
-                                            <span
-                                                className={`h-2 w-2 shrink-0 rounded-full ${STATUS_SWATCH[it.status]}`}
-                                            />
-                                            <span
-                                                className={`truncate text-xs text-text-primary ${done ? "line-through opacity-60" : ""}`}
-                                            >
-                                                {it.title}
-                                            </span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => onOpenTask(it.id)}
-                                            onMouseEnter={(e) => {
-                                                const r = (
-                                                    e.currentTarget
-                                                        .offsetParent as HTMLElement | null
-                                                )?.getBoundingClientRect();
-                                                setHover({
-                                                    item: it,
-                                                    x:
-                                                        e.clientX -
-                                                        (r?.left ?? 0),
-                                                    y: e.currentTarget
-                                                        .offsetTop,
-                                                });
-                                            }}
-                                            onMouseLeave={() => setHover(null)}
-                                            onFocus={() => setHover(null)}
+                                            title={`${it.title} · ${formatRange(it.start_date, it.end_date)}${timeText ? ` (${timeText})` : ""} · ${it.status_label}`}
                                             aria-label={`${it.title}, ${formatRange(it.start_date, it.end_date)}, ${it.status_label}`}
-                                            className={`absolute z-[5] flex h-7 items-center gap-1 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition-shadow hover:shadow-md focus:ring-2 focus:ring-navy/40 focus:outline-none ${STATUS_BAR[it.status]} ${
+                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition-shadow hover:shadow-md focus:ring-2 focus:ring-navy/40 focus:outline-none ${STATUS_BAR[it.status]} ${
                                                 clippedLeft
                                                     ? "rounded-l-none border-l-0"
                                                     : "rounded-l-md"
                                             } ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-md"}`}
-                                            style={{
-                                                left,
-                                                width,
-                                                ...(it.is_overdue
+                                            style={
+                                                it.is_overdue
                                                     ? OVERDUE_STRIPES
-                                                    : {}),
-                                            }}
+                                                    : undefined
+                                            }
                                         >
                                             <span className="truncate">
                                                 {it.title}
                                             </span>
-                                            {timeText && width > 120 && (
-                                                <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 font-normal opacity-80">
+                                            {timeText && !isDense && (
+                                                <span className="ml-auto hidden shrink-0 items-center gap-0.5 font-normal opacity-80 sm:inline-flex">
                                                     <Clock className="h-2.5 w-2.5" />
                                                     {timeText}
                                                 </span>
@@ -1433,69 +1754,19 @@ function TimelineView({
                                             <button
                                                 type="button"
                                                 onClick={() => onEdit(it)}
-                                                aria-label="Atur jadwal & jam"
-                                                title="Edit jadwal & jam"
-                                                className="absolute z-[6] rounded bg-surface/85 p-1 text-text-muted backdrop-blur-2xs hover:bg-surface hover:text-navy"
-                                                style={{
-                                                    left: Math.min(
-                                                        left + width + 2,
-                                                        nameWidth +
-                                                            dayWidth *
-                                                                schedule.span -
-                                                            24,
-                                                    ),
-                                                }}
+                                                aria-label="Atur jadwal dan jam"
+                                                title="Edit jadwal dan jam"
+                                                className="shrink-0 rounded bg-surface/90 p-1 text-text-muted ring-1 ring-border-subtle hover:bg-surface hover:text-navy"
                                             >
                                                 <Pencil className="h-3 w-3" />
                                             </button>
                                         )}
                                     </div>
-                                );
-                            })}
-                        </div>
-                    ))}
-
-                    {hover && (
-                        <div
-                            className="pointer-events-none absolute z-30 w-64 rounded-xl border border-border-subtle bg-surface p-2.5 text-xs shadow-lg"
-                            style={{
-                                left: Math.min(
-                                    hover.x + 12,
-                                    nameWidth + dayWidth * schedule.span - 260,
-                                ),
-                                top: hover.y + 36,
-                            }}
-                        >
-                            <p className="font-semibold text-text-primary">
-                                {hover.item.title}
-                            </p>
-                            <p className="mt-1 text-text-muted">
-                                {formatRange(
-                                    hover.item.start_date,
-                                    hover.item.end_date,
-                                )}
-                                {formatTimeRange(
-                                    hover.item.start_time,
-                                    hover.item.due_time,
-                                )
-                                    ? ` · ${formatTimeRange(hover.item.start_time, hover.item.due_time)}`
-                                    : ""}
-                            </p>
-                            <p className="mt-0.5 text-text-muted">
-                                Untuk {hover.item.assignee_name}, dari{" "}
-                                {hover.item.creator_name}
-                            </p>
-                            <p className="mt-1.5 inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${STATUS_SWATCH[hover.item.status]}`}
-                                />
-                                {hover.item.is_overdue
-                                    ? `${hover.item.status_label}, terlambat`
-                                    : hover.item.status_label}
-                            </p>
-                        </div>
-                    )}
-                </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                ))}
             </div>
         </div>
     );
@@ -1643,10 +1914,10 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
 
     return (
         <SidePanel
-            title={isCreate ? "Input Jadwal Baru" : "Atur Jadwal & Jam"}
+            title={isCreate ? "Input Jadwal Baru" : "Atur Jadwal dan Jam"}
             description={
                 isCreate
-                    ? "Tambahkan jadwal kerja lengkap dengan jam mulai & selesai ke Minggu Ini dan Timeline."
+                    ? "Tambahkan jadwal kerja lengkap dengan jam mulai dan selesai ke Minggu Ini dan Timeline."
                     : initial?.title
             }
             onClose={props.onClose}
@@ -1674,7 +1945,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                 type="text"
                                 value={title}
                                 onChange={(e) => setTitle(e.target.value)}
-                                placeholder="Contoh: Briefing Tim Live & Cek Stok Gudang"
+                                placeholder="Contoh: Briefing Tim Live dan Cek Stok Gudang"
                                 required={isCreate && !description.trim()}
                                 className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             />

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\MetaConnectionController;
+use App\Http\Controllers\MetaPlatformController;
 use App\Http\Controllers\SocialScheduleController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,34 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/settings/meta/callback', [MetaConnectionController::class, 'callback'])->name('meta.callback');
         Route::post('/settings/meta/page', [MetaConnectionController::class, 'selectPage'])->name('meta.page');
         Route::delete('/settings/meta', [MetaConnectionController::class, 'disconnect'])->name('meta.disconnect');
+    });
+
+    // Pusat Kendali Ekosistem Meta (Analitik, Komentar, Inbox DM, Meta Ads, dan Pixel CAPI).
+    Route::prefix('/meta-suite')->name('meta-suite.')->group(function (): void {
+        Route::get('/analytics', [MetaPlatformController::class, 'analytics'])->name('analytics');
+        Route::post('/sync-feeds', [MetaPlatformController::class, 'syncFeeds'])->middleware('throttle:10,1')->name('sync-feeds');
+        Route::post('/analytics/diagnose', [MetaPlatformController::class, 'diagnoseContent'])->middleware('throttle:15,1')->name('analytics.diagnose');
+        Route::get('/comments', [MetaPlatformController::class, 'comments'])->name('comments.index');
+        Route::post('/comments/ai-reply', [MetaPlatformController::class, 'aiReplyComment'])->middleware('throttle:20,1')->name('comments.ai-reply');
+        Route::post('/comments/{commentId}/reply', [MetaPlatformController::class, 'replyComment'])->middleware('throttle:30,1')->name('comments.reply');
+        Route::post('/comments/{commentId}/hide', [MetaPlatformController::class, 'hideComment'])->middleware('throttle:30,1')->name('comments.hide');
+        Route::get('/inbox/conversations', [MetaPlatformController::class, 'inboxConversations'])->name('inbox.index');
+        Route::get('/inbox/conversations/{conversationId}/messages', [MetaPlatformController::class, 'inboxMessages'])->name('inbox.messages');
+        Route::post('/inbox/messages/send', [MetaPlatformController::class, 'sendInboxMessage'])->middleware('throttle:30,1')->name('inbox.send');
+        Route::post('/inbox/ai-reply', [MetaPlatformController::class, 'aiReplyDm'])->middleware('throttle:20,1')->name('inbox.ai-reply');
+        Route::post('/inbox/save-customer', [MetaPlatformController::class, 'saveInboxCustomer'])->middleware('throttle:20,1')->name('inbox.save-customer');
+        Route::get('/ads', [MetaPlatformController::class, 'adsOverview'])->name('ads.index');
+        Route::post('/ads/diagnose', [MetaPlatformController::class, 'diagnoseAds'])->middleware('throttle:15,1')->name('ads.diagnose');
+        Route::get('/capi/status', [MetaPlatformController::class, 'capiStatus'])->name('capi.status');
+
+        Route::middleware('role:owner,administrator')->group(function (): void {
+            Route::post('/capi/sync', [MetaPlatformController::class, 'syncCapi'])->middleware('throttle:15,1')->name('capi.sync');
+            Route::post('/capi/test', [MetaPlatformController::class, 'testCapi'])->middleware('throttle:10,1')->name('capi.test');
+        });
+
+        Route::middleware('role:owner')->group(function (): void {
+            Route::post('/ads/campaigns/{campaignId}/status', [MetaPlatformController::class, 'toggleCampaignStatus'])->middleware('throttle:20,1')->name('ads.campaigns.status');
+        });
     });
 
     // Ringkasan jadwal posting untuk tanda di kalender dan daftar Content Planner.

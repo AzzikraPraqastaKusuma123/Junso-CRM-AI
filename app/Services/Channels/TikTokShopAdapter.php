@@ -589,17 +589,24 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
             if ($code !== 0) {
                 $lower = strtolower($msg);
-                $scopeMissing = in_array($code, [105002, 105005, 36009004, 403], true)
+                $isExpired = $code === 105002
+                    || str_contains($lower, 'expired credentials')
+                    || str_contains($lower, 'token has expired');
+                $scopeMissing = ! $isExpired && (
+                    in_array($code, [105005, 36009004, 403], true)
                     || str_contains($lower, 'scope')
                     || str_contains($lower, 'permission')
-                    || str_contains($lower, 'authorized');
+                    || str_contains($lower, 'authorized')
+                );
 
                 return [
                     'ok' => false,
                     'scope_missing' => $scopeMissing,
-                    'message' => $scopeMissing
-                        ? "Izin Logistics Basic (seller.logistics) belum aktif pada aplikasi TikTok Shop [code {$code}: {$msg}]."
-                        : "TikTok Shop menolak ambil gudang [code {$code}: {$msg}].",
+                    'message' => $isExpired
+                        ? "Token akses TikTok Shop sudah kedaluwarsa [code {$code}: {$msg}]. Sambungkan ulang akun TikTok Shop di Toko Online."
+                        : ($scopeMissing
+                            ? "Izin Logistics Basic (seller.logistics) belum aktif pada aplikasi TikTok Shop [code {$code}: {$msg}]."
+                            : "TikTok Shop menolak ambil gudang [code {$code}: {$msg}]."),
                     'warehouses' => [],
                 ];
             }
@@ -1882,30 +1889,27 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
                 if ($code !== 0) {
                     $rawCode = $code;
                     $rawMessage = $msg;
-                    $lower = strtolower($msg);
-                    if (
-                        in_array($code, [105002, 105005, 36009004, 106001, 403], true)
-                        || str_contains($lower, 'scope')
-                        || str_contains($lower, 'permission')
-                        || str_contains($lower, 'not authorized')
-                        || str_contains($lower, 'unauthorized')
-                        || str_contains($lower, 'access denied')
-                        || str_contains($lower, 'no access')
-                    ) {
+                    $err = $this->classifyAffiliateApiError(
+                        $code,
+                        $msg,
+                        'Read Seller Affiliate Collaboration (seller.affiliate_collaboration.read)',
+                    );
+
+                    if ($err['scope_missing']) {
                         $scopeMissing = true;
-                        $lastError = "Izin Affiliate Seller API (Scope ID 733764 · Read Seller Affiliate Collaboration) belum aktif pada token saat ini [TikTok code {$code}: {$msg}]. Nyalakan scope di Partner Center → klik Publish changes → klik Sambungkan Ulang Akun TikTok Shop di menu Toko Online.";
+                        $lastError = $err['message'];
                         $pathFailed = true;
                         break;
                     }
 
-                    if (str_contains($lower, 'not found') || str_contains($lower, 'invalid path') || $code === 404) {
+                    if ($err['version_unsupported']) {
                         $versionUnsupported = true;
-                        $lastError = "[TikTok code {$code}] {$msg}";
+                        $lastError = $err['message'];
                         $pathFailed = true;
                         break;
                     }
 
-                    $lastError = "[TikTok code {$code}] {$msg}";
+                    $lastError = $err['message'];
                     $pathFailed = true;
                     break;
                 }
@@ -2163,28 +2167,25 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             $msg = (string) ($res['message'] ?? 'Respon TikTok Creator Marketplace tidak valid.');
 
             if ($code !== 0) {
-                $lower = strtolower($msg);
-                if (
-                    in_array($code, [105002, 105005, 36009004, 106001, 403], true)
-                    || str_contains($lower, 'scope')
-                    || str_contains($lower, 'permission')
-                    || str_contains($lower, 'not authorized')
-                    || str_contains($lower, 'unauthorized')
-                    || str_contains($lower, 'access denied')
-                    || str_contains($lower, 'no access')
-                ) {
+                $err = $this->classifyAffiliateApiError(
+                    $code,
+                    $msg,
+                    'Read Creator Marketplace (seller.creator_marketplace.read)',
+                );
+
+                if ($err['scope_missing']) {
                     $scopeMissing = true;
-                    $lastError = "Izin Read Creator Marketplace (seller.creator_marketplace.read) belum aktif pada token saat ini [TikTok code {$code}: {$msg}]. Aktifkan di Partner Center → Publish changes → Sambungkan Ulang Akun TikTok Shop.";
+                    $lastError = $err['message'];
                     break;
                 }
 
-                if (str_contains($lower, 'not found') || str_contains($lower, 'invalid path') || $code === 404) {
-                    $lastError = "[TikTok code {$code}] {$msg}";
+                if ($err['version_unsupported']) {
+                    $lastError = $err['message'];
 
                     continue;
                 }
 
-                $lastError = "[TikTok code {$code}] {$msg}";
+                $lastError = $err['message'];
                 break;
             }
 
@@ -2211,54 +2212,14 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
                 ];
             }
 
-            $moneyInt = static function (mixed $value): int {
-                if (is_array($value)) {
-                    $value = $value['amount'] ?? $value['value'] ?? 0;
-                }
-                if (is_int($value) || is_float($value)) {
-                    return max(0, (int) round((float) $value));
-                }
-                $clean = preg_replace('/[^0-9.\-]/', '', (string) $value) ?? '';
-
-                return $clean === '' ? 0 : max(0, (int) round((float) $clean));
-            };
-
-            $avatarUrl = is_array($matched['avatar'] ?? null)
-                ? (string) ($matched['avatar']['url'] ?? '')
-                : (string) ($matched['avatar_url'] ?? $matched['avatar'] ?? '');
-
-            $followers = (int) ($matched['follower_count'] ?? $matched['followers_count'] ?? 0);
-            $avgVideoViews = (int) (
-                $matched['avg_ec_video_view_count']
-                ?? $matched['avg_video_views']
-                ?? $matched['video_avg_view_count']
-                ?? 0
-            );
-            $avgLiveViews = (int) (
-                $matched['avg_ec_live_uv']
-                ?? $matched['avg_ec_live_view_count']
-                ?? $matched['avg_live_views']
-                ?? $matched['live_avg_view_count']
-                ?? 0
-            );
-            $creatorGmv = $moneyInt($matched['gmv'] ?? $matched['ec_gmv'] ?? 0);
+            $normalizedCreator = $this->normalizeMarketplaceCreatorRow($matched, $cleanHandle);
 
             return [
                 'ok' => true,
                 'found' => true,
                 'status' => 'verified',
-                'message' => "Terverifikasi di TikTok Shop: @{$cleanHandle} ({$followers} followers).",
-                'creator' => [
-                    'creator_user_id' => (string) ($matched['creator_user_id'] ?? $matched['creator_open_id'] ?? $matched['id'] ?? ''),
-                    'username' => '@'.ltrim((string) ($matched['username'] ?? $cleanHandle), '@'),
-                    'nickname' => trim((string) ($matched['nickname'] ?? $matched['name'] ?? '')) ?: null,
-                    'avatar_url' => $avatarUrl !== '' ? $avatarUrl : null,
-                    'creator_level' => isset($matched['creator_level']) ? (int) $matched['creator_level'] : null,
-                    'followers' => max(0, $followers),
-                    'avg_video_views' => max(0, $avgVideoViews),
-                    'avg_live_views' => max(0, $avgLiveViews),
-                    'gmv' => $creatorGmv,
-                ],
+                'message' => "Terverifikasi di TikTok Shop: @{$cleanHandle} ({$normalizedCreator['followers']} followers).",
+                'creator' => $normalizedCreator,
             ];
         }
 
@@ -2386,22 +2347,1791 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             ];
         }
 
-        $lower = strtolower($msg);
-        $scopeMissing = in_array($code, [105002, 105005, 36009004, 403], true)
-            || str_contains($lower, 'scope')
-            || str_contains($lower, 'permission')
-            || str_contains($lower, 'unauthorized')
-            || str_contains($lower, 'not authorized')
-            || str_contains($lower, 'access denied');
+        $err = $this->classifyAffiliateApiError(
+            $code,
+            $msg,
+            'Seller Affiliate Collaboration (seller.affiliate_collaboration.write)',
+        );
+
+        return [
+            'ok' => false,
+            'scope_missing' => $err['scope_missing'],
+            'share_link' => null,
+            'message' => $err['expired']
+                ? $err['message'].' Link pelacak JUNSO (/t/...) tetap aktif dan mencatat klik.'
+                : ($err['scope_missing']
+                    ? $err['message'].' Link pelacak JUNSO (/t/...) tetap aktif dan mencatat klik.'
+                    : "TikTok menolak membuat link untuk ID {$collaborationId} [TikTok code {$code}: {$msg}]. Pastikan itu ID Target Collaboration (bukan ID produk): TikTok tidak menyediakan link promosi dari ID produk untuk akun seller. Link pelacak JUNSO (/t/...) tetap aktif."),
+        ];
+    }
+
+    /**
+     * Daftar produk Open Collaboration aktif di TikTok Shop Affiliate Seller API.
+     * Memerlukan scope `seller.affiliate_collaboration.read`.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, items: list<array<string, mixed>>}
+     */
+    public function fetchOpenCollaborations(Channel $channel, ?string $search = null, int $pageSize = 30): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'items' => []];
+        }
+
+        $body = [];
+        $keyword = trim((string) $search);
+        if ($keyword !== '') {
+            $body['title_keyword'] = $keyword;
+        }
+
+        $paths = [
+            '/affiliate_seller/202412/open_collaborations/search',
+            '/affiliate_seller/202409/open_collaborations/search',
+            '/affiliate_seller/202501/open_collaborations/search',
+        ];
+
+        $lastError = 'Tidak dapat memuat Open Collaboration dari TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, ['page_size' => max(1, min(20, $pageSize))], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon Open Collaboration tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Read Seller Affiliate Collaboration (seller.affiliate_collaboration.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $data = (array) ($res['data'] ?? []);
+            $rawList = (array) ($data['open_collaborations'] ?? $data['products'] ?? $data['items'] ?? []);
+            $items = [];
+
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $product = is_array($row['product'] ?? null) ? $row['product'] : $row;
+                $productId = trim((string) ($product['id'] ?? $row['product_id'] ?? $row['id'] ?? ''));
+                if ($productId === '') {
+                    continue;
+                }
+
+                $commBps = (int) ($row['current_commission']['rate'] ?? $row['commission_rate'] ?? $product['commission_rate'] ?? 0);
+                // Beberapa endpoint mengembalikan angka 100-8000 (bps) atau 1000-80000 (1e-4). Normalisasikan ke bps (100 = 1%).
+                if ($commBps > 10000) {
+                    $commBps = (int) round($commBps / 10);
+                }
+
+                $imageUrl = (string) ($product['main_image_url'] ?? $product['image_url'] ?? $row['image_url'] ?? '');
+                if ($imageUrl === '' && is_array($product['images'][0] ?? null)) {
+                    $imageUrl = (string) ($product['images'][0]['url'] ?? $product['images'][0]['urls'][0] ?? '');
+                }
+
+                $items[] = [
+                    'open_collaboration_id' => (string) ($row['id'] ?? $row['open_collaboration_id'] ?? $productId),
+                    'product_id' => $productId,
+                    'title' => trim((string) ($product['title'] ?? $product['name'] ?? $row['title'] ?? 'Produk TikTok #'.$productId)),
+                    'image_url' => $imageUrl !== '' ? $imageUrl : null,
+                    'commission_rate_bps' => max(0, $commBps),
+                    'commission_percent' => round(max(0, $commBps) / 100, 2),
+                    'require_approval' => (bool) ($row['require_seller_approve_creator'] ?? $row['is_approval_required'] ?? $row['require_approval'] ?? false),
+                    'status' => strtoupper((string) ($product['status'] ?? $row['status'] ?? 'ACTIVE')),
+                    'creator_count' => (int) ($row['showcase_creator_count'] ?? $row['creator_count'] ?? $row['joined_creator_count'] ?? 0),
+                    'sales_count' => (int) ($row['content_creator_count'] ?? $row['units_sold'] ?? $row['sales_count'] ?? 0),
+                    'price' => $this->extractMoneyInt($product['sales_price'] ?? $product['original_price'] ?? $product['price'] ?? $row['price'] ?? 0),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($items) > 0
+                    ? count($items).' produk aktif di Open Collaboration TikTok Shop.'
+                    : 'Belum ada produk yang didaftarkan ke Open Collaboration TikTok Shop.',
+                'items' => $items,
+            ];
+        }
 
         return [
             'ok' => false,
             'scope_missing' => $scopeMissing,
-            'share_link' => null,
-            'message' => $scopeMissing
-                ? "Izin Affiliate Seller (kolaborasi) belum aktif pada token TikTok [TikTok code {$code}: {$msg}]. Aktifkan di Partner Center lalu sambungkan ulang akun. Link pelacak JUNSO (/t/...) tetap aktif dan mencatat klik."
-                : "TikTok menolak membuat link untuk ID {$collaborationId} [TikTok code {$code}: {$msg}]. Pastikan itu ID Target Collaboration (bukan ID produk): TikTok tidak menyediakan link promosi dari ID produk untuk akun seller. Link pelacak JUNSO (/t/...) tetap aktif.",
+            'message' => $lastError,
+            'items' => [],
         ];
+    }
+
+    /**
+     * Tambah atau perbarui komisi produk di Open Collaboration TikTok Shop.
+     * Memerlukan scope `seller.affiliate_collaboration.write`.
+     *
+     * @return array{ok: bool, scope_missing: bool, open_collaboration_id: string|null, message: string}
+     */
+    public function upsertOpenCollaboration(Channel $channel, string $productId, int $commissionRateBps, bool $requireApproval = false): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'open_collaboration_id' => null, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $productId = trim($productId);
+        $commissionRateBps = max(100, min(8000, $commissionRateBps));
+        $body = [
+            'product_id' => $productId,
+            'commission_rate' => $commissionRateBps,
+            'require_seller_approve_creator' => $requireApproval,
+        ];
+
+        $paths = [
+            '/affiliate_seller/202412/open_collaborations',
+            '/affiliate_seller/202405/open_collaborations',
+            '/affiliate_seller/202409/open_collaborations',
+            '/affiliate_seller/202501/open_collaborations',
+        ];
+
+        $lastError = 'Gagal menyimpan pengaturan Open Collaboration di TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon TikTok Open Collaboration tidak valid.');
+            if ($code === 0) {
+                $collabId = (string) ($res['data']['open_collaboration']['id'] ?? $res['data']['open_collaboration_id'] ?? $res['data']['id'] ?? $productId);
+                $pct = round($commissionRateBps / 100, 2);
+
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'open_collaboration_id' => $collabId,
+                    'message' => "Open Collaboration produk berhasil disimpan dengan komisi {$pct}%.",
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Manage Seller Affiliate Collaboration (seller.affiliate_collaboration.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'open_collaboration_id' => null,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Hapus produk dari Open Collaboration TikTok Shop.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string}
+     */
+    public function deleteOpenCollaboration(Channel $channel, string $productId): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $productId = trim($productId);
+        $paths = [
+            "/affiliate_seller/202409/open_collaborations/products/{$productId}",
+            "/affiliate_seller/202412/open_collaborations/products/{$productId}",
+            "/affiliate_seller/202405/open_collaborations/products/{$productId}",
+            "/affiliate_seller/202409/open_collaborations/{$productId}",
+        ];
+
+        $lastError = 'Gagal menghapus produk dari Open Collaboration TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'DELETE', $path, [], null);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon hapus Open Collaboration tidak valid.');
+            if ($code === 0) {
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'message' => 'Produk berhasil dikeluarkan dari Open Collaboration TikTok Shop.',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Manage Seller Affiliate Collaboration (seller.affiliate_collaboration.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Daftar kampanye Target Collaboration di TikTok Shop Affiliate Seller API.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, items: list<array<string, mixed>>}
+     */
+    public function fetchTargetCollaborations(Channel $channel, int $pageSize = 30): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'items' => []];
+        }
+
+        $paths = [
+            '/affiliate_seller/202508/target_collaborations/search',
+            '/affiliate_seller/202501/target_collaborations/search',
+            '/affiliate_seller/202409/target_collaborations/search',
+            '/affiliate_seller/202405/target_collaborations/search',
+        ];
+
+        $lastError = 'Tidak dapat memuat Target Collaboration dari TikTok Shop.';
+        $scopeMissing = false;
+
+        $body = [
+            'collaboration_status' => 'ONGOING',
+        ];
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, ['page_size' => max(1, min(20, $pageSize))], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon Target Collaboration tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Read Seller Affiliate Collaboration (seller.affiliate_collaboration.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $data = (array) ($res['data'] ?? []);
+            $rawList = (array) ($data['target_collaborations'] ?? $data['collaborations'] ?? []);
+            $items = [];
+
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $id = trim((string) ($row['id'] ?? $row['target_collaboration_id'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+
+                $products = [];
+                foreach ((array) ($row['products'] ?? []) as $p) {
+                    if (! is_array($p)) {
+                        continue;
+                    }
+                    $bps = (int) ($p['commission_rate'] ?? 0);
+                    if ($bps > 10000) {
+                        $bps = (int) round($bps / 10);
+                    }
+                    $products[] = [
+                        'product_id' => (string) ($p['id'] ?? $p['product_id'] ?? ''),
+                        'title' => (string) ($p['title'] ?? $p['name'] ?? ('Produk #'.($p['id'] ?? $p['product_id'] ?? ''))),
+                        'commission_rate_bps' => max(0, $bps),
+                        'commission_percent' => round(max(0, $bps) / 100, 2),
+                    ];
+                }
+
+                $creators = [];
+                foreach ((array) ($row['creator_user_open_ids'] ?? $row['creators'] ?? []) as $c) {
+                    if (is_string($c) && trim($c) !== '') {
+                        $creators[] = ['id' => trim($c), 'username' => trim($c)];
+                    } elseif (is_array($c)) {
+                        $u = (string) ($c['username'] ?? $c['handle'] ?? $c['creator_open_id'] ?? $c['id'] ?? '');
+                        if ($u !== '') {
+                            $creators[] = [
+                                'id' => (string) ($c['creator_open_id'] ?? $c['creator_user_id'] ?? $c['id'] ?? $u),
+                                'username' => str_starts_with($u, '@') ? $u : '@'.$u,
+                            ];
+                        }
+                    }
+                }
+
+                $startTs = isset($row['start_time']) && is_numeric($row['start_time']) ? (int) $row['start_time'] : null;
+                $endTs = isset($row['end_time']) && is_numeric($row['end_time']) ? (int) $row['end_time'] : null;
+
+                $items[] = [
+                    'id' => $id,
+                    'name' => trim((string) ($row['name'] ?? 'Kampanye Target #'.$id)),
+                    'status' => strtoupper((string) ($row['status'] ?? 'ONGOING')),
+                    'start_time' => $startTs ? Carbon::createFromTimestamp($startTs)->toIso8601String() : null,
+                    'end_time' => $endTs ? Carbon::createFromTimestamp($endTs)->toIso8601String() : null,
+                    'message' => (string) ($row['message'] ?? ''),
+                    'has_free_sample' => (bool) ($row['free_sample_rule']['has_free_sample'] ?? $row['has_free_sample'] ?? false),
+                    'product_count' => (int) ($row['product_count'] ?? count($products)),
+                    'creator_count' => (int) ($row['creator_count'] ?? $row['creator_invited_count'] ?? count($creators)),
+                    'products' => $products,
+                    'creators' => $creators,
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($items) > 0
+                    ? count($items).' kampanye Target Collaboration ditemukan di TikTok Shop.'
+                    : 'Belum ada kampanye Target Collaboration aktif di TikTok Shop.',
+                'items' => $items,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'items' => [],
+        ];
+    }
+
+    /**
+     * Buat kampanye Target Collaboration baru (komisi khusus + undangan kreator terpilih).
+     *
+     * @param  array{
+     *   name: string,
+     *   start_time: int,
+     *   end_time: int,
+     *   message?: string,
+     *   has_free_sample?: bool,
+     *   is_sample_approval_exempt?: bool,
+     *   products: list<array{id: string, commission_rate: int}>,
+     *   creator_user_open_ids?: list<string>,
+     *   seller_contact_info?: array{email?: string}
+     * }  $payload
+     * @return array{ok: bool, scope_missing: bool, collaboration_id: string|null, share_link: string|null, message: string}
+     */
+    public function createTargetCollaboration(Channel $channel, array $payload): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'collaboration_id' => null, 'share_link' => null, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $body = [
+            'name' => trim((string) $payload['name']),
+            'start_time' => (int) $payload['start_time'],
+            'end_time' => (int) $payload['end_time'],
+            'message' => trim((string) ($payload['message'] ?? 'Halo Kak, kami mengundang Kakak berkolaborasi mempromosikan produk JUNSO dengan komisi spesial.')),
+            'free_sample_rule' => [
+                'has_free_sample' => (bool) ($payload['has_free_sample'] ?? true),
+                'is_sample_approval_exempt' => (bool) ($payload['is_sample_approval_exempt'] ?? false),
+            ],
+            'products' => array_values(array_map(static fn (array $p): array => [
+                'id' => trim((string) $p['id']),
+                'commission_rate' => max(100, min(8000, (int) $p['commission_rate'])),
+            ], $payload['products'])),
+        ];
+
+        $creatorIds = array_values(array_filter(array_map(
+            static fn ($id): string => trim((string) $id),
+            (array) ($payload['creator_user_open_ids'] ?? []),
+        )));
+        if ($creatorIds !== []) {
+            $body['creator_user_open_ids'] = $creatorIds;
+        }
+        if (! empty($payload['seller_contact_info'])) {
+            $body['seller_contact_info'] = $payload['seller_contact_info'];
+        }
+
+        $paths = [
+            '/affiliate_seller/202508/target_collaborations',
+            '/affiliate_seller/202501/target_collaborations',
+            '/affiliate_seller/202409/target_collaborations',
+            '/affiliate_seller/202405/target_collaborations',
+        ];
+
+        $lastError = 'Gagal membuat Target Collaboration di TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon pembuatan Target Collaboration tidak valid.');
+            if ($code === 0) {
+                $collabId = (string) ($res['data']['target_collaboration']['id'] ?? $res['data']['target_collaboration_id'] ?? $res['data']['id'] ?? '');
+                $shareLink = null;
+                if ($collabId !== '') {
+                    $linkRes = $this->generateAffiliateTrackingLink($channel, $collabId);
+                    if ($linkRes['ok'] && ! empty($linkRes['share_link'])) {
+                        $shareLink = $linkRes['share_link'];
+                    }
+                }
+
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'collaboration_id' => $collabId !== '' ? $collabId : null,
+                    'share_link' => $shareLink,
+                    'message' => 'Kampanye Target Collaboration berhasil dibuat di TikTok Shop.',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Manage Seller Affiliate Collaboration (seller.affiliate_collaboration.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'collaboration_id' => null,
+            'share_link' => null,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Daftar pengajuan sampel gratis (Sample Applications) dari kreator TikTok Affiliate.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, items: list<array<string, mixed>>}
+     */
+    public function fetchSampleApplications(Channel $channel, ?string $status = null, int $pageSize = 30): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'items' => []];
+        }
+
+        $body = [];
+        $statusNorm = strtoupper(trim((string) $status));
+        if ($statusNorm !== '' && $statusNorm !== 'ALL') {
+            $body['status'] = $statusNorm;
+        }
+
+        $paths = [
+            '/affiliate_seller/202508/sample_applications/search',
+            '/affiliate_seller/202507/sample_applications/search',
+            '/affiliate_seller/202409/sample_applications/search',
+            '/affiliate_seller/202412/sample_applications/search',
+        ];
+
+        $lastError = 'Tidak dapat memuat pengajuan sampel dari TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, ['page_size' => max(1, min(50, $pageSize))], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon pengajuan sampel tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Read Seller Affiliate Collaboration (seller.affiliate_collaboration.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $data = (array) ($res['data'] ?? []);
+            $rawList = (array) ($data['sample_applications'] ?? $data['applications'] ?? []);
+            $items = [];
+
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $appId = trim((string) ($row['id'] ?? $row['application_id'] ?? ''));
+                if ($appId === '') {
+                    continue;
+                }
+
+                $creator = is_array($row['creator'] ?? null) ? $row['creator'] : [];
+                $product = is_array($row['product'] ?? null) ? $row['product'] : [];
+                $handle = ltrim(trim((string) ($creator['username'] ?? $row['creator_username'] ?? '')), '@');
+                $avatar = is_array($creator['avatar'] ?? null)
+                    ? (string) ($creator['avatar']['url'] ?? '')
+                    : (string) ($creator['avatar_url'] ?? '');
+
+                $appliedTs = isset($row['create_time']) && is_numeric($row['create_time']) ? (int) $row['create_time'] : null;
+                $deadlineTs = isset($row['approve_expiration_time']) && is_numeric($row['approve_expiration_time']) ? (int) $row['approve_expiration_time'] : null;
+
+                $items[] = [
+                    'application_id' => $appId,
+                    'status' => strtoupper((string) ($row['status'] ?? 'PENDING')),
+                    'creator_open_id' => (string) ($creator['user_open_id'] ?? $creator['creator_open_id'] ?? $creator['user_id'] ?? $row['creator_open_id'] ?? ''),
+                    'creator_username' => $handle !== '' ? '@'.$handle : '-',
+                    'creator_nickname' => trim((string) ($creator['nickname'] ?? $creator['name'] ?? '')) ?: null,
+                    'creator_avatar_url' => $avatar !== '' ? $avatar : null,
+                    'creator_followers' => max(0, (int) ($creator['follower_count'] ?? $creator['followers_count'] ?? 0)),
+                    'creator_avg_video_views' => max(0, (int) ($creator['ec_video_view'] ?? $creator['avg_ec_video_view_count'] ?? $creator['avg_video_views'] ?? 0)),
+                    'creator_gmv' => $this->extractMoneyInt($creator['gmv'] ?? $creator['ec_gmv'] ?? 0),
+                    'product_id' => (string) ($product['id'] ?? $row['product_id'] ?? ''),
+                    'product_title' => trim((string) ($product['title'] ?? $row['product_title'] ?? 'Produk JUNSO')),
+                    'product_image_url' => (string) ($product['sku_image_url'] ?? $product['main_image_url'] ?? $product['image_url'] ?? '') ?: null,
+                    'sku_id' => (string) ($product['sku_id'] ?? $row['sku_id'] ?? ''),
+                    'quantity' => max(1, (int) ($row['available_quantity'] ?? $row['quantity'] ?? 1)),
+                    'tracking_number' => trim((string) ($row['tracking_number'] ?? '')) ?: null,
+                    'fulfillment_status' => strtoupper((string) ($row['fulfillment_status'] ?? '')),
+                    'applied_at' => $appliedTs ? Carbon::createFromTimestamp($appliedTs)->toIso8601String() : null,
+                    'approve_deadline' => $deadlineTs ? Carbon::createFromTimestamp($deadlineTs)->toIso8601String() : null,
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($items) > 0
+                    ? count($items).' pengajuan sampel ditemukan di TikTok Shop.'
+                    : 'Belum ada pengajuan sampel kreator pada filter status ini.',
+                'items' => $items,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'items' => [],
+        ];
+    }
+
+    /**
+     * Setujui (APPROVE) atau Tolak (REJECT) pengajuan sampel kreator TikTok Affiliate.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string}
+     */
+    public function reviewSampleApplication(Channel $channel, string $applicationId, string $decision, ?string $rejectReason = null): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $decision = strtoupper(trim($decision)) === 'REJECT' ? 'REJECT' : 'APPROVE';
+        $body = ['review_result' => $decision];
+        if ($decision === 'REJECT') {
+            $rawReason = strtoupper(trim((string) $rejectReason));
+            $body['reject_reason'] = in_array($rawReason, ['NOT_MATCH', 'OFFLINE', 'OUT_OF_STOCK', 'OTHER'], true)
+                ? $rawReason
+                : 'OTHER';
+        }
+
+        $applicationId = trim($applicationId);
+        $paths = [
+            "/affiliate_seller/202507/sample_applications/{$applicationId}/review",
+            "/affiliate_seller/202508/sample_applications/{$applicationId}/review",
+            "/affiliate_seller/202409/sample_applications/{$applicationId}/review",
+        ];
+
+        $lastError = 'Gagal memproses keputusan sampel di TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon review sampel tidak valid.');
+            if ($code === 0) {
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'message' => $decision === 'APPROVE'
+                        ? 'Pengajuan sampel kreator berhasil disetujui di TikTok Shop.'
+                        : 'Pengajuan sampel kreator berhasil ditolak di TikTok Shop.',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Manage Seller Affiliate Collaboration (seller.affiliate_collaboration.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Cari dan temukan kreator potensial di TikTok Creator Marketplace (skincare/grooming/kata kunci).
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, creators: list<array<string, mixed>>}
+     */
+    public function discoverMarketplaceCreators(Channel $channel, string $keyword = '', ?int $minFollowers = null, int $pageSize = 20): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'creators' => []];
+        }
+
+        $body = [];
+        $cleanKeyword = trim($keyword);
+        if ($cleanKeyword !== '') {
+            $body['keyword'] = $cleanKeyword;
+        }
+
+        $paths = [
+            '/affiliate_seller/202508/marketplace_creators/search',
+            '/affiliate_seller/202608/marketplace_creators/search',
+            '/affiliate_seller/202501/marketplace_creators/search',
+            '/affiliate_seller/202412/marketplace_creators/search',
+            '/affiliate_seller/202406/marketplace_creators/search',
+        ];
+
+        $lastError = 'Tidak dapat mencari kreator di TikTok Creator Marketplace.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, ['page_size' => max(1, min(20, $pageSize))], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon TikTok Creator Marketplace tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Read Creator Marketplace (seller.creator_marketplace.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $rawList = (array) ($res['data']['creators'] ?? $res['data']['creator_list'] ?? []);
+            $creators = [];
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $normalized = $this->normalizeMarketplaceCreatorRow($row);
+                if ($minFollowers !== null && $minFollowers > 0 && $normalized['followers'] < $minFollowers) {
+                    continue;
+                }
+                $creators[] = $normalized;
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($creators) > 0
+                    ? count($creators).' kreator ditemukan dari TikTok Creator Marketplace.'
+                    : 'Tidak ada kreator yang cocok dengan kata kunci atau filter followers tersebut.',
+                'creators' => $creators,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'creators' => [],
+        ];
+    }
+
+    /**
+     * Daftar percakapan DM dengan kreator affiliate TikTok (`seller.affiliate_messages.write`).
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, conversations: list<array<string, mixed>>}
+     */
+    public function fetchAffiliateConversations(Channel $channel, string $status = 'ALL', int $pageSize = 25): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'conversations' => []];
+        }
+
+        $query = [
+            'page_size' => max(1, min(50, $pageSize)),
+            'only_need_conversation_id' => 'false',
+        ];
+        $statusNorm = strtoupper(trim($status));
+        if (in_array($statusNorm, ['UNREAD', 'UNREPLIED'], true)) {
+            $query['conversation_status'] = $statusNorm;
+        }
+
+        $paths = [
+            '/affiliate_seller/202412/conversations',
+            '/affiliate_seller/202501/conversations',
+            '/affiliate_seller/202409/conversations',
+        ];
+
+        $lastError = 'Tidak dapat memuat Inbox Kreator TikTok Affiliate.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'GET', $path, $query, null);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon percakapan affiliate tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Affiliate Seller Messaging (seller.affiliate_messages.write)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $rawList = (array) ($res['data']['conversations'] ?? $res['data']['conversation_list'] ?? []);
+            $conversations = [];
+
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $convId = trim((string) ($row['id'] ?? $row['conversation_id'] ?? ''));
+                if ($convId === '') {
+                    continue;
+                }
+
+                $creator = is_array($row['creator'] ?? null) ? $row['creator'] : (is_array($row['participant'] ?? null) ? $row['participant'] : []);
+                $handle = ltrim(trim((string) ($creator['username'] ?? $row['username'] ?? '')), '@');
+                $latest = is_array($row['latest_message'] ?? null) ? $row['latest_message'] : [];
+                $rawContent = (string) ($latest['content'] ?? $row['last_message'] ?? '');
+                $preview = $this->decodeAffiliateMessageText($rawContent);
+                $ts = $latest['create_time'] ?? $row['update_time'] ?? $row['last_message_time'] ?? null;
+
+                $conversations[] = [
+                    'conversation_id' => $convId,
+                    'creator_open_id' => (string) ($creator['user_open_id'] ?? $creator['open_id'] ?? $creator['id'] ?? $row['creator_open_id'] ?? $row['creator_im_id'] ?? ''),
+                    'creator_username' => $handle !== '' ? '@'.$handle : trim((string) ($creator['nickname'] ?? 'Kreator TikTok')),
+                    'creator_nickname' => trim((string) ($creator['nickname'] ?? $creator['name'] ?? '')) ?: null,
+                    'creator_avatar_url' => (string) ($row['avatar'] ?? $creator['avatar'] ?? $creator['avatar_url'] ?? '') ?: null,
+                    'unread_count' => max(0, (int) ($row['unread_count'] ?? 0)),
+                    'last_message_preview' => $preview,
+                    'last_message_at' => is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) $ts)->toIso8601String() : null,
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($conversations) > 0
+                    ? count($conversations).' percakapan kreator dimuat dari TikTok Affiliate.'
+                    : 'Belum ada percakapan kreator di Inbox TikTok Affiliate.',
+                'conversations' => $conversations,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'conversations' => [],
+        ];
+    }
+
+    /**
+     * Mulai atau ambil conversation_id untuk menghubungi kreator tertentu di TikTok Affiliate Chat.
+     *
+     * @return array{ok: bool, scope_missing: bool, conversation_id: string|null, message: string}
+     */
+    public function createAffiliateConversation(Channel $channel, string $creatorOpenId): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'conversation_id' => null, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $body = ['creator_open_id' => trim($creatorOpenId)];
+        $paths = [
+            '/affiliate_seller/202412/conversations',
+            '/affiliate_seller/202501/conversations',
+            '/affiliate_seller/202409/conversations',
+        ];
+
+        $lastError = 'Gagal membuka ruang chat kreator TikTok.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon buat percakapan tidak valid.');
+            if ($code === 0) {
+                $convId = trim((string) ($res['data']['conversation_id'] ?? $res['data']['id'] ?? ''));
+
+                return [
+                    'ok' => $convId !== '',
+                    'scope_missing' => false,
+                    'conversation_id' => $convId !== '' ? $convId : null,
+                    'message' => $convId !== '' ? 'Ruang chat kreator siap digunakan.' : 'TikTok tidak mengembalikan ID percakapan.',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Affiliate Seller Messaging (seller.affiliate_messages.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'conversation_id' => null,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Ambil daftar pesan pada 1 percakapan kreator TikTok Affiliate.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, messages: list<array<string, mixed>>}
+     */
+    public function fetchAffiliateConversationMessages(Channel $channel, string $conversationId, int $pageSize = 30): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'messages' => []];
+        }
+
+        $conversationId = trim($conversationId);
+        $query = ['page_size' => max(1, min(50, $pageSize))];
+        $paths = [
+            "/affiliate_seller/202412/conversation/{$conversationId}/messages",
+            "/affiliate_seller/202501/conversation/{$conversationId}/messages",
+            "/affiliate_seller/202412/conversations/{$conversationId}/messages",
+            "/affiliate_seller/202409/conversation/{$conversationId}/messages",
+        ];
+
+        $lastError = 'Tidak dapat memuat isi chat kreator.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'GET', $path, $query, null);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon daftar pesan tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Affiliate Seller Messaging (seller.affiliate_messages.write)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $rawList = (array) ($res['data']['messages'] ?? $res['data']['message_list'] ?? []);
+            $messages = [];
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $msgBody = is_array($row['message_body'] ?? null) ? $row['message_body'] : $row;
+                $sender = is_array($msgBody['sender'] ?? null) ? $msgBody['sender'] : (is_array($row['sender'] ?? null) ? $row['sender'] : []);
+                $type = strtoupper((string) ($msgBody['type'] ?? $row['type'] ?? 'TEXT'));
+                $role = strtoupper((string) ($sender['role'] ?? $msgBody['sender_role'] ?? ($type === 'NOTIFICATION' ? 'SYSTEM' : 'CREATOR')));
+                if (! in_array($role, ['SELLER', 'CREATOR', 'SYSTEM'], true)) {
+                    $role = str_contains($role, 'SHOP') || str_contains($role, 'SELLER') ? 'SELLER' : 'CREATOR';
+                }
+                $ts = $msgBody['create_time'] ?? $msgBody['sent_time'] ?? $row['create_time'] ?? null;
+
+                $messages[] = [
+                    'message_id' => (string) ($msgBody['id'] ?? $msgBody['message_id'] ?? $row['id'] ?? uniqid('msg_', true)),
+                    'sender_role' => $role,
+                    'sender_name' => trim((string) ($sender['nickname'] ?? $sender['username'] ?? ($role === 'SELLER' ? 'JUNSO STORE' : ($role === 'SYSTEM' ? 'Sistem TikTok' : 'Kreator')))),
+                    'type' => $type,
+                    'content' => $this->decodeAffiliateMessageText((string) ($msgBody['content'] ?? $row['content'] ?? '')),
+                    'sent_at' => is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) $ts)->toIso8601String() : null,
+                ];
+            }
+
+            // Urutkan kronologis dari terlama ke terbaru agar natural di UI chat.
+            usort($messages, static fn (array $a, array $b): int => strcmp((string) ($a['sent_at'] ?? ''), (string) ($b['sent_at'] ?? '')));
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => 'Riwayat pesan berhasil dimuat.',
+                'messages' => $messages,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'messages' => [],
+        ];
+    }
+
+    /**
+     * Kirim pesan teks ke kreator TikTok Affiliate melalui TikTok Affiliate Chat API.
+     *
+     * @return array{ok: bool, scope_missing: bool, message_id: string|null, message: string}
+     */
+    public function sendAffiliateMessage(Channel $channel, string $conversationId, string $content): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message_id' => null, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $conversationId = trim($conversationId);
+        $text = trim($content);
+        $encodedContent = json_encode(['content' => $text], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{"content":""}';
+
+        $candidates = [
+            ['/affiliate_seller/202412/messages/send', ['conversation_id' => $conversationId, 'type' => 'TEXT', 'content' => $encodedContent]],
+            ['/affiliate_seller/202501/messages/send', ['conversation_id' => $conversationId, 'type' => 'TEXT', 'content' => $encodedContent]],
+            ["/affiliate_seller/202412/conversation/{$conversationId}/messages", ['type' => 'TEXT', 'content' => $encodedContent]],
+            ['/affiliate_seller/202409/messages/send', ['conversation_id' => $conversationId, 'type' => 'TEXT', 'content' => $encodedContent]],
+        ];
+
+        $lastError = 'Gagal mengirim pesan ke kreator TikTok.';
+        $scopeMissing = false;
+
+        foreach ($candidates as [$path, $body]) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon kirim pesan tidak valid.');
+            if ($code === 0) {
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'message_id' => (string) ($res['data']['message_id'] ?? $res['data']['id'] ?? ''),
+                    'message' => 'Pesan berhasil dikirim ke kreator TikTok.',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Affiliate Seller Messaging (seller.affiliate_messages.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message_id' => null,
+            'message' => $lastError,
+        ];
+    }
+
+    /**
+     * Ambil detail lengkap 1 produk TikTok Shop (judul, deskripsi HTML, foto, berat, kategori, SKU, status audit).
+     * Memerlukan scope `seller.product.basic`.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, product: array<string, mixed>|null}
+     */
+    public function fetchProductDetail(Channel $channel, string $productId): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'product' => null];
+        }
+
+        $pid = trim($productId);
+        try {
+            $res = $this->callApi($channel, 'GET', '/product/202309/products/'.rawurlencode($pid), [], null);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => $e->getMessage(), 'product' => null];
+        }
+
+        $code = (int) ($res['code'] ?? -1);
+        $msg = (string) ($res['message'] ?? 'Gagal mengambil detail produk TikTok Shop.');
+        if ($code !== 0 || ! is_array($res['data'] ?? null)) {
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Product Basic (seller.product.basic)');
+
+            return ['ok' => false, 'scope_missing' => $err['scope_missing'], 'message' => $err['message'], 'product' => null];
+        }
+
+        $d = $res['data'];
+        $images = [];
+        foreach ((array) ($d['main_images'] ?? []) as $img) {
+            if (is_array($img)) {
+                $url = (string) ($img['urls'][0] ?? $img['thumb_urls'][0] ?? $img['url'] ?? '');
+                if ($url !== '') {
+                    $images[] = $url;
+                }
+            }
+        }
+
+        $categories = [];
+        foreach ((array) ($d['category_chains'] ?? []) as $cat) {
+            if (is_array($cat) && ! empty($cat['local_name'])) {
+                $categories[] = (string) $cat['local_name'];
+            }
+        }
+
+        $skus = [];
+        foreach ((array) ($d['skus'] ?? []) as $sku) {
+            if (! is_array($sku)) {
+                continue;
+            }
+            $stock = array_sum(array_column((array) ($sku['inventory'] ?? []), 'quantity'));
+            $skus[] = [
+                'id' => (string) ($sku['id'] ?? ''),
+                'seller_sku' => (string) ($sku['seller_sku'] ?? ''),
+                'price' => $this->extractMoneyInt($sku['price']['sale_price'] ?? $sku['price']['tax_exclusive_price'] ?? 0),
+                'stock' => max(0, (int) $stock),
+            ];
+        }
+
+        $weight = is_array($d['package_weight'] ?? null) ? $d['package_weight'] : [];
+        $dims = is_array($d['package_dimensions'] ?? null) ? $d['package_dimensions'] : [];
+        $updatedTs = isset($d['update_time']) && is_numeric($d['update_time']) ? (int) $d['update_time'] : null;
+
+        return [
+            'ok' => true,
+            'scope_missing' => false,
+            'message' => 'Detail produk TikTok Shop berhasil dimuat.',
+            'product' => [
+                'product_id' => (string) ($d['id'] ?? $pid),
+                'title' => (string) ($d['title'] ?? ''),
+                'description' => (string) ($d['description'] ?? ''),
+                'status' => strtoupper((string) ($d['status'] ?? 'UNKNOWN')),
+                'audit_status' => strtoupper((string) ($d['audit']['status'] ?? '')),
+                'brand_name' => trim((string) ($d['brand']['name'] ?? '')) ?: null,
+                'category_path' => $categories !== [] ? implode(' › ', $categories) : null,
+                'main_images' => $images,
+                'is_cod_allowed' => (bool) ($d['is_cod_allowed'] ?? false),
+                'package_weight_value' => (string) ($weight['value'] ?? ''),
+                'package_weight_unit' => strtoupper((string) ($weight['unit'] ?? 'GRAM')),
+                'dimensions' => [
+                    'length' => (string) ($dims['length'] ?? ''),
+                    'width' => (string) ($dims['width'] ?? ''),
+                    'height' => (string) ($dims['height'] ?? ''),
+                    'unit' => strtoupper((string) ($dims['unit'] ?? 'CENTIMETER')),
+                ],
+                'skus' => $skus,
+                'updated_at' => $updatedTs ? Carbon::createFromTimestamp($updatedTs)->toIso8601String() : null,
+            ],
+        ];
+    }
+
+    /**
+     * Perbarui judul, penjelasan/deskripsi HTML, berat paket, atau status aktif produk TikTok Shop.
+     * Memerlukan scope `seller.product.write`.
+     *
+     * @param  array{
+     *   title?: string,
+     *   description?: string,
+     *   package_weight_value?: string|float|int|null,
+     *   package_weight_unit?: string|null,
+     *   is_cod_allowed?: bool|null,
+     *   status_action?: string|null
+     * }  $fields
+     * @return array{ok: bool, scope_missing: bool, message: string, audit_note: string|null}
+     */
+    public function updateProductContent(Channel $channel, string $productId, array $fields): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'audit_note' => null];
+        }
+
+        $pid = trim($productId);
+
+        // Aksi khusus aktifkan / nonaktifkan produk.
+        $statusAction = strtolower(trim((string) ($fields['status_action'] ?? '')));
+        if (in_array($statusAction, ['activate', 'deactivate'], true)) {
+            try {
+                $statusRes = $this->callApi(
+                    $channel,
+                    'POST',
+                    "/product/202309/products/{$statusAction}",
+                    [],
+                    ['product_ids' => [$pid]],
+                );
+                $code = (int) ($statusRes['code'] ?? -1);
+                $msg = (string) ($statusRes['message'] ?? 'Gagal mengubah status produk.');
+                if ($code !== 0) {
+                    $err = $this->classifyAffiliateApiError($code, $msg, 'Product Write (seller.product.write)');
+
+                    return ['ok' => false, 'scope_missing' => $err['scope_missing'], 'message' => $err['message'], 'audit_note' => null];
+                }
+
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'message' => $statusAction === 'activate'
+                        ? 'Produk berhasil diaktifkan kembali di TikTok Shop.'
+                        : 'Produk berhasil dinonaktifkan sementara di TikTok Shop.',
+                    'audit_note' => null,
+                ];
+            } catch (Throwable $e) {
+                return ['ok' => false, 'scope_missing' => false, 'message' => $e->getMessage(), 'audit_note' => null];
+            }
+        }
+
+        $body = [];
+        if (isset($fields['title']) && trim((string) $fields['title']) !== '') {
+            $body['title'] = mb_substr(trim((string) $fields['title']), 0, 255);
+        }
+        if (isset($fields['description']) && trim((string) $fields['description']) !== '') {
+            $body['description'] = (string) $fields['description'];
+        }
+        if (isset($fields['package_weight_value']) && is_numeric($fields['package_weight_value']) && (float) $fields['package_weight_value'] > 0) {
+            $unit = strtoupper(trim((string) ($fields['package_weight_unit'] ?? 'GRAM')));
+            if (! in_array($unit, ['GRAM', 'KILOGRAM', 'POUND'], true)) {
+                $unit = 'GRAM';
+            }
+            $body['package_weight'] = [
+                'value' => (string) $fields['package_weight_value'],
+                'unit' => $unit,
+            ];
+        }
+        if (array_key_exists('is_cod_allowed', $fields) && $fields['is_cod_allowed'] !== null) {
+            $body['is_cod_allowed'] = (bool) $fields['is_cod_allowed'];
+        }
+
+        if ($body === []) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'Tidak ada perubahan judul, deskripsi, atau detail produk yang dikirim.', 'audit_note' => null];
+        }
+
+        $paths = [
+            '/product/202309/products/'.rawurlencode($pid).'/partial_edit',
+            '/product/202405/products/'.rawurlencode($pid).'/partial_edit',
+        ];
+
+        $lastError = 'Gagal memperbarui konten produk TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'POST', $path, [], $body);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon edit produk TikTok tidak valid.');
+            if ($code === 0) {
+                return [
+                    'ok' => true,
+                    'scope_missing' => false,
+                    'message' => 'Judul dan deskripsi produk berhasil dikirim ke TikTok Shop.',
+                    'audit_note' => 'Perubahan judul atau deskripsi sedang ditinjau otomatis oleh TikTok Shop (versi sebelumnya tetap tayang hingga lolos audit).',
+                ];
+            }
+
+            $err = $this->classifyAffiliateApiError($code, $msg, 'Product Write (seller.product.write)');
+            $lastError = $err['message'];
+            if ($err['scope_missing']) {
+                $scopeMissing = true;
+                break;
+            }
+            if ($err['version_unsupported']) {
+                continue;
+            }
+            break;
+        }
+
+        return ['ok' => false, 'scope_missing' => $scopeMissing, 'message' => $lastError, 'audit_note' => null];
+    }
+
+    /**
+     * Analitik performa keseluruhan toko TikTok Shop (impressions, page views, pengunjung, order, unit, GMV,
+     * serta breakdown trafik LIVE vs Video vs Kartu Produk beserta perbandingan periode sebelumnya).
+     * Memerlukan scope `data.shop_analytics.public.read`.
+     *
+     * @return array<string, mixed>
+     */
+    public function fetchShopPerformance(Channel $channel, Carbon $start, Carbon $end): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'performance' => null];
+        }
+
+        $query = [
+            'start_date_ge' => $start->format('Y-m-d'),
+            'end_date_lt' => $end->format('Y-m-d'),
+            'with_comparison' => 'true',
+        ];
+
+        $paths = [
+            '/analytics/202405/shop/performance',
+            '/analytics/202509/shop/performance',
+            '/analytics/202605/shop/performance',
+        ];
+
+        $lastError = 'Gagal mengambil analitik performa toko TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'GET', $path, $query, null);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon analitik toko tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Shop Analytics (data.shop_analytics.public.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $data = (array) ($res['data'] ?? []);
+            $perf = (array) ($data['performance'] ?? []);
+            $current = is_array($perf['intervals'][0] ?? null) ? $perf['intervals'][0] : [];
+            $previous = is_array($perf['comparison_intervals'][0] ?? null) ? $perf['comparison_intervals'][0] : [];
+
+            $parseInterval = function (array $iv): array {
+                $impressions = max(0, (int) ($iv['product_impressions'] ?? 0));
+                $pageViews = max(0, (int) ($iv['product_page_views'] ?? 0));
+                $visitors = max(0, (int) ($iv['avg_product_page_visitors'] ?? 0));
+                $buyers = max(0, (int) ($iv['buyers'] ?? 0));
+                $orders = max(0, (int) ($iv['orders'] ?? 0));
+                $units = max(0, (int) ($iv['units_sold'] ?? 0));
+                $gmv = $this->extractMoneyInt($iv['gmv'] ?? 0);
+                $aov = $this->extractMoneyInt($iv['avg_order_value'] ?? 0);
+                $refunds = $this->extractMoneyInt($iv['refunds'] ?? 0);
+                $cancelsReturns = max(0, (int) ($iv['cancellations_and_returns'] ?? 0));
+
+                $breakdown = function (array $list, bool $money = false): array {
+                    $out = ['LIVE' => 0, 'VIDEO' => 0, 'PRODUCT_CARD' => 0];
+                    foreach ($list as $item) {
+                        if (! is_array($item)) {
+                            continue;
+                        }
+                        $type = strtoupper((string) ($item['type'] ?? ''));
+                        if (array_key_exists($type, $out)) {
+                            $out[$type] = $money
+                                ? $this->extractMoneyInt($item['amount'] ?? 0)
+                                : max(0, (int) ($item['amount'] ?? 0));
+                        }
+                    }
+
+                    return $out;
+                };
+
+                return [
+                    'start_date' => (string) ($iv['start_date'] ?? ''),
+                    'end_date' => (string) ($iv['end_date'] ?? ''),
+                    'impressions' => $impressions,
+                    'page_views' => $pageViews,
+                    'avg_daily_visitors' => $visitors,
+                    'buyers' => $buyers,
+                    'orders' => $orders,
+                    'units_sold' => $units,
+                    'gmv' => $gmv,
+                    'avg_order_value' => $aov,
+                    'refunds_amount' => $refunds,
+                    'cancellations_and_returns' => $cancelsReturns,
+                    'ctr_pct' => $impressions > 0 ? round(($pageViews / $impressions) * 100, 2) : 0.0,
+                    'conversion_pct' => $pageViews > 0 ? round(($orders / $pageViews) * 100, 2) : 0.0,
+                    'impressions_by_source' => $breakdown((array) ($iv['product_impression_breakdowns'] ?? [])),
+                    'views_by_source' => $breakdown((array) ($iv['product_page_view_breakdowns'] ?? [])),
+                    'gmv_by_source' => $breakdown((array) ($iv['gmv_breakdowns'] ?? []), true),
+                ];
+            };
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => 'Analitik performa toko TikTok Shop berhasil dimuat.',
+                'latest_available_date' => (string) ($data['latest_available_date'] ?? ''),
+                'current' => $parseInterval($current),
+                'previous' => $parseInterval($previous),
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'scope_missing' => $scopeMissing,
+            'message' => $lastError,
+            'current' => null,
+            'previous' => null,
+        ];
+    }
+
+    /**
+     * Analitik performa per produk dan ranking terlaris (bestselling) di TikTok Shop.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, products: list<array<string, mixed>>}
+     */
+    public function fetchProductPerformance(Channel $channel, Carbon $start, Carbon $end, int $pageSize = 20): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'products' => []];
+        }
+
+        $query = [
+            'start_date_ge' => $start->format('Y-m-d'),
+            'end_date_lt' => $end->format('Y-m-d'),
+            'page_size' => max(1, min(20, $pageSize)),
+        ];
+
+        $paths = [
+            '/analytics/202405/shop_products/performance',
+            '/analytics/202509/shop_products/performance',
+            '/analytics/202605/shop_products/performance',
+        ];
+
+        $lastError = 'Gagal mengambil performa per produk TikTok Shop.';
+        $scopeMissing = false;
+
+        foreach ($paths as $path) {
+            try {
+                $res = $this->callApi($channel, 'GET', $path, $query, null);
+            } catch (Throwable $e) {
+                $lastError = $e->getMessage();
+
+                continue;
+            }
+
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Respon analitik produk tidak valid.');
+            if ($code !== 0) {
+                $err = $this->classifyAffiliateApiError($code, $msg, 'Shop Analytics (data.shop_analytics.public.read)');
+                $lastError = $err['message'];
+                if ($err['scope_missing']) {
+                    $scopeMissing = true;
+                    break;
+                }
+                if ($err['version_unsupported']) {
+                    continue;
+                }
+                break;
+            }
+
+            $rawList = (array) ($res['data']['products'] ?? []);
+            $products = [];
+            foreach ($rawList as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $pid = trim((string) ($row['id'] ?? $row['product_id'] ?? ''));
+                if ($pid === '') {
+                    continue;
+                }
+
+                $ctrRaw = (float) ($row['click_through_rate'] ?? 0);
+                // TikTok mengembalikan CTR rasio desimal (misal "0.0123" = 1.23%).
+                $ctrPct = $ctrRaw <= 1.0 ? round($ctrRaw * 100, 2) : round($ctrRaw, 2);
+
+                $products[] = [
+                    'product_id' => $pid,
+                    'orders' => max(0, (int) ($row['orders'] ?? 0)),
+                    'units_sold' => max(0, (int) ($row['units_sold'] ?? 0)),
+                    'gmv' => $this->extractMoneyInt($row['gmv'] ?? 0),
+                    'click_through_rate_pct' => $ctrPct,
+                    'impressions' => max(0, (int) ($row['impressions'] ?? $row['product_impressions'] ?? 0)),
+                    'page_views' => max(0, (int) ($row['page_views'] ?? $row['product_page_views'] ?? 0)),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($products) > 0
+                    ? count($products).' produk terdeteksi pada analitik performa TikTok Shop.'
+                    : 'Belum ada trafik atau transaksi produk pada rentang tanggal ini.',
+                'products' => $products,
+            ];
+        }
+
+        return ['ok' => false, 'scope_missing' => $scopeMissing, 'message' => $lastError, 'products' => []];
+    }
+
+    /**
+     * Tarik daftar retur, refund, dan pembatalan pembeli TikTok Shop untuk disinkronkan ke modul QC dan Komplain.
+     * Memerlukan scope `seller.return_refund.basic`.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, items: list<array<string, mixed>>}
+     */
+    public function fetchReturnsAndCancellations(Channel $channel, Carbon $since, ?Carbon $until = null): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'items' => []];
+        }
+
+        $body = [
+            'create_time_ge' => $since->timestamp,
+            'create_time_lt' => ($until ?? now())->timestamp,
+        ];
+
+        $items = [];
+        $anyOk = false;
+        $scopeMissing = false;
+        $lastError = 'Tidak dapat menarik data retur/refund TikTok Shop.';
+
+        // 1. Returns & Refunds
+        try {
+            $ret = $this->callApi($channel, 'POST', '/return_refund/202309/returns/search', ['page_size' => 50], $body);
+            $code = (int) ($ret['code'] ?? -1);
+            if ($code === 0) {
+                $anyOk = true;
+                foreach ((array) ($ret['data']['return_orders'] ?? []) as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $line = is_array($row['return_line_items'][0] ?? null) ? $row['return_line_items'][0] : [];
+                    $ts = isset($row['create_time']) && is_numeric($row['create_time']) ? (int) $row['create_time'] : null;
+                    $deadlineTs = isset($row['seller_next_action_response'][0]['deadline']) && is_numeric($row['seller_next_action_response'][0]['deadline'])
+                        ? (int) $row['seller_next_action_response'][0]['deadline']
+                        : null;
+
+                    $items[] = [
+                        'external_id' => (string) ($row['return_id'] ?? $row['id'] ?? ''),
+                        'kind' => 'return',
+                        'order_id' => (string) ($row['order_id'] ?? ''),
+                        'status' => strtoupper((string) ($row['return_status'] ?? 'UNKNOWN')),
+                        'return_type' => strtoupper((string) ($row['return_type'] ?? 'RETURN_AND_REFUND')),
+                        'reason' => (string) ($row['return_reason'] ?? ''),
+                        'reason_text' => trim((string) ($row['return_reason_text'] ?? $row['return_reason'] ?? 'Pengajuan retur pembeli TikTok')),
+                        'sku' => trim((string) ($line['seller_sku'] ?? $line['sku_id'] ?? '')) ?: 'TIKTOK-RET',
+                        'product_name' => trim((string) ($line['product_name'] ?? 'Produk TikTok Shop')),
+                        'quantity' => max(1, (int) ($line['quantity'] ?? count((array) ($row['return_line_items'] ?? [])) ?: 1)),
+                        'refund_amount' => $this->extractMoneyInt($row['refund_amount']['refund_total'] ?? $row['refund_amount'] ?? 0),
+                        'created_at' => $ts ? Carbon::createFromTimestamp($ts)->toIso8601String() : now()->toIso8601String(),
+                        'deadline_at' => $deadlineTs ? Carbon::createFromTimestamp($deadlineTs)->toIso8601String() : null,
+                    ];
+                }
+            } else {
+                $err = $this->classifyAffiliateApiError($code, (string) ($ret['message'] ?? ''), 'Return & Refund Basic (seller.return_refund.basic)');
+                $scopeMissing = $err['scope_missing'];
+                $lastError = $err['message'];
+            }
+        } catch (Throwable $e) {
+            $lastError = $e->getMessage();
+        }
+
+        // 2. Order Cancellations
+        try {
+            $can = $this->callApi($channel, 'POST', '/return_refund/202309/cancellations/search', ['page_size' => 50], $body);
+            $code = (int) ($can['code'] ?? -1);
+            if ($code === 0) {
+                $anyOk = true;
+                foreach ((array) ($can['data']['cancellations'] ?? []) as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $line = is_array($row['cancel_line_items'][0] ?? null) ? $row['cancel_line_items'][0] : [];
+                    $ts = isset($row['create_time']) && is_numeric($row['create_time']) ? (int) $row['create_time'] : null;
+
+                    $items[] = [
+                        'external_id' => (string) ($row['cancel_id'] ?? $row['id'] ?? ''),
+                        'kind' => 'cancellation',
+                        'order_id' => (string) ($row['order_id'] ?? ''),
+                        'status' => strtoupper((string) ($row['cancel_status'] ?? 'UNKNOWN')),
+                        'return_type' => strtoupper((string) ($row['cancel_type'] ?? 'CANCEL')),
+                        'reason' => (string) ($row['cancel_reason'] ?? ''),
+                        'reason_text' => trim((string) ($row['cancel_reason_text'] ?? $row['cancel_reason'] ?? 'Pembatalan pesanan TikTok Shop')),
+                        'sku' => trim((string) ($line['seller_sku'] ?? $line['sku_id'] ?? '')) ?: 'TIKTOK-CAN',
+                        'product_name' => trim((string) ($line['product_name'] ?? 'Produk TikTok Shop')),
+                        'quantity' => max(1, (int) ($line['quantity'] ?? count((array) ($row['cancel_line_items'] ?? [])) ?: 1)),
+                        'refund_amount' => $this->extractMoneyInt($row['refund_amount']['refund_total'] ?? $row['refund_amount'] ?? 0),
+                        'created_at' => $ts ? Carbon::createFromTimestamp($ts)->toIso8601String() : now()->toIso8601String(),
+                        'deadline_at' => null,
+                    ];
+                }
+            } elseif (! $anyOk) {
+                $err = $this->classifyAffiliateApiError($code, (string) ($can['message'] ?? ''), 'Return & Refund Basic (seller.return_refund.basic)');
+                $scopeMissing = $scopeMissing || $err['scope_missing'];
+                $lastError = $err['message'];
+            }
+        } catch (Throwable $e) {
+            if (! $anyOk) {
+                $lastError = $e->getMessage();
+            }
+        }
+
+        usort($items, static fn (array $a, array $b): int => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
+
+        if (! $anyOk) {
+            return ['ok' => false, 'scope_missing' => $scopeMissing, 'message' => $lastError, 'items' => []];
+        }
+
+        return [
+            'ok' => true,
+            'scope_missing' => false,
+            'message' => count($items) > 0
+                ? count($items).' data retur dan pembatalan ditemukan dari TikTok Shop.'
+                : 'Tidak ada retur atau pembatalan baru dari TikTok Shop pada periode ini.',
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Klasifikasi error TikTok Affiliate API agar token expired (code 105002) tidak salah
+     * dilabeli sebagai `scope_missing`.
+     *
+     * @return array{scope_missing: bool, version_unsupported: bool, expired: bool, message: string}
+     */
+    private function classifyAffiliateApiError(int $code, string $msg, string $scopeLabel): array
+    {
+        $lower = strtolower($msg);
+        $mentionsScope = str_contains($lower, 'scope')
+            || str_contains($lower, 'permission')
+            || str_contains($lower, 'not authorized')
+            || str_contains($lower, 'unauthorized')
+            || str_contains($lower, 'access denied')
+            || str_contains($lower, 'no access');
+
+        $isExpired = ! $mentionsScope && (
+            $code === 105002
+            || str_contains($lower, 'expired credentials')
+            || str_contains($lower, 'token has expired')
+            || str_contains($lower, 'access token is invalid')
+            || str_contains($lower, 'access token expired')
+        );
+
+        if ($isExpired) {
+            return [
+                'scope_missing' => false,
+                'version_unsupported' => false,
+                'expired' => true,
+                'message' => "Token akses TikTok Shop kedaluwarsa dan tidak dapat diperbarui otomatis [TikTok code {$code}: {$msg}]. Klik Sambungkan Ulang Akun TikTok Shop di menu Toko Online.",
+            ];
+        }
+
+        $versionUnsupported = str_contains($lower, 'invalid api version')
+            || str_contains($lower, 'not found')
+            || str_contains($lower, 'invalid path')
+            || str_contains($lower, 'unsupported api')
+            || $code === 404;
+
+        if ($versionUnsupported) {
+            return [
+                'scope_missing' => false,
+                'version_unsupported' => true,
+                'expired' => false,
+                'message' => "[TikTok code {$code}] {$msg}",
+            ];
+        }
+
+        $scopeMissing = in_array($code, [105005, 106001, 403], true) || $mentionsScope;
+
+        if ($scopeMissing) {
+            return [
+                'scope_missing' => true,
+                'version_unsupported' => false,
+                'expired' => false,
+                'message' => "Izin Affiliate Seller · {$scopeLabel} belum aktif pada token saat ini [TikTok code {$code}: {$msg}]. Aktifkan di Partner Center → Publish changes → Sambungkan Ulang Akun TikTok Shop di menu Toko Online.",
+            ];
+        }
+
+        return [
+            'scope_missing' => false,
+            'version_unsupported' => false,
+            'expired' => false,
+            'message' => "[TikTok code {$code}] {$msg}",
+        ];
+    }
+
+    /**
+     * Normalisasi profil kreator dari TikTok Creator Marketplace API.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function normalizeMarketplaceCreatorRow(array $row, ?string $fallbackHandle = null): array
+    {
+        $avatarUrl = is_array($row['avatar'] ?? null)
+            ? (string) ($row['avatar']['url'] ?? '')
+            : (string) ($row['avatar_url'] ?? $row['avatar'] ?? '');
+
+        $rawUsername = ltrim(trim((string) ($row['username'] ?? $row['handle'] ?? $fallbackHandle ?? '')), '@');
+        $followers = (int) ($row['follower_count'] ?? $row['followers_count'] ?? 0);
+        $avgVideoViews = (int) (
+            $row['avg_ec_video_view_count']
+            ?? $row['avg_video_views']
+            ?? $row['video_avg_view_count']
+            ?? 0
+        );
+        $avgLiveViews = (int) (
+            $row['avg_ec_live_uv']
+            ?? $row['avg_ec_live_view_count']
+            ?? $row['avg_live_views']
+            ?? $row['live_avg_view_count']
+            ?? 0
+        );
+        $creatorGmv = $this->extractMoneyInt($row['gmv'] ?? $row['ec_gmv'] ?? 0);
+        $categories = [];
+        foreach ((array) ($row['category_ids'] ?? $row['categories'] ?? $row['product_categories'] ?? []) as $cat) {
+            if (is_string($cat) && trim($cat) !== '') {
+                $categories[] = trim($cat);
+            } elseif (is_array($cat) && ! empty($cat['name'])) {
+                $categories[] = trim((string) $cat['name']);
+            }
+        }
+
+        return [
+            'creator_user_id' => (string) ($row['creator_user_id'] ?? $row['creator_open_id'] ?? $row['user_open_id'] ?? $row['id'] ?? ''),
+            'creator_open_id' => (string) ($row['creator_open_id'] ?? $row['user_open_id'] ?? $row['creator_user_id'] ?? $row['id'] ?? ''),
+            'username' => $rawUsername !== '' ? '@'.$rawUsername : '-',
+            'handle_normalized' => strtolower($rawUsername),
+            'profile_url' => $rawUsername !== '' ? 'https://www.tiktok.com/@'.$rawUsername : null,
+            'nickname' => trim((string) ($row['nickname'] ?? $row['name'] ?? '')) ?: null,
+            'avatar_url' => $avatarUrl !== '' ? $avatarUrl : null,
+            'creator_level' => isset($row['creator_level']) ? (int) $row['creator_level'] : null,
+            'followers' => max(0, $followers),
+            'avg_video_views' => max(0, $avgVideoViews),
+            'avg_live_views' => max(0, $avgLiveViews),
+            'gmv' => $creatorGmv,
+            'categories' => array_slice($categories, 0, 3),
+        ];
+    }
+
+    private function extractMoneyInt(mixed $value): int
+    {
+        if (is_array($value)) {
+            $value = $value['amount'] ?? $value['value'] ?? $value['minimum_amount'] ?? 0;
+        }
+        if (is_int($value) || is_float($value)) {
+            return max(0, (int) round((float) $value));
+        }
+        $clean = preg_replace('/[^0-9.\-]/', '', (string) $value) ?? '';
+
+        return $clean === '' ? 0 : max(0, (int) round((float) $clean));
+    }
+
+    private function decodeAffiliateMessageText(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '';
+        }
+        if (str_starts_with($trimmed, '{')) {
+            $decoded = json_decode($trimmed, true);
+            if (is_array($decoded)) {
+                $text = (string) ($decoded['content'] ?? $decoded['text'] ?? $decoded['title'] ?? '');
+                if (trim($text) !== '') {
+                    return trim($text);
+                }
+            }
+        }
+
+        return $trimmed;
     }
 
     private function authHost(): string
@@ -2412,15 +4142,46 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     /** Kode bisnis TikTok untuk "terlalu banyak permintaan". */
     private const RATE_LIMIT_CODE = 36009002;
 
+    /** Kode TikTok untuk access token kedaluwarsa (perlu refresh otomatis). */
+    private const EXPIRED_TOKEN_CODE = 105002;
+
     private function callApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null, bool $includeShopCipher = true, ?string $appKeyOverride = null, ?string $secretOverride = null): array
     {
         $this->ensureFreshToken($channel);
 
-        // Rate limit TikTok (HTTP 429 / kode 36009002): coba lagi dengan jeda 1 dtk lalu 2 dtk.
+        // Auto-refresh token 1x bila TikTok mengembalikan code 105002 (Expired credentials)
+        // dan coba lagi untuk rate limit (HTTP 429 / kode 36009002).
         $attempts = 0;
+        $tokenRefreshed = false;
         while (true) {
             $result = $this->sendSignedRequest($channel, $method, $path, $query, $body, $includeShopCipher, $appKeyOverride, $secretOverride);
-            $rateLimited = ($result['_http_status'] ?? 200) === 429 || (int) ($result['code'] ?? 0) === self::RATE_LIMIT_CODE;
+            $httpStatus = (int) ($result['_http_status'] ?? 200);
+            $bizCode = (int) ($result['code'] ?? 0);
+            $bizMsgLower = strtolower((string) ($result['message'] ?? ''));
+
+            $mentionsScope = str_contains($bizMsgLower, 'scope')
+                || str_contains($bizMsgLower, 'permission')
+                || str_contains($bizMsgLower, 'not authorized');
+
+            $isExpiredToken = ! $mentionsScope && (
+                $bizCode === self::EXPIRED_TOKEN_CODE
+                || $httpStatus === 401
+                || str_contains($bizMsgLower, 'expired credentials')
+                || str_contains($bizMsgLower, 'token has expired')
+                || str_contains($bizMsgLower, 'access token is invalid')
+            );
+
+            if ($isExpiredToken && ! $tokenRefreshed && $appKeyOverride === null && (string) $channel->refresh_token !== '') {
+                $tokenRefreshed = true;
+                $refreshed = $this->refreshAccessToken($channel);
+                if ($refreshed['ok']) {
+                    $channel->refresh();
+
+                    continue;
+                }
+            }
+
+            $rateLimited = $httpStatus === 429 || $bizCode === self::RATE_LIMIT_CODE;
             unset($result['_http_status']);
 
             if (! $rateLimited || $attempts >= 2) {

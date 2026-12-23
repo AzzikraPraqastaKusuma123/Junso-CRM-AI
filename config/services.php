@@ -76,12 +76,17 @@ return [
         'client_secret' => env('TIKTOK_CONTENT_CLIENT_SECRET'),
     ],
 
-    // Aplikasi Meta for Developers: posting Reels ke Halaman Facebook dan Instagram Bisnis.
+    // Aplikasi Meta for Developers: posting Reels/Feed, Analitik, Komentar, DM, Meta Ads, dan Conversions API (CAPI).
     'meta' => [
         'app_id' => env('META_APP_ID'),
         'app_secret' => env('META_APP_SECRET'),
         'login_config_id' => env('META_LOGIN_CONFIG_ID'),
         'graph_version' => env('META_GRAPH_VERSION', 'v27.0'),
+        'ad_account_id' => env('META_AD_ACCOUNT_ID'),
+        'pixel_id' => env('META_PIXEL_ID'),
+        'capi_access_token' => env('META_CAPI_ACCESS_TOKEN'),
+        'capi_test_event_code' => env('META_CAPI_TEST_EVENT_CODE'),
+        'capi_enabled' => (bool) env('META_CAPI_ENABLED', false),
     ],
 
     // Threads memakai App ID dan App Secret khusus Threads dari dashboard Meta, diisi langsung di .env.

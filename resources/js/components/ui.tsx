@@ -94,8 +94,9 @@ export function PageHeader({
                 )}
             </div>
             {actions && (
-                // HP: satu baris geser (tidak bertumpuk); desktop: rata kanan dan otomatis turun ke baris bawah bila ruang sempit.
-                <div className="junso-page-actions no-scrollbar max-sm:scroll-fade -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-0.5 *:shrink-0 [&>div]:contents sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 sm:[&>div]:flex">
+                // HP: semua tombol terlihat, tersusun dua per baris dengan lebar sama (tidak ada yang terpotong);
+                // desktop: rata kanan dan otomatis turun ke baris bawah bila ruang sempit.
+                <div className="junso-page-actions flex w-full flex-wrap items-stretch gap-2 [&>div]:contents max-sm:*:min-w-[calc(50%-0.25rem)] max-sm:*:flex-1 max-sm:*:justify-center max-sm:[&>div>*]:min-w-[calc(50%-0.25rem)] max-sm:[&>div>*]:flex-1 max-sm:[&>div>*]:justify-center sm:w-auto sm:max-w-full sm:items-center sm:*:shrink-0 sm:[&>div]:flex">
                     {actions}
                 </div>
             )}

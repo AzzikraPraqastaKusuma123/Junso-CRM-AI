@@ -301,8 +301,11 @@ class ActivityService
             'items' => $events->map(fn (ActivityEvent $e): array => [
                 'id' => $e->id,
                 'module' => $e->module,
+                'action' => $e->action,
                 'message' => $e->messageFor($user),
-                'actor' => $e->actor?->name ?? 'Sistem',
+                'actor' => str_starts_with((string) $e->action, 'not.assistant.')
+                    ? 'Asisten Junso'
+                    : ($e->actor?->name ?? 'Sistem'),
                 'actor_role' => $e->actor?->userRole()->label(),
                 'link' => $e->link,
                 'unread' => $e->id > (int) $user->activity_seen_id,
@@ -368,7 +371,9 @@ class ActivityService
             'kind' => self::kindOf($e->action),
             'module' => $e->module,
             'message' => $e->messageFor($user),
-            'actor' => $e->actor?->name ?? 'Sistem',
+            'actor' => str_starts_with((string) $e->action, 'not.assistant.')
+                ? 'Asisten Junso'
+                : ($e->actor?->name ?? 'Sistem'),
             'actor_role' => $e->actor?->userRole()->label(),
             'link' => $e->link,
             'created_at' => $e->created_at?->toIso8601String(),

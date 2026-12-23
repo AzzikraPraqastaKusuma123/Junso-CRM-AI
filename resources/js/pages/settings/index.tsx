@@ -42,6 +42,13 @@ type SettingsProps = SharedProps & {
         meta_app_id: string;
         meta_app_secret: string;
         meta_login_config_id: string;
+        meta_ad_account_id?: string;
+        meta_pixel_id?: string;
+        meta_capi_access_token?: string;
+        meta_capi_test_event_code?: string;
+        meta_capi_enabled?: boolean;
+        threads_app_id?: string;
+        threads_app_secret?: string;
         alert_telegram_bot_token: string;
         alert_telegram_chat_id: string;
         alert_email_enabled: boolean;
@@ -90,6 +97,19 @@ type SettingsProps = SharedProps & {
         business_login?: boolean;
         user_token_expires_at?: string | null;
         publish_enabled_here: boolean;
+        granted_scopes?: string[];
+        ad_account_id?: string | null;
+        ads_ready?: boolean;
+        pixel_id?: string | null;
+        capi_ready?: boolean;
+        capi_enabled?: boolean;
+    };
+    threadsConnection?: {
+        configured: boolean;
+        connected: boolean;
+        username: string | null;
+        expires_at: string | null;
+        redirect_uri: string;
     };
     shopeeVideo?: {
         configured: boolean;
@@ -145,6 +165,8 @@ type SecretKey =
     | "tiktok_warehouse_app_secret"
     | "tiktok_content_client_secret"
     | "meta_app_secret"
+    | "meta_capi_access_token"
+    | "threads_app_secret"
     | "ai_api_key"
     | "alert_telegram_bot_token";
 
@@ -156,6 +178,7 @@ export default function SettingsIndex() {
         webOverview,
         tiktokContent,
         metaConnection,
+        threadsConnection,
         shopeeVideo,
         shopeeLive,
         marketplaceWarehouse,
@@ -191,6 +214,13 @@ export default function SettingsIndex() {
         meta_app_id: settings.meta_app_id ?? "",
         meta_app_secret: "",
         meta_login_config_id: settings.meta_login_config_id ?? "",
+        meta_ad_account_id: settings.meta_ad_account_id ?? "",
+        meta_pixel_id: settings.meta_pixel_id ?? "",
+        meta_capi_access_token: "",
+        meta_capi_test_event_code: settings.meta_capi_test_event_code ?? "",
+        meta_capi_enabled: settings.meta_capi_enabled ?? false,
+        threads_app_id: settings.threads_app_id ?? "",
+        threads_app_secret: "",
         alert_telegram_bot_token: settings.alert_telegram_bot_token ?? "",
         alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
         alert_email_enabled: settings.alert_email_enabled ?? false,
@@ -669,54 +699,212 @@ export default function SettingsIndex() {
                         </div>
                     </SectionCard>
 
-                    <SectionCard title="Meta: Facebook dan Instagram">
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <div className="space-y-3">
-                                <Field
-                                    label="App ID Meta for Developers"
-                                    value={form.data.meta_app_id}
-                                    onChange={(v) =>
-                                        form.setData("meta_app_id", v)
-                                    }
-                                    error={form.errors.meta_app_id}
-                                />
-                                <SecretInput
-                                    label="App Secret Meta for Developers"
-                                    {...secretProps("meta_app_secret")}
-                                />
-                                <Field
-                                    label="Login Configuration ID, untuk aplikasi tipe Business"
-                                    value={form.data.meta_login_config_id}
-                                    onChange={(v) =>
-                                        form.setData("meta_login_config_id", v)
-                                    }
-                                    error={form.errors.meta_login_config_id}
-                                />
-                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                    Aplikasi Meta tipe Business memakai Facebook
-                                    Login for Business. Buat Configuration
-                                    bertipe User access token di menu Facebook
-                                    Login for Business, centang izin
-                                    pages_show_list, pages_read_engagement,
-                                    pages_manage_posts, instagram_basic,
-                                    instagram_content_publish, lalu tempel
-                                    ID-nya di atas. Kosongkan bila aplikasi
-                                    memakai Facebook Login biasa.
-                                </p>
-                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                    Dipakai untuk posting Reels ke Halaman
-                                    Facebook dan Instagram Bisnis Junso pada jam
-                                    yang dijadwalkan di Content Planner.
-                                    Daftarkan Valid OAuth Redirect URI ini di
-                                    Facebook Login aplikasi Meta:{" "}
-                                    <span className="break-all font-mono text-navy">
-                                        {metaConnection?.redirect_uri ?? ""}
-                                    </span>
-                                </p>
+                    <SectionCard title="Meta: Facebook, Instagram, Threads, Meta Ads, dan Pixel CAPI">
+                        <div className="space-y-5">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div className="space-y-3">
+                                    <p className="text-xs font-semibold text-navy">
+                                        1. Facebook Page dan Instagram Business
+                                    </p>
+                                    <Field
+                                        label="App ID Meta for Developers"
+                                        value={form.data.meta_app_id}
+                                        onChange={(v) =>
+                                            form.setData("meta_app_id", v)
+                                        }
+                                        error={form.errors.meta_app_id}
+                                    />
+                                    <SecretInput
+                                        label="App Secret Meta for Developers"
+                                        {...secretProps("meta_app_secret")}
+                                    />
+                                    <Field
+                                        label="Login Configuration ID (untuk aplikasi tipe Business)"
+                                        value={form.data.meta_login_config_id}
+                                        onChange={(v) =>
+                                            form.setData(
+                                                "meta_login_config_id",
+                                                v,
+                                            )
+                                        }
+                                        error={form.errors.meta_login_config_id}
+                                    />
+                                    <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                        Izin penuh: posting konten, analitik
+                                        akun, moderasi komentar, Inbox DM IG dan
+                                        Messenger (
+                                        <code>
+                                            instagram_manage_messages,
+                                            pages_messaging
+                                        </code>
+                                        ), dan Meta Ads (
+                                        <code>ads_read, ads_management</code>).
+                                        Daftarkan Redirect URI ini di Facebook
+                                        Login:{" "}
+                                        <span className="break-all font-mono text-navy">
+                                            {metaConnection?.redirect_uri ?? ""}
+                                        </span>
+                                    </p>
+                                </div>
+                                {metaConnection && (
+                                    <MetaStatus status={metaConnection} />
+                                )}
                             </div>
-                            {metaConnection && (
-                                <MetaStatus status={metaConnection} />
-                            )}
+
+                            {/* Threads API + Meta Ads + Pixel CAPI */}
+                            <div className="grid grid-cols-1 gap-4 border-t border-border-subtle pt-4 lg:grid-cols-2">
+                                {/* 2. Threads API */}
+                                <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                    <p className="text-xs font-semibold text-navy">
+                                        2. Threads API (Tanpa Edit .env)
+                                    </p>
+                                    <Field
+                                        label="Threads App ID"
+                                        value={form.data.threads_app_id ?? ""}
+                                        onChange={(v) =>
+                                            form.setData("threads_app_id", v)
+                                        }
+                                        error={form.errors.threads_app_id}
+                                    />
+                                    <SecretInput
+                                        label="Threads App Secret"
+                                        {...secretProps("threads_app_secret")}
+                                    />
+                                    {threadsConnection && (
+                                        <div className="space-y-2 rounded-lg bg-surface-muted/60 p-2.5 text-[11px]">
+                                            <p className="font-semibold text-text-primary">
+                                                {threadsConnection.connected
+                                                    ? `Tersambung · @${threadsConnection.username ?? "threads"}`
+                                                    : threadsConnection.configured
+                                                      ? "Siap disambungkan"
+                                                      : "Isi App ID dan Secret lalu simpan"}
+                                            </p>
+                                            <p className="text-text-muted">
+                                                Redirect URI:{" "}
+                                                <span className="break-all font-mono text-navy">
+                                                    {
+                                                        threadsConnection.redirect_uri
+                                                    }
+                                                </span>
+                                            </p>
+                                            {threadsConnection.configured && (
+                                                <div className="flex flex-wrap gap-2 pt-1">
+                                                    <a
+                                                        href="/jadwal/threads/connect"
+                                                        className={
+                                                            threadsConnection.connected
+                                                                ? btn.secondary
+                                                                : btn.primary
+                                                        }
+                                                    >
+                                                        <PlugZap className="h-3.5 w-3.5" />
+                                                        {threadsConnection.connected
+                                                            ? "Sambungkan Ulang Threads"
+                                                            : "Sambungkan Threads"}
+                                                    </a>
+                                                    {threadsConnection.connected && (
+                                                        <button
+                                                            type="button"
+                                                            className={btn.ghost}
+                                                            onClick={() =>
+                                                                router.delete(
+                                                                    "/jadwal/threads",
+                                                                    {
+                                                                        preserveScroll: true,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            Putuskan
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* 3. Meta Ads + Meta Pixel CAPI */}
+                                <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                    <p className="text-xs font-semibold text-navy">
+                                        3. Meta Ads (Iklan) dan Meta Pixel CAPI
+                                        (Website junso.id)
+                                    </p>
+                                    <Field
+                                        label="Meta Ad Account ID (contoh: act_1234567890)"
+                                        value={
+                                            form.data.meta_ad_account_id ?? ""
+                                        }
+                                        onChange={(v) =>
+                                            form.setData(
+                                                "meta_ad_account_id",
+                                                v,
+                                            )
+                                        }
+                                        error={form.errors.meta_ad_account_id}
+                                    />
+                                    <Field
+                                        label="Meta Pixel ID / Dataset ID"
+                                        value={form.data.meta_pixel_id ?? ""}
+                                        onChange={(v) =>
+                                            form.setData("meta_pixel_id", v)
+                                        }
+                                        error={form.errors.meta_pixel_id}
+                                    />
+                                    <SecretInput
+                                        label="Meta Conversions API (CAPI) Access Token"
+                                        {...secretProps(
+                                            "meta_capi_access_token",
+                                        )}
+                                    />
+                                    <Field
+                                        label="Test Event Code CAPI (opsional, untuk uji di Events Manager)"
+                                        value={
+                                            form.data
+                                                .meta_capi_test_event_code ?? ""
+                                        }
+                                        onChange={(v) =>
+                                            form.setData(
+                                                "meta_capi_test_event_code",
+                                                v,
+                                            )
+                                        }
+                                        error={
+                                            form.errors
+                                                .meta_capi_test_event_code
+                                        }
+                                    />
+                                    <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-surface-muted/60 p-2.5 text-xs">
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                !!form.data.meta_capi_enabled
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "meta_capi_enabled",
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="mt-0.5 h-4 w-4 rounded border-border-subtle text-navy"
+                                        />
+                                        <span>
+                                            <span className="font-semibold text-text-primary">
+                                                Aktifkan Meta Conversions API
+                                                (CAPI) otomatis
+                                            </span>
+                                            <span className="mt-0.5 block text-[11px] text-text-muted">
+                                                Setiap pesanan lunas dari
+                                                website junso.id otomatis
+                                                mengirim event Purchase
+                                                terenkripsi SHA-256 ke Meta
+                                                Pixel agar optimasi iklan makin
+                                                akurat.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                     </SectionCard>
 

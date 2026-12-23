@@ -11,6 +11,7 @@ use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\Social\MetaConnectionService;
+use App\Services\Social\ThreadsConnectionService;
 use App\Services\TikTokContentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,7 @@ class SettingsController extends Controller
         TikTokContentService $tiktokContent,
         ShopeeContentLiveService $shopeeMedia,
         MetaConnectionService $meta,
+        ThreadsConnectionService $threads,
     ): Response {
         $display = $settings->forDisplay();
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
@@ -41,6 +43,7 @@ class SettingsController extends Controller
             'webOverview' => $sync->getWebBridgeOverview(),
             'tiktokContent' => $tiktokContent->status(),
             'metaConnection' => $meta->status(),
+            'threadsConnection' => $threads->status(),
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
             'marketplaceWarehouse' => [
@@ -103,6 +106,13 @@ class SettingsController extends Controller
             'meta_app_id' => ['nullable', 'string', 'max:64'],
             'meta_app_secret' => ['nullable', 'string', 'max:255'],
             'meta_login_config_id' => ['nullable', 'string', 'max:64', 'regex:/^[0-9]*$/'],
+            'meta_ad_account_id' => ['nullable', 'string', 'max:64', 'regex:/^(act_)?[0-9]*$/'],
+            'meta_pixel_id' => ['nullable', 'string', 'max:64', 'regex:/^[0-9]*$/'],
+            'meta_capi_access_token' => ['nullable', 'string', 'max:500'],
+            'meta_capi_test_event_code' => ['nullable', 'string', 'max:64'],
+            'meta_capi_enabled' => ['nullable', 'boolean'],
+            'threads_app_id' => ['nullable', 'string', 'max:64'],
+            'threads_app_secret' => ['nullable', 'string', 'max:255'],
             'alert_telegram_bot_token' => ['nullable', 'string', 'max:255'],
             'alert_telegram_chat_id' => ['nullable', 'string', 'max:64'],
             'alert_email_enabled' => ['nullable', 'boolean'],

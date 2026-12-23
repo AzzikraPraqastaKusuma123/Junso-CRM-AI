@@ -108,6 +108,7 @@ class DailyTaskController extends Controller
         };
 
         $globalRoom = DailyTask::ensureGlobalRoom();
+        app(NotGroupService::class)->syncExistingGroupNames();
         if ($globalRoom !== null) {
             $globalRoom->load($relations);
         }
@@ -930,6 +931,14 @@ class DailyTaskController extends Controller
         $user = $request->user();
         $isAdminOnly = $user->userRole() === UserRole::Administrator;
 
+        $assistantRoomIds = app(NotGroupService::class)->assistantRoomIds();
+        $incomingFilter = function ($q) use ($user, $assistantRoomIds): void {
+            $q->where('user_id', '!=', $user->id);
+            if ($assistantRoomIds !== []) {
+                $q->orWhere(fn ($b) => $b->where('message_type', 'status_update')->whereIn('daily_task_id', $assistantRoomIds));
+            }
+        };
+
         if ($isAdminOnly) {
             DailyTask::ensureGlobalRoom();
             $adminRoomScope = fn($q) => $q->visibleTo($user)->where(fn($sub) => $sub
@@ -945,7 +954,7 @@ class DailyTaskController extends Controller
                 ->first();
             $otherLatestMsgId = (int) (DailyTaskMessage::query()
                 ->whereHas('task', $adminRoomScope)
-                ->where('user_id', '!=', $user->id)
+                ->where($incomingFilter)
                 ->max('id') ?? 0);
 
             $latestMsgId = (int) ($msgAgg->max_id ?? 0);
@@ -964,7 +973,7 @@ class DailyTaskController extends Controller
                 ->first();
             $otherLatestMsgId = (int) (DailyTaskMessage::query()
                 ->whereHas('task', fn($q) => $q->visibleTo($user))
-                ->where('user_id', '!=', $user->id)
+                ->where($incomingFilter)
                 ->max('id') ?? 0);
 
             $latestMsgId = (int) ($msgAgg->max_id ?? 0);
@@ -1518,7 +1527,7 @@ class DailyTaskController extends Controller
                 ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
                 ->latest('created_at')
                 ->latest('id')
-                ->limit(80)
+                ->limit(150)
                 ->get(['id', 'daily_task_id', 'message', 'message_type', 'created_at'])
                 ->map(function (DailyTaskMessage $m): array {
                     $atWib = $m->created_at?->copy()->timezone(self::TZ);
@@ -1550,7 +1559,7 @@ class DailyTaskController extends Controller
                 ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
                 ->latest('created_at')
                 ->latest('id')
-                ->limit(80)
+                ->limit(150)
                 ->get(['id', 'daily_task_id', 'user_id', 'message', 'attachment_name', 'attachment_path', 'created_at'])
                 ->map(function (DailyTaskMessage $m): array {
                     $atWib = $m->created_at?->copy()->timezone(self::TZ);
@@ -2134,13 +2143,17 @@ class DailyTaskController extends Controller
 
         $peer = $isDirect ? $task->directPeerFor($user) : null;
 
+        $isAssistantRoom = $isGroup && app(NotGroupService::class)->isAssistantRoom($task);
         $canAct = !$isSystemRoom && !$isDirect && !$isGroup && $this->canActOnTask($user, $task);
         $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
-        $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
+        $lastMineId = (int) ($task->messages
+            ->filter(fn(DailyTaskMessage $m): bool => $m->user_id === $user->id && ! ($isAssistantRoom && $m->message_type === 'status_update'))
+            ->max('id') ?? 0);
         $cutoffId = max($lastReadId, $lastMineId);
         $unreadCount = ($isSystemRoom || $isDirect || $isGroup || $canAct || $lastMineId > 0)
             ? $task->messages
-                ->filter(fn(DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
+                ->filter(fn(DailyTaskMessage $m): bool => $m->id > $cutoffId
+                    && ($m->user_id !== $user->id || ($isAssistantRoom && $m->message_type === 'status_update')))
                 ->count()
             : 0;
         $isOperationalMember = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);

@@ -21,9 +21,12 @@ use App\Services\ShopeeContentLiveService;
 use App\Services\ShopeeFinanceSyncService;
 use App\Services\ShopeeHealthMonitorService;
 use App\Services\SystemAlertService;
+use App\Services\Social\MetaConversionsService;
+use App\Services\Social\MetaPlatformSuiteService;
 use App\Services\TikTokAffiliateSyncService;
 use App\Services\TikTokContentService;
 use App\Services\TikTokFinanceSyncService;
+use App\Services\TikTokStoreIntelligenceService;
 use App\Services\WeeklyRecapService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -130,6 +133,13 @@ Artisan::command('crm:sync-tiktok-analytics {--days=7 : Rentang hari ke belakang
         $days = max(1, (int) $this->option('days'));
         $res = $sync->syncTikTokAnalytics($channel, $days);
         $this->info("[tiktok.analytics] synced {$res['live_synced']} live & {$res['video_synced']} video ({$days} hari).");
+        try {
+            $notified = app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+            if ($notified > 0) {
+                $this->info("[asisten.junso] {$notified} kabar LIVE/konten dikirim.");
+            }
+        } catch (Throwable) {
+        }
     } catch (Throwable $e) {
         $this->warn("[tiktok.analytics] failed: {$e->getMessage()}");
     }
@@ -304,6 +314,14 @@ Artisan::command('crm:sync-shopee-media', function (
         $lRes = $media->syncLiveSession($activeSessionId, true);
         $this->info('[shopee.live] '.$lRes['message']);
     }
+
+    try {
+        $notified = app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+        if ($notified > 0) {
+            $this->info("[asisten.junso] {$notified} kabar Shopee LIVE/video dikirim.");
+        }
+    } catch (Throwable) {
+    }
 })->purpose('Tarik konten Shopee Video & pantau sesi Shopee Live aktif via Shopee Open Platform v2');
 
 Artisan::command('crm:tiktok-webhooks {--register : Daftarkan semua topik ke alamat --url} {--url= : Alamat HTTPS publik /webhooks/tiktok}', function (
@@ -364,6 +382,13 @@ Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $cont
     }
     $res = $content->sync();
     $this->info('[tiktok.content] '.$res['message']);
+    try {
+        $notified = app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+        if ($notified > 0) {
+            $this->info("[asisten.junso] {$notified} kabar video TikTok dikirim.");
+        }
+    } catch (Throwable) {
+    }
 })->purpose('Tarik semua video akun TikTok (Display API video.list) dan gabungkan dengan konten TikTok Shop');
 
 // Catat detak scheduler tiap menit agar Admin/Owner tahu sinkron latar belakang aktif real-time.
@@ -486,3 +511,34 @@ Schedule::command('crm:not-groups --evening')->timezone('Asia/Jakarta')->dailyAt
 // Google Sheets jadwal konten: tab Meta dan TikTok diisi ulang dari CRM. Diam bila kunci akun layanan belum dipasang.
 Schedule::command('crm:jadwal-sheet')->everyTenMinutes()->withoutOverlapping(10);
 Schedule::command('crm:affiliate-screen')->everyTenMinutes()->withoutOverlapping(8);
+
+// Sinkron retur/pembatalan TikTok Shop ke QC & Komplain otomatis tiap jam.
+Artisan::command('crm:tiktok-returns-sync {--days=30 : Rentang hari ke belakang}', function (TikTokStoreIntelligenceService $suite): void {
+    $res = $suite->syncReturnsToQc((int) $this->option('days'));
+    $this->info($res['message']);
+})->purpose('Tarik retur dan pembatalan TikTok Shop ke modul QC dan Komplain');
+
+Schedule::command('crm:tiktok-returns-sync')->hourly()->withoutOverlapping(10);
+
+// Pengingat harian pukul 10.00 WIB ke grup Asisten Junso untuk kreator sampel yang belum upload video.
+Artisan::command('crm:tiktok-sample-reminders {--force : Kirim ulang walaupun hari ini sudah terkirim}', function (TikTokStoreIntelligenceService $suite): void {
+    $res = $suite->notifyPendingSampleCreators(null, (bool) $this->option('force'));
+    $this->info($res['message']);
+})->purpose('Kirim pengingat sampel kreator TikTok belum upload video ke grup Asisten Junso');
+
+Schedule::command('crm:tiktok-sample-reminders')->timezone('Asia/Jakarta')->dailyAt('10:00')->withoutOverlapping(10);
+
+// Sinkron feed organik Meta (IG, FB, Threads) tiap jam dan kirim event konversi Meta CAPI tiap 30 menit.
+Artisan::command('crm:meta-sync-feeds', function (MetaPlatformSuiteService $meta): void {
+    $res = $meta->syncOrganicFeeds();
+    $this->info($res['message']);
+})->purpose('Sinkronkan postingan organik terbaru dari Instagram, Facebook Page, dan Threads');
+
+Schedule::command('crm:meta-sync-feeds')->hourly()->withoutOverlapping(10);
+
+Artisan::command('crm:meta-capi-sync', function (MetaConversionsService $capi): void {
+    $res = $capi->syncRecentPaidOrders(7);
+    $this->info($res['message']);
+})->purpose('Kirim event Purchase pesanan lunas website junso.id ke Meta Pixel CAPI');
+
+Schedule::command('crm:meta-capi-sync')->everyThirtyMinutes()->withoutOverlapping(10);

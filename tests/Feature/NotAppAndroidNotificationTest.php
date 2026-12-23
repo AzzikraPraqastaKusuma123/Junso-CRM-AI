@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\TaskStatus;
+use App\Enums\UserRole;
+use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
+use App\Models\DailyTaskRead;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Notifikasi yang diambil aplikasi Android NOT Junso: penerimanya sama dengan notifikasi web. */
+class NotAppAndroidNotificationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $budi;
+
+    private User $sari;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = User::query()->create(['name' => 'Owner', 'email' => 'o@example.test', 'role' => UserRole::Owner, 'password' => 'Rahasia1234']);
+        $this->budi = User::query()->create(['name' => 'Budi', 'email' => 'b@example.test', 'role' => UserRole::Karyawan, 'password' => 'Rahasia1234']);
+        $this->sari = User::query()->create(['name' => 'Sari', 'email' => 's@example.test', 'role' => UserRole::Karyawan, 'password' => 'Rahasia1234']);
+    }
+
+    private function message(DailyTask $room, User $from, string $text): DailyTaskMessage
+    {
+        return DailyTaskMessage::query()->create([
+            'daily_task_id' => $room->id, 'user_id' => $from->id, 'message' => $text, 'message_type' => 'chat',
+        ]);
+    }
+
+    private function poll(User $user, ?array $after = null): array
+    {
+        $query = $after === null ? '' : '?'.http_build_query($after);
+
+        return $this->actingAs($user)->getJson('/not-app/notifications'.$query)->assertOk()->json();
+    }
+
+    public function test_first_poll_only_sets_the_starting_point(): void
+    {
+        $room = DailyTask::findOrCreateDirectRoom($this->owner, $this->budi);
+        $this->message($room, $this->owner, 'Pesan lama');
+
+        $data = $this->poll($this->budi);
+
+        $this->assertSame([], $data['items']);
+        $this->assertGreaterThan(0, $data['after_msg']);
+        $this->assertGreaterThan(0, $data['after_task']);
+    }
+
+    public function test_personal_chat_shows_sender_and_text_only_to_the_other_person(): void
+    {
+        $room = DailyTask::findOrCreateDirectRoom($this->owner, $this->budi);
+        $start = $this->poll($this->budi);
+        $this->message($room, $this->owner, 'Tolong cek stok hari ini');
+
+        $forBudi = $this->poll($this->budi, $start);
+        $this->assertCount(1, $forBudi['items']);
+        $this->assertSame('Owner', $forBudi['items'][0]['title']);
+        $this->assertSame('Tolong cek stok hari ini', $forBudi['items'][0]['body']);
+        $this->assertSame('/tasks?app=not&task='.$room->id, $forBudi['items'][0]['url']);
+        $this->assertSame($room->id, $forBudi['items'][0]['room_id']);
+
+        // Pengirim tidak menerima pesannya sendiri, dan orang di luar chat tidak melihat apa pun.
+        $this->assertSame([], $this->poll($this->owner, $start)['items']);
+        $this->assertSame([], $this->poll($this->sari, $start)['items']);
+
+        // Titik berikutnya maju, jadi pesan yang sama tidak dikirim dua kali.
+        $this->assertSame([], $this->poll($this->budi, ['after_msg' => $forBudi['after_msg'], 'after_task' => $forBudi['after_task']])['items']);
+    }
+
+    public function test_message_already_read_on_another_device_is_skipped(): void
+    {
+        $room = DailyTask::findOrCreateDirectRoom($this->owner, $this->budi);
+        $start = $this->poll($this->budi);
+        $msg = $this->message($room, $this->owner, 'Sudah dibaca di laptop');
+        DailyTaskRead::query()->create(['daily_task_id' => $room->id, 'user_id' => $this->budi->id, 'last_read_message_id' => $msg->id]);
+
+        $this->assertSame([], $this->poll($this->budi, $start)['items']);
+    }
+
+    public function test_group_message_and_new_task_follow_the_web_rules(): void
+    {
+        $start = $this->poll($this->sari);
+        $task = DailyTask::query()->create([
+            'created_by' => $this->owner->id, 'title' => 'Siapkan bahan live', 'category' => 'operasional',
+            'priority' => 'normal', 'status' => TaskStatus::Pending, 'task_date' => now()->toDateString(),
+        ]);
+        $this->message($task, $this->budi, 'Siap, saya kerjakan');
+
+        $items = $this->poll($this->sari, $start)['items'];
+        $this->assertSame('NOT baru dari Owner', $items[0]['title']);
+        $this->assertSame('Siapkan bahan live', $items[1]['title']);
+        $this->assertSame('Budi: Siap, saya kerjakan', $items[1]['body']);
+
+        // Administrator tidak memakai aplikasi NOT.
+        $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
+        $this->actingAs($admin)->getJson('/not-app/notifications')->assertForbidden();
+    }
+
+    public function test_guest_is_rejected(): void
+    {
+        $this->getJson('/not-app/notifications')->assertUnauthorized();
+    }
+}

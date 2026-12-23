@@ -17,6 +17,7 @@ use App\Models\SocialPost;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\ActivityService;
 use App\Services\ApiConnectionMonitorService;
 use App\Services\ContentPlannerService;
 use App\Services\DatabaseBackupService;
@@ -51,8 +52,8 @@ class NotGroupService
     /** Urutan pembuatan: Laporan Harian Junso dibuat paling awal. */
     public const GROUPS = [
         self::DAILY => [
-            'title' => 'Asisten AI',
-            'description' => 'Ruang Asisten AI JUNSO: kirim otomatis link LIVE dan konten baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian otomatis pagi pukul 08.00 WIB dan sore pukul 18.00 WIB.',
+            'title' => 'Asisten Junso',
+            'description' => 'Ruang Asisten Junso: kirim otomatis notifikasi & link LIVE dan konten video baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian pagi 08.00 WIB dan sore 18.00 WIB.',
         ],
         self::CONTENT => [
             'title' => 'Laporan Konten dan Live',
@@ -88,17 +89,26 @@ class NotGroupService
             }
         }
 
-        $this->migrateItRoomToMasalahTeknis();
-        $this->ensureMasalahTeknisHumanOnly();
-        $this->ensureDailyRenamedAsistenAi();
+        $this->syncExistingGroupNames();
     }
 
     /**
-     * Upgrade 1x nama ruang "Laporan Harian Junso" menjadi "Asisten AI" pada DB yang sudah ada.
+     * Pastikan nama & aturan grup yang sudah ada langsung mutakhir saat /tasks dibuka pertama kali pasca-deploy,
+     * tanpa membuat ruang baru (aman untuk test maupun migrasi Hostinger sebelum cron berjalan).
      */
-    private function ensureDailyRenamedAsistenAi(): void
+    public function syncExistingGroupNames(): void
     {
-        if (CrmSetting::get('not_group_daily_renamed_asisten_ai_v1') === '1') {
+        $this->migrateItRoomToMasalahTeknis();
+        $this->ensureMasalahTeknisHumanOnly();
+        $this->ensureDailyRenamedAsistenJunso();
+    }
+
+    /**
+     * Upgrade 1x nama ruang "Laporan Harian Junso" / "Asisten AI" menjadi "Asisten Junso" pada DB yang sudah ada.
+     */
+    private function ensureDailyRenamedAsistenJunso(): void
+    {
+        if (CrmSetting::get('not_group_daily_renamed_asisten_junso_v1') === '1') {
             return;
         }
 
@@ -107,14 +117,14 @@ class NotGroupService
             return;
         }
 
-        if (trim((string) $room->title) === 'Laporan Harian Junso') {
+        if (in_array(trim((string) $room->title), ['Laporan Harian Junso', 'Asisten AI'], true)) {
             $room->forceFill([
                 'title' => self::GROUPS[self::DAILY]['title'],
                 'description' => self::GROUPS[self::DAILY]['description'],
             ])->save();
         }
 
-        CrmSetting::set('not_group_daily_renamed_asisten_ai_v1', '1');
+        CrmSetting::set('not_group_daily_renamed_asisten_junso_v1', '1');
     }
 
     /**
@@ -259,6 +269,24 @@ class NotGroupService
         return in_array($this->specialKey($task), [self::DAILY, self::CONTENT, self::VIDEO], true);
     }
 
+    /**
+     * Daftar ID ruang grup asisten otomatis yang aktif di DB.
+     *
+     * @return list<int>
+     */
+    public function assistantRoomIds(): array
+    {
+        $ids = [];
+        foreach ([self::DAILY, self::CONTENT, self::VIDEO] as $key) {
+            $id = (int) CrmSetting::get($this->settingKey($key));
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     /** Jenis ikon profil ruang grup untuk UI NOT & Chat Tim. */
     public function roomAvatarType(DailyTask $task): string
     {
@@ -279,7 +307,7 @@ class NotGroupService
     public function botLabel(DailyTask $task): ?string
     {
         return match ($this->specialKey($task)) {
-            self::DAILY => 'Asisten AI',
+            self::DAILY => 'Asisten Junso',
             self::CONTENT => 'Asisten Konten & LIVE',
             self::VIDEO => 'Asisten Konten Video',
             default => null,
@@ -421,7 +449,14 @@ class NotGroupService
         }
 
         $import->forceFill(['status' => NotVideoImport::IMPORTED, 'content_planner_item_id' => $item->id, 'error' => null])->save();
-        $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.");
+        $posted = $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.");
+        app(ActivityService::class)->record(
+            actor: null,
+            module: 'NOT',
+            message: "Video baru masuk Content Planner: \"{$item->title}\" (dari {$message->sender->name}).",
+            link: "/tasks?task={$room->id}&msg={$posted->id}",
+            action: 'not.assistant.video_draft',
+        );
     }
 
     /**
@@ -560,14 +595,14 @@ class NotGroupService
         return [
             'kind' => $kind,
             'label' => $label,
-            'title' => Str::limit($firstLine !== '' ? $firstLine : 'Laporan Asisten AI', 110),
+            'title' => Str::limit($firstLine !== '' ? $firstLine : 'Laporan Asisten Junso', 110),
         ];
     }
 
-    /** Pesan sistem di grup, tampil sebagai catatan status atas nama pembuat grup. */
-    public function post(DailyTask $room, string $text): void
+    /** Pesan sistem di grup, tampil sebagai catatan status atas nama Asisten Junso. */
+    public function post(DailyTask $room, string $text): DailyTaskMessage
     {
-        DailyTaskMessage::query()->create([
+        return DailyTaskMessage::query()->create([
             'daily_task_id' => $room->id,
             'user_id' => $room->created_by,
             'message' => mb_substr($text, 0, 4000),

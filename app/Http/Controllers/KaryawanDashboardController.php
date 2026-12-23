@@ -173,6 +173,8 @@ class KaryawanDashboardController extends Controller
             // Ringkasan pcs per produk 7 hari (tanpa rupiah) → kartu "Penjualan Produk".
             'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
             'liveMonitor' => app(LiveMonitorService::class)->dashboard($request->user()->canViewFinancialReports()),
+            'tiktokAffiliate' => app(\App\Services\TikTokAffiliatePlatformService::class)->dashboardWidget(false),
+            'metaSuite' => app(\App\Services\Social\MetaPlatformSuiteService::class)->dashboardWidget(false),
             'opsKpis' => [
                 'ready_to_ship' => OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count(),
                 'new_orders_today' => OmnichannelOrder::query()->where('ordered_at', '>=', $todayWibStart)->count(),

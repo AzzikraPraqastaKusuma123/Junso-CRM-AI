@@ -6,6 +6,7 @@ import {
     Download,
     FlaskConical,
     RefreshCw,
+    RotateCcw,
     PackageCheck,
     Plus,
     Printer,
@@ -23,6 +24,7 @@ import {
     wib,
 } from "@/components/agents/agent-shell";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
+import { csrfHeaders } from "@/lib/instant-chat";
 import type { SharedProps } from "@/types";
 
 type Item = { sku: string; name: string; qty: number; batch_code: string; expired_at: string };
@@ -122,8 +124,35 @@ const VIEWS = [
 export default function QcAgent(props: Props) {
     const { view, statusLabels, alerts, late, testReport, packages, complaints, canConfigure } = props;
     const [showForm, setShowForm] = useState(false);
+    const [syncingReturns, setSyncingReturns] = useState(false);
+    const [returnSyncMsg, setReturnSyncMsg] = useState<string | null>(null);
     const lateIds = new Set([...late.packed, ...late.not_started]);
     const hasDummy = packages.some((p) => p.is_dummy) || testReport.length > 0;
+
+    const handleSyncTikTokReturns = async () => {
+        setSyncingReturns(true);
+        setReturnSyncMsg(null);
+        try {
+            const res = await fetch("/tiktok-suite/returns/sync-qc", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify({ days: 30 }),
+            });
+            const data = await res.json();
+            setReturnSyncMsg(data.message ?? "Sinkron retur TikTok selesai.");
+            if (res.ok && data.ok) {
+                router.reload({ only: ["complaints"] });
+            }
+        } catch {
+            setReturnSyncMsg("Gagal menghubungi server saat menarik retur TikTok.");
+        } finally {
+            setSyncingReturns(false);
+        }
+    };
 
     return (
         <>
@@ -145,6 +174,15 @@ export default function QcAgent(props: Props) {
                                 onClick={() => router.post("/agen/qc/import", {}, { preserveScroll: true })}
                             >
                                 <RefreshCw /> Tarik pesanan TikTok
+                            </button>
+                            <button
+                                type="button"
+                                className={btn.secondary}
+                                disabled={syncingReturns}
+                                onClick={() => void handleSyncTikTokReturns()}
+                            >
+                                <RotateCcw className={syncingReturns ? "animate-spin" : ""} />{" "}
+                                {syncingReturns ? "Menarik Retur..." : "Tarik Retur TikTok"}
                             </button>
                             <button
                                 type="button"
@@ -174,6 +212,12 @@ export default function QcAgent(props: Props) {
                 />
                 <AgentMenu active="/agen/qc" />
                 <AccessNotice />
+
+                {returnSyncMsg && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs font-medium text-navy">
+                        {returnSyncMsg}
+                    </div>
+                )}
 
                 {showForm && <PackageForm {...props} onDone={() => setShowForm(false)} />}
 

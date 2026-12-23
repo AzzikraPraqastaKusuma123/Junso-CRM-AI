@@ -10,6 +10,8 @@ use App\Http\Controllers\AdminRunLogController;
 use App\Http\Controllers\AdminTokenMonitorController;
 use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
+use App\Http\Controllers\TikTokAffiliatePlatformController;
+use App\Http\Controllers\TikTokStoreSuiteController;
 use App\Http\Controllers\AiMarketingController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
@@ -414,6 +416,60 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             ->where('shot', '[a-z0-9]{6,40}')
             ->name('affiliates.submissions.screenshot');
 
+        // Pusat Kendali TikTok Shop Affiliate Seller Platform (baca, kelola sampel, cari kreator, dan inbox chat kreator).
+        Route::get('/affiliates/tiktok-platform/bootstrap', [TikTokAffiliatePlatformController::class, 'bootstrap'])
+            ->name('affiliates.tiktok-platform.bootstrap');
+        Route::get('/affiliates/tiktok-platform/live-counts', [TikTokAffiliatePlatformController::class, 'liveCounts'])
+            ->middleware('throttle:60,1')
+            ->name('affiliates.tiktok-platform.live-counts');
+        Route::get('/affiliates/tiktok-platform/open-collaborations', [TikTokAffiliatePlatformController::class, 'openCollaborations'])
+            ->name('affiliates.tiktok-platform.open.index');
+        Route::get('/affiliates/tiktok-platform/target-collaborations', [TikTokAffiliatePlatformController::class, 'targetCollaborations'])
+            ->name('affiliates.tiktok-platform.target.index');
+        Route::get('/affiliates/tiktok-platform/sample-applications', [TikTokAffiliatePlatformController::class, 'sampleApplications'])
+            ->name('affiliates.tiktok-platform.samples.index');
+        Route::post('/affiliates/tiktok-platform/sample-applications/{applicationId}/review', [TikTokAffiliatePlatformController::class, 'reviewSampleApplication'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.samples.review');
+        Route::get('/affiliates/tiktok-platform/creators/discover', [TikTokAffiliatePlatformController::class, 'discoverCreators'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.creators.discover');
+        Route::post('/affiliates/tiktok-platform/creators/import', [TikTokAffiliatePlatformController::class, 'importDiscoveredCreator'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.creators.import');
+        Route::get('/affiliates/tiktok-platform/conversations', [TikTokAffiliatePlatformController::class, 'conversations'])
+            ->name('affiliates.tiktok-platform.inbox.index');
+        Route::post('/affiliates/tiktok-platform/conversations', [TikTokAffiliatePlatformController::class, 'startConversation'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.inbox.start');
+        Route::get('/affiliates/tiktok-platform/conversations/{conversationId}/messages', [TikTokAffiliatePlatformController::class, 'conversationMessages'])
+            ->name('affiliates.tiktok-platform.inbox.messages');
+        Route::post('/affiliates/tiktok-platform/conversations/{conversationId}/messages', [TikTokAffiliatePlatformController::class, 'sendMessage'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.inbox.send');
+
+        // 4 Fitur Lanjutan TikTok Shop (Editor Produk + AI, Analitik Toko/Produk + Diagnosis AI, Retur -> QC, Pantauan Konten Kreator).
+        Route::get('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'productDetail'])
+            ->name('tiktok-suite.products.show');
+        Route::post('/tiktok-suite/products/ai-copy', [TikTokStoreSuiteController::class, 'generateAiProductCopy'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.products.ai-copy');
+        Route::get('/tiktok-suite/analytics', [TikTokStoreSuiteController::class, 'analytics'])
+            ->name('tiktok-suite.analytics');
+        Route::post('/tiktok-suite/analytics/diagnose', [TikTokStoreSuiteController::class, 'diagnoseAnalytics'])
+            ->middleware('throttle:15,1')
+            ->name('tiktok-suite.analytics.diagnose');
+        Route::get('/tiktok-suite/returns', [TikTokStoreSuiteController::class, 'returns'])
+            ->name('tiktok-suite.returns.index');
+        Route::post('/tiktok-suite/returns/sync-qc', [TikTokStoreSuiteController::class, 'syncReturnsToQc'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.returns.sync-qc');
+        Route::get('/tiktok-suite/creator-content', [TikTokStoreSuiteController::class, 'creatorContent'])
+            ->name('tiktok-suite.creator-content.index');
+        Route::post('/tiktok-suite/creator-content/remind', [TikTokStoreSuiteController::class, 'remindPendingSamples'])
+            ->middleware('throttle:15,1')
+            ->name('tiktok-suite.creator-content.remind');
+
         Route::middleware('permission:products.edit')->group(function (): void {
             Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
             Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
@@ -462,6 +518,20 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/affiliates/tracking-links/{trackingLink}/toggle', [AffiliateTrackingLinkController::class, 'toggle'])->name('affiliates.tracking-links.toggle');
         Route::post('/affiliates/tracking-links/{trackingLink}/tiktok-link', [AffiliateTrackingLinkController::class, 'regenerateTikTokLink'])->middleware('throttle:20,1')->name('affiliates.tracking-links.tiktok-link');
         Route::delete('/affiliates/tracking-links/{trackingLink}', [AffiliateTrackingLinkController::class, 'destroy'])->name('affiliates.tracking-links.destroy');
+
+        // Pengaturan Komisi Open Collaboration dan Kampanye Target Collaboration (khusus Owner & Administrator).
+        Route::post('/affiliates/tiktok-platform/open-collaborations', [TikTokAffiliatePlatformController::class, 'saveOpenCollaboration'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.open.save');
+        Route::delete('/affiliates/tiktok-platform/open-collaborations/{productId}', [TikTokAffiliatePlatformController::class, 'deleteOpenCollaboration'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.open.destroy');
+        Route::post('/affiliates/tiktok-platform/target-collaborations', [TikTokAffiliatePlatformController::class, 'createTargetCollaboration'])
+            ->middleware('throttle:20,1')
+            ->name('affiliates.tiktok-platform.target.store');
+        Route::post('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'saveProductContent'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.products.update');
     });
 
     // Modul Tugas Harian & Operasional Lapangan bersama Owner & Karyawan (diblokir untuk Administrator).

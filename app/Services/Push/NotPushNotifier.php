@@ -8,6 +8,8 @@ use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\Services\Not\NotGroupService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
@@ -97,6 +99,22 @@ class NotPushNotifier
 
     private function notifyTask(DailyTask $task): int
     {
+        $notice = $this->taskNotice($task);
+        $ids = $this->onlySubscribedActive($notice['ids']);
+        if ($ids === []) {
+            return 0;
+        }
+
+        return $this->push->sendToUsers($ids, $notice['payload']);
+    }
+
+    /**
+     * Penerima dan isi notifikasi untuk NOT baru.
+     *
+     * @return array{ids: list<int>, payload: array<string, mixed>}
+     */
+    private function taskNotice(DailyTask $task): array
+    {
         $creatorId = (int) $task->created_by;
         $isGroup = $task->room_kind === DailyTask::KIND_GROUP;
 
@@ -108,22 +126,20 @@ class NotPushNotifier
             $ids = $this->operationalUserIds();
         }
 
-        $ids = $this->onlySubscribedActive(array_diff($ids, [$creatorId]));
-        if ($ids === []) {
-            return 0;
-        }
-
         $creator = $task->creator?->name ?? 'Owner';
 
-        return $this->push->sendToUsers($ids, [
-            'title' => $isGroup ? 'Grup baru di NOT' : 'NOT baru dari '.$creator,
-            'body' => $isGroup
-                ? "{$creator} menambahkan Anda ke grup \"{$task->title}\"."
-                : Str::limit((string) $task->title, 140),
-            'url' => '/tasks?app=not&task='.$task->id,
-            'tag' => 'not-'.$task->id,
-            'room_id' => $task->id,
-        ]);
+        return [
+            'ids' => array_values(array_diff($ids, [$creatorId])),
+            'payload' => [
+                'title' => $isGroup ? 'Grup baru di NOT' : 'NOT baru dari '.$creator,
+                'body' => $isGroup
+                    ? "{$creator} menambahkan Anda ke grup \"{$task->title}\"."
+                    : Str::limit((string) $task->title, 140),
+                'url' => '/tasks?app=not&task='.$task->id,
+                'tag' => 'not-'.$task->id,
+                'room_id' => $task->id,
+            ],
+        ];
     }
 
     /** @param  list<int>  $messageIds */
@@ -136,39 +152,155 @@ class NotPushNotifier
         }
 
         $sent = 0;
-        foreach ($messages->groupBy('user_id') as $senderId => $group) {
-            $ids = $this->onlySubscribedActive(array_diff($this->messageAudience($task), [(int) $senderId]));
-            if ($ids === []) {
+        foreach ($this->messageNotices($task, $messages) as $notice) {
+            $ids = $this->onlySubscribedActive($notice['ids']);
+            if ($ids !== []) {
+                $sent += $this->push->sendToUsers($ids, $notice['payload']);
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Notifikasi yang belum diambil oleh aplikasi Android NOT Junso milik satu akun.
+     * Isinya dan penerimanya sama persis dengan notifikasi web di atas, hanya diambil oleh HP,
+     * karena aplikasi Android tidak bisa menerima notifikasi web.
+     * Tanpa titik awal, hanya titik awal yang dikembalikan agar pesan lama tidak dikirim ulang.
+     *
+     * @return array{after_msg: int, after_task: int, items: list<array<string, mixed>>}
+     */
+    public function pendingFor(User $user, ?int $afterMessageId, ?int $afterTaskId): array
+    {
+        $latestMessageId = (int) DailyTaskMessage::query()->max('id');
+        $latestTaskId = (int) DailyTask::query()->max('id');
+        if ($afterMessageId === null || $afterTaskId === null) {
+            return ['after_msg' => $latestMessageId, 'after_task' => $latestTaskId, 'items' => []];
+        }
+
+        $userId = (int) $user->id;
+        $items = [];
+
+        $tasks = DailyTask::query()->where('id', '>', $afterTaskId)->orderBy('id')->limit(50)->get();
+        foreach ($tasks as $task) {
+            if ($task->is_system_room || $task->room_kind === DailyTask::KIND_DIRECT) {
+                continue;
+            }
+            $notice = $this->taskNotice($task);
+            if (in_array($userId, $notice['ids'], true)) {
+                $items[] = $notice['payload'] + ['id' => 'task-'.$task->id];
+            }
+        }
+
+        $messages = DailyTaskMessage::query()->with('sender:id,name')
+            ->where('id', '>', $afterMessageId)
+            ->orderBy('id')
+            ->limit(200)
+            ->get();
+        $reads = DailyTaskRead::query()->where('user_id', $userId)
+            ->whereIn('daily_task_id', $messages->pluck('daily_task_id')->unique())
+            ->pluck('last_read_message_id', 'daily_task_id');
+        $roomTasks = DailyTask::query()->whereKey($messages->pluck('daily_task_id')->unique())->get()->keyBy('id');
+
+        foreach ($messages->groupBy('daily_task_id') as $taskId => $roomMessages) {
+            $task = $roomTasks->get((int) $taskId);
+            if ($task === null) {
+                continue;
+            }
+            // Sudah dibaca di perangkat lain: tidak perlu dikabarkan lagi di HP.
+            $lastRead = (int) ($reads[(int) $taskId] ?? 0);
+            $unread = $roomMessages->filter(fn (DailyTaskMessage $m): bool => (int) $m->id > $lastRead)->values();
+            if ($unread->isEmpty()) {
+                continue;
+            }
+            foreach ($this->messageNotices($task, $unread) as $notice) {
+                if (in_array($userId, $notice['ids'], true)) {
+                    $items[] = $notice['payload'];
+                }
+            }
+        }
+
+        $active = (bool) $user->is_active
+            && in_array($user->userRole(), [UserRole::Owner, UserRole::Karyawan], true);
+
+        return [
+            'after_msg' => max($latestMessageId, $afterMessageId),
+            'after_task' => max($latestTaskId, $afterTaskId),
+            'items' => $active ? array_slice($items, -12) : [],
+        ];
+    }
+
+    /**
+     * Penerima dan isi notifikasi untuk pesan baru di satu ruang, digabung per pengirim.
+     *
+     * @param  Collection<int, DailyTaskMessage>  $messages
+     * @return list<array{ids: list<int>, payload: array<string, mixed>}>
+     */
+    private function messageNotices(DailyTask $task, $messages): array
+    {
+        $groups = app(NotGroupService::class);
+        $isAssistantRoom = $groups->isAssistantRoom($task);
+        $botLabel = $isAssistantRoom ? ($groups->botLabel($task) ?? 'Asisten Junso') : null;
+        $audience = $this->messageAudience($task);
+
+        $notices = [];
+        $buckets = $messages->groupBy(fn (DailyTaskMessage $m): string => ($isAssistantRoom && $m->message_type === 'status_update')
+            ? 'bot'
+            : 'user:'.((int) $m->user_id));
+
+        foreach ($buckets as $bucketKey => $group) {
+            $isBotBucket = $bucketKey === 'bot';
+            /** @var DailyTaskMessage $first */
+            $first = $group->first();
+
+            // Pesan otomatis Asisten Junso (LIVE, Konten Video, Laporan Harian) dikirim ke SEMUA anggota termasuk Owner pembuat grup.
+            $targetIds = $isBotBucket
+                ? $audience
+                : array_diff($audience, [(int) $first->user_id]);
+            if ($targetIds === []) {
                 continue;
             }
 
-            /** @var DailyTaskMessage $first */
-            $first = $group->first();
-            $sender = $first->sender?->name ?? 'Pengguna';
+            $sender = $isBotBucket ? ($botLabel ?? 'Asisten Junso') : ($first->sender?->name ?? 'Pengguna');
             $text = trim((string) $first->message);
             if ($first->attachment_path !== null && ($text === '' || str_starts_with($text, 'Lampiran: '))) {
                 $text = 'Mengirim lampiran '.($first->attachment_name ?? '');
             }
             if ($group->count() > 1) {
-                $text .= ' (+'.($group->count() - 1).' lampiran)';
+                $text .= ' (+'.($group->count() - 1).' '.($isBotBucket ? 'kabar lainnya' : 'lampiran').')';
             }
 
             $title = match (true) {
+                $isBotBucket => $botLabel ?? Str::limit((string) $task->title, 60),
                 (bool) $task->is_system_room => 'Grup Junso',
                 $task->room_kind === DailyTask::KIND_DIRECT => $sender,
                 default => Str::limit((string) $task->title, 60),
             };
+            $body = $isBotBucket || $task->room_kind === DailyTask::KIND_DIRECT
+                ? $text
+                : $sender.': '.$text;
 
-            $sent += $this->push->sendToUsers($ids, [
-                'title' => $title,
-                'body' => Str::limit(($task->room_kind === DailyTask::KIND_DIRECT ? '' : $sender.': ').$text, 160),
-                'url' => '/tasks?app=not&task='.$task->id,
-                'tag' => 'not-'.$task->id,
-                'room_id' => $task->id,
-            ]);
+            $notices[] = [
+                'ids' => array_values($targetIds),
+                'payload' => [
+                    'title' => $title,
+                    'body' => Str::limit($body, 160),
+                    'url' => '/tasks?app=not&task='.$task->id.($isBotBucket ? '&msg='.$first->id : ''),
+                    'tag' => 'not-'.$task->id,
+                    'room_id' => $task->id,
+                    // Chat personal tanpa nama ruang: nama ruangnya mengikuti sudut pandang pembuatnya.
+                    'room_title' => match (true) {
+                        (bool) $task->is_system_room => 'Grup Junso',
+                        $task->room_kind === DailyTask::KIND_DIRECT => '',
+                        default => Str::limit((string) $task->title, 60),
+                    },
+                    'sender' => $sender,
+                    'id' => 'msg-'.$first->id,
+                ],
+            ];
         }
 
-        return $sent;
+        return $notices;
     }
 
     /** @return list<int> */

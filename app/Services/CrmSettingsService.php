@@ -37,11 +37,19 @@ class CrmSettingsService
         'tiktok_content_client_secret' => ['services.tiktok_content.client_secret', 'string'],
         // Izinkan CRM memposting video ke akun TikTok konten (scope video.publish).
         'tiktok_publish_enabled' => ['services.tiktok_content.publish_enabled', 'bool'],
-        // Aplikasi Meta for Developers untuk posting ke Halaman Facebook dan Instagram Bisnis.
+        // Aplikasi Meta for Developers untuk posting, analitik, komentar, DM, Meta Ads, dan Pixel CAPI.
         'meta_app_id' => ['services.meta.app_id', 'string'],
         'meta_app_secret' => ['services.meta.app_secret', 'string'],
         // Configuration ID dari Facebook Login for Business, untuk aplikasi Meta bertipe Business.
         'meta_login_config_id' => ['services.meta.login_config_id', 'string'],
+        'meta_ad_account_id' => ['services.meta.ad_account_id', 'string'],
+        'meta_pixel_id' => ['services.meta.pixel_id', 'string'],
+        'meta_capi_access_token' => ['services.meta.capi_access_token', 'string'],
+        'meta_capi_test_event_code' => ['services.meta.capi_test_event_code', 'string'],
+        'meta_capi_enabled' => ['services.meta.capi_enabled', 'bool'],
+        // Aplikasi Threads API (bisa diisi langsung di Setelan API tanpa edit .env).
+        'threads_app_id' => ['services.threads.app_id', 'string'],
+        'threads_app_secret' => ['services.threads.app_secret', 'string'],
         'alert_telegram_bot_token' => ['services.alerts.telegram_bot_token', 'string'],
         'alert_telegram_chat_id' => ['services.alerts.telegram_chat_id', 'string'],
         'alert_email_enabled' => ['services.alerts.email_enabled', 'bool'],
@@ -83,7 +91,7 @@ class CrmSettingsService
 
         if ($cast === 'bool') {
             if ($val === null) {
-                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled', 'wa_group_enabled'], true);
+                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled', 'wa_group_enabled', 'meta_capi_enabled'], true);
             }
 
             return filter_var($val, FILTER_VALIDATE_BOOL);
@@ -144,6 +152,8 @@ class CrmSettingsService
         'tiktok_warehouse_app_secret',
         'tiktok_content_client_secret',
         'meta_app_secret',
+        'meta_capi_access_token',
+        'threads_app_secret',
         'ai_api_key',
         'alert_telegram_bot_token',
         'wa_group_token',

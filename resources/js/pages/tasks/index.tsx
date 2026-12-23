@@ -465,6 +465,12 @@ export default function TasksIndex() {
         [allConversations, filteredTasks, activeId],
     );
 
+    // Aplikasi HP: jumlah anggota sudah tampil di label grup, jadi tidak diulang di baris keterangan.
+    const roomMemberSuffix =
+        notApp && /anggota/i.test(activeTask?.status_label ?? "")
+            ? ""
+            : ` · ${activeTask?.member_count ?? 0} anggota`;
+
     const activeMessages = useMemo(
         () =>
             activeTask
@@ -514,12 +520,40 @@ export default function TasksIndex() {
         return () => window.clearInterval(clockTimer);
     }, []);
 
+    const handledDeepMsgRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (typeof window === "undefined" || mode !== "chat" || !activeTask) {
+            return;
+        }
+        const raw = new URLSearchParams(window.location.search).get("msg");
+        const msgId = raw ? Number(raw) : 0;
+        if (!Number.isFinite(msgId) || msgId <= 0) {
+            return;
+        }
+        const key = `${activeTask.id}:${msgId}`;
+        if (handledDeepMsgRef.current === key) {
+            return;
+        }
+        if (!activeMessages.some((m) => m.id === msgId)) {
+            return;
+        }
+        handledDeepMsgRef.current = key;
+        setMobileChatOpen(true);
+        window.setTimeout(() => jumpToMessage(msgId), 220);
+    }, [mode, activeTask?.id, activeMessageCount]);
+
     useEffect(() => {
         const changedTask = prevActiveIdRef.current !== activeTask?.id;
         prevActiveIdRef.current = activeTask?.id ?? null;
+        const hasPendingDeepMsg =
+            typeof window !== "undefined" &&
+            new URLSearchParams(window.location.search).get("msg") !== null &&
+            handledDeepMsgRef.current === null;
         if (
             activeTask &&
             chatEndRef.current &&
+            !hasPendingDeepMsg &&
             (changedTask || nearBottomRef.current)
         ) {
             // Gulir area chat saja bila baru buka room atau sedang di posisi bawah.
@@ -750,8 +784,13 @@ export default function TasksIndex() {
         }
         router.get(
             "/tasks",
-            { task: taskId, view: "active", mode: "chat" },
-            { preserveState: false, replace: notApp, onSuccess: goToMessage },
+            {
+                task: taskId,
+                view: "active",
+                mode: "chat",
+                ...(messageId ? { msg: messageId } : {}),
+            },
+            { preserveState: false, replace: notApp },
         );
     };
 
@@ -1582,11 +1621,7 @@ export default function TasksIndex() {
                                     notApp ? "px-3.5 py-2.5 sm:p-3" : "p-3"
                                 }`}
                             >
-                                <div
-                                    className={
-                                        notApp ? "flex items-center gap-2" : ""
-                                    }
-                                >
+                                <div className="flex items-center gap-1.5">
                                     <div className="relative min-w-0 flex-1">
                                         <Search
                                             className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-text-muted ${
@@ -1609,10 +1644,78 @@ export default function TasksIndex() {
                                             className={
                                                 notApp
                                                     ? "h-10 w-full rounded-full border border-border-subtle/80 bg-surface-muted/80 pr-4 pl-9 text-[13.5px] text-text-primary outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10 sm:h-9 sm:rounded-lg sm:pr-3 sm:pl-8 sm:text-[13px]"
-                                                    : "h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none focus:border-navy focus:bg-surface"
+                                                    : "h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10"
                                             }
                                         />
                                     </div>
+                                    {!isNotesView && (
+                                        <div
+                                            className={
+                                                notApp
+                                                    ? "hidden shrink-0 items-center gap-1 sm:flex"
+                                                    : "flex shrink-0 items-center gap-1"
+                                            }
+                                        >
+                                            {filteredTasks.some(
+                                                (t) => t.can_delete,
+                                            ) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectTasksMode(
+                                                            (v) => !v,
+                                                        );
+                                                        setSelectedTaskIds([]);
+                                                        setConfirmBulkTasks(
+                                                            false,
+                                                        );
+                                                    }}
+                                                    aria-label={
+                                                        selectTasksMode
+                                                            ? "Batal pilih chat"
+                                                            : "Pilih beberapa NOT"
+                                                    }
+                                                    title={
+                                                        selectTasksMode
+                                                            ? "Batal pilih"
+                                                            : "Pilih beberapa NOT untuk dihapus"
+                                                    }
+                                                    className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border text-xs font-semibold transition-colors ${
+                                                        selectTasksMode
+                                                            ? "border-rose-300 bg-rose-50 px-2.5 text-rose-700"
+                                                            : "w-9 border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy"
+                                                    }`}
+                                                >
+                                                    <CheckSquare className="h-4 w-4" />
+                                                    {selectTasksMode && (
+                                                        <span>Batal</span>
+                                                    )}
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowFilters((v) => !v)
+                                                }
+                                                aria-expanded={showFilters}
+                                                aria-label="Filter daftar chat"
+                                                title="Filter status, kategori, dan staf"
+                                                className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                                                    showFilters ||
+                                                    activeFilterCount > 0
+                                                        ? "border-navy/35 bg-indigo-50 text-navy"
+                                                        : "border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy"
+                                                }`}
+                                            >
+                                                <SlidersHorizontal className="h-4 w-4" />
+                                                {activeFilterCount > 0 && (
+                                                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white tabular-nums ring-2 ring-surface">
+                                                        {activeFilterCount}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        </div>
+                                    )}
                                     {notApp && (
                                         <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
                                             <button
@@ -1642,8 +1745,8 @@ export default function TasksIndex() {
                                 <div
                                     className={
                                         notApp
-                                            ? "no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap"
-                                            : "flex flex-wrap items-center gap-1.5"
+                                            ? "no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:grid sm:grid-cols-3 sm:gap-1 sm:overflow-visible sm:rounded-xl sm:bg-surface-muted/80 sm:p-1"
+                                            : "grid grid-cols-3 gap-1 rounded-xl bg-surface-muted/80 p-1"
                                     }
                                 >
                                     {(
@@ -1651,6 +1754,7 @@ export default function TasksIndex() {
                                             {
                                                 key: "all",
                                                 label: "Semua",
+                                                count: 0,
                                                 active:
                                                     !isNotesView &&
                                                     filters.date === "all",
@@ -1662,10 +1766,8 @@ export default function TasksIndex() {
                                             },
                                             {
                                                 key: "today",
-                                                label:
-                                                    stats.today_total > 0
-                                                        ? `Hari Ini (${stats.today_total})`
-                                                        : "Hari Ini",
+                                                label: "Hari Ini",
+                                                count: stats.today_total,
                                                 active:
                                                     !isNotesView &&
                                                     (filters.date === "today" ||
@@ -1683,17 +1785,30 @@ export default function TasksIndex() {
                                             key={tab.key}
                                             type="button"
                                             onClick={tab.go}
-                                            className={`h-8 shrink-0 px-3 text-xs font-semibold whitespace-nowrap transition ${
+                                            className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                                                 notApp
                                                     ? "rounded-full sm:rounded-lg"
                                                     : "rounded-lg"
                                             } ${
                                                 tab.active
                                                     ? `${accentBg} text-white shadow-2xs`
-                                                    : "bg-surface-muted text-text-muted hover:text-text-primary"
+                                                    : notApp
+                                                      ? "bg-surface-muted text-text-muted hover:text-text-primary sm:bg-transparent sm:hover:bg-surface/75"
+                                                      : "text-text-secondary hover:bg-surface/75 hover:text-text-primary"
                                             }`}
                                         >
-                                            {tab.label}
+                                            <span>{tab.label}</span>
+                                            {tab.count > 0 && (
+                                                <span
+                                                    className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                                                        tab.active
+                                                            ? "bg-white/15 text-white"
+                                                            : "bg-surface text-text-muted"
+                                                    }`}
+                                                >
+                                                    {tab.count}
+                                                </span>
+                                            )}
                                         </button>
                                     ))}
                                     <button
@@ -1707,26 +1822,32 @@ export default function TasksIndex() {
                                                 date: "all",
                                             })
                                         }
-                                        className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold whitespace-nowrap transition ${
+                                        className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                                             notApp
                                                 ? "rounded-full sm:rounded-lg"
                                                 : "rounded-lg"
                                         } ${
                                             isNotesView
                                                 ? "bg-amber-500 text-white shadow-2xs"
-                                                : "bg-amber-50 text-amber-900 hover:bg-amber-100"
+                                                : "bg-amber-50/90 text-amber-900 hover:bg-amber-100/90"
                                         }`}
                                     >
-                                        <StickyNote className="h-3.5 w-3.5" />
-                                        Note
+                                        <StickyNote className="h-3.5 w-3.5 shrink-0" />
+                                        <span>Note</span>
                                         {notesCount > 0 && (
-                                            <span className="tabular-nums opacity-80">
+                                            <span
+                                                className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                                                    isNotesView
+                                                        ? "bg-white/20 text-white"
+                                                        : "bg-amber-200/70 text-amber-950"
+                                                }`}
+                                            >
                                                 {notesCount}
                                             </span>
                                         )}
                                     </button>
-                                    {!isNotesView && (
-                                        <div className="ml-auto flex items-center gap-1.5">
+                                    {notApp && !isNotesView && (
+                                        <div className="ml-auto flex shrink-0 items-center gap-1 sm:hidden">
                                             {filteredTasks.some(
                                                 (t) => t.can_delete,
                                             ) && (
@@ -1741,23 +1862,21 @@ export default function TasksIndex() {
                                                             false,
                                                         );
                                                     }}
-                                                    className={`inline-flex h-8 shrink-0 items-center gap-1 border px-2.5 text-xs font-semibold whitespace-nowrap ${
-                                                        notApp
-                                                            ? "rounded-full sm:rounded-lg"
-                                                            : "rounded-lg"
-                                                    } ${
+                                                    aria-label={
                                                         selectTasksMode
-                                                            ? "border-rose-300 bg-rose-50 text-rose-700"
-                                                            : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                            ? "Batal pilih"
+                                                            : "Pilih chat"
+                                                    }
+                                                    className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border text-xs font-semibold ${
+                                                        selectTasksMode
+                                                            ? "border-rose-300 bg-rose-50 px-2.5 text-rose-700"
+                                                            : "w-8 border-border-subtle bg-surface text-text-muted"
                                                     }`}
-                                                    title="Pilih beberapa NOT untuk dihapus sekaligus"
                                                 >
                                                     <CheckSquare className="h-3.5 w-3.5" />
-                                                    <span>
-                                                        {selectTasksMode
-                                                            ? "Batal"
-                                                            : "Pilih"}
-                                                    </span>
+                                                    {selectTasksMode && (
+                                                        <span>Batal</span>
+                                                    )}
                                                 </button>
                                             )}
                                             <button
@@ -1766,21 +1885,17 @@ export default function TasksIndex() {
                                                     setShowFilters((v) => !v)
                                                 }
                                                 aria-expanded={showFilters}
-                                                className={`inline-flex h-8 shrink-0 items-center gap-1 border px-2.5 text-xs font-semibold whitespace-nowrap ${
-                                                    notApp
-                                                        ? "rounded-full sm:rounded-lg"
-                                                        : "rounded-lg"
-                                                } ${
+                                                aria-label="Filter daftar chat"
+                                                className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
                                                     showFilters ||
                                                     activeFilterCount > 0
-                                                        ? "border-navy/30 bg-indigo-50 text-navy"
-                                                        : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                        ? "border-navy/35 bg-indigo-50 text-navy"
+                                                        : "border-border-subtle bg-surface text-text-muted"
                                                 }`}
                                             >
                                                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                                                Filter
                                                 {activeFilterCount > 0 && (
-                                                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] text-white tabular-nums">
+                                                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] text-white tabular-nums">
                                                         {activeFilterCount}
                                                     </span>
                                                 )}
@@ -2080,7 +2195,7 @@ export default function TasksIndex() {
                                                                 : "";
                                                             const gPreview = gLast
                                                                 ? `${gLast.is_mine ? "Anda: " : `${gLast.sender_name}: `}${gLast.message}`
-                                                                : "Kirim update terbaru untuk Owner, Admin & Karyawan";
+                                                                : "Kirim update terbaru untuk Owner, Admin, dan Karyawan";
 
                                                             return (
                                                                 <div className="bg-slate-50/40">
@@ -2822,13 +2937,13 @@ export default function TasksIndex() {
                                                                   activeTask.is_group
                                                                 ? activeTask.room_avatar_type ===
                                                                   "tech_support"
-                                                                    ? `Admin (Staf IT), Owner, dan Karyawan · ${activeTask.member_count ?? 0} anggota`
+                                                                    ? `Admin (Staf IT), Owner, dan Karyawan${roomMemberSuffix}`
                                                                     : activeTask.room_avatar_type ===
                                                                         "daily_assistant"
-                                                                      ? `Asisten AI · ${activeTask.member_count ?? 0} anggota`
+                                                                      ? `Asisten Junso${roomMemberSuffix}`
                                                                       : activeTask.is_assistant_room
-                                                                        ? `Asisten Otomatis · ${activeTask.member_count ?? 0} anggota`
-                                                                        : `Grup Tim · ${activeTask.member_count ?? 0} anggota`
+                                                                        ? `Asisten Otomatis${roomMemberSuffix}`
+                                                                        : `Grup Tim${roomMemberSuffix}`
                                                                 : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} · ${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
                                                         {activeTask.attachments_count >
                                                         0
@@ -3060,7 +3175,7 @@ export default function TasksIndex() {
                                                     ) && {
                                                             label: selectMsgsMode
                                                                 ? "Batal pilih chat"
-                                                                : "Pilih & hapus chat",
+                                                                : "Pilih dan hapus chat",
                                                             hint: "Hapus gabung / beberapa chat",
                                                             icon: CheckSquare,
                                                             run: () => {
@@ -4895,7 +5010,7 @@ export default function TasksIndex() {
                                                     notApp
                                                         ? "Tulis pesan..."
                                                         : activeTask.is_system_room
-                                                        ? "Tulis update terbaru untuk Owner, Admin & Karyawan..."
+                                                        ? "Tulis update terbaru untuk Owner, Admin, dan Karyawan..."
                                                         : isDailyNoteChecked
                                                           ? "Tulis catatan penting, akan tersimpan di Note..."
                                                           : "Ketik pesan, tempel link video, atau seret file..."

@@ -26,12 +26,18 @@ class MetaConnectionService
         'pages_manage_posts',
         'instagram_basic',
         'instagram_content_publish',
-        // Komentar pertama Instagram dan Facebook dari Upload Konten.
+        // Komentar dan moderasi Instagram dan Facebook.
         'instagram_manage_comments',
         'pages_manage_engagement',
-        // Analitik Upload Konten dan saran jam dari data Instagram dan Facebook sendiri.
+        // Analitik akun dan konten Instagram dan Facebook.
         'instagram_manage_insights',
         'read_insights',
+        // Inbox DM Instagram dan Facebook Messenger.
+        'instagram_manage_messages',
+        'pages_messaging',
+        // Meta Marketing API (Meta Ads: Spend, ROAS, Kampanye, Pause/Aktifkan).
+        'ads_read',
+        'ads_management',
     ];
 
     private const TOKEN_KEY = 'meta_connection';
@@ -168,6 +174,20 @@ class MetaConnectionService
             throw new RuntimeException('Akun Facebook ini tidak punya akses ke Halaman mana pun. Pastikan Anda admin Halaman Junso dan mencentang Halaman tersebut saat login.');
         }
 
+        $grantedScopes = [];
+        try {
+            $perms = $this->json(Http::timeout(15)->get($this->graphUrl('me/permissions'), [
+                'access_token' => $userToken,
+            ]));
+            foreach ((array) ($perms['data'] ?? []) as $row) {
+                if (is_array($row) && ($row['status'] ?? '') === 'granted' && ! empty($row['permission'])) {
+                    $grantedScopes[] = (string) $row['permission'];
+                }
+            }
+        } catch (Throwable) {
+            // Tidak memblokir login bila endpoint permissions dibatasi.
+        }
+
         $selected = collect($pages)->first(fn (array $p): bool => $p['ig_id'] !== null) ?? $pages[0];
 
         $this->save([
@@ -175,6 +195,7 @@ class MetaConnectionService
             'user_token_expires_at' => isset($long['expires_in']) ? now()->addSeconds((int) $long['expires_in'])->toIso8601String() : null,
             'pages' => $pages,
             'selected_page_id' => $selected['id'],
+            'granted_scopes' => array_values(array_unique($grantedScopes)),
             'connected_at' => now()->toIso8601String(),
             'health' => ['ok' => true, 'checked_at' => now()->toIso8601String(), 'error' => null],
         ]);
@@ -280,6 +301,53 @@ class MetaConnectionService
         return ($this->page()['ig_id'] ?? null) !== null;
     }
 
+    public function userToken(): ?string
+    {
+        $tok = trim((string) ($this->tokens()['user_token'] ?? ''));
+
+        return $tok !== '' ? $tok : null;
+    }
+
+    public function adAccountId(): string
+    {
+        $raw = trim((string) $this->settings->get('meta_ad_account_id'));
+        if ($raw === '') {
+            return '';
+        }
+
+        return str_starts_with($raw, 'act_') ? $raw : 'act_'.ltrim($raw, 'act_');
+    }
+
+    public function pixelId(): string
+    {
+        return trim((string) $this->settings->get('meta_pixel_id'));
+    }
+
+    public function capiAccessToken(): string
+    {
+        return trim((string) $this->settings->get('meta_capi_access_token'));
+    }
+
+    public function capiTestEventCode(): string
+    {
+        return trim((string) $this->settings->get('meta_capi_test_event_code'));
+    }
+
+    public function capiEnabled(): bool
+    {
+        return (bool) $this->settings->get('meta_capi_enabled')
+            && $this->pixelId() !== ''
+            && $this->capiAccessToken() !== '';
+    }
+
+    /** @return list<string> */
+    public function grantedScopes(): array
+    {
+        $scopes = $this->tokens()['granted_scopes'] ?? [];
+
+        return is_array($scopes) ? array_values(array_map('strval', $scopes)) : [];
+    }
+
     /**
      * Status untuk Setelan API, tanpa token.
      *
@@ -289,6 +357,7 @@ class MetaConnectionService
     {
         $data = $this->tokens();
         $page = $this->page();
+        $adAccountId = $this->adAccountId();
 
         return [
             'configured' => $this->isConfigured(),
@@ -307,6 +376,12 @@ class MetaConnectionService
             'user_token_expires_at' => $data['user_token_expires_at'] ?? null,
             'health' => $data['health'] ?? null,
             'publish_enabled_here' => (bool) config('services.social_publish.enabled'),
+            'granted_scopes' => $this->grantedScopes(),
+            'ad_account_id' => $adAccountId !== '' ? $adAccountId : null,
+            'ads_ready' => $adAccountId !== '' && ($this->userToken() !== null || $page !== null),
+            'pixel_id' => $this->pixelId() !== '' ? $this->pixelId() : null,
+            'capi_ready' => $this->pixelId() !== '' && $this->capiAccessToken() !== '',
+            'capi_enabled' => $this->capiEnabled(),
         ];
     }
 

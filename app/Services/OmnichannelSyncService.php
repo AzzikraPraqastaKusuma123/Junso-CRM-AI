@@ -1576,6 +1576,14 @@ class OmnichannelSyncService
         $order = $result['order']->fresh(['channel', 'items.masterSku']);
         if ($order !== null) {
             $order->wasRecentlyCreated = $result['order']->wasRecentlyCreated;
+            // Kirim event konversi Purchase server-side ke Meta Pixel CAPI bila pesanan website junso.id lunas.
+            if ($channel->code === ChannelCode::WebJunso && ! app()->runningUnitTests()) {
+                try {
+                    app(\App\Services\Social\MetaConversionsService::class)->sendOrderPurchase($order);
+                } catch (\Throwable) {
+                    // CAPI tidak boleh mengganggu sinkronisasi pesanan utama.
+                }
+            }
         }
         if ($order !== null && $affectStock) {
             if ($order->status_unified === UnifiedOrderStatus::Cancelled) {

@@ -21,6 +21,10 @@ import { DataReminders } from "@/components/data-reminders";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
+import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
+import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
+import { MetaCommandCard } from "@/components/meta-command-card";
+import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
 import { RoleOnboardingChecklist } from "@/components/ui";
 import {
     channelColorHex,
@@ -110,6 +114,8 @@ type OwnerDashboardProps = SharedProps & {
     }>;
     salesSnapshot?: SalesSnapshot;
     liveMonitor?: LiveMonitorData;
+    tiktokAffiliate?: TikTokAffiliateDashboardData;
+    metaSuite?: MetaSuiteDashboardData;
     lowStockItems: Array<{
         id: number;
         sku: string;
@@ -232,6 +238,8 @@ export default function OwnerDashboard() {
         lowStockItems,
         salesSnapshot,
         liveMonitor,
+        tiktokAffiliate,
+        metaSuite,
         webOverview,
         erpOverview,
         dailyTasks = [],
@@ -432,6 +440,24 @@ export default function OwnerDashboard() {
                 </section>
 
                 {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+
+                {tiktokAffiliate && (
+                    <TikTokAffiliateCard
+                        data={tiktokAffiliate}
+                        canManage={true}
+                        showNotShortcut={true}
+                        showChannelsShortcut={true}
+                    />
+                )}
+
+                {metaSuite && (
+                    <MetaCommandCard
+                        data={metaSuite}
+                        canManageSettings={false}
+                        canManageCapi={true}
+                        canToggleCampaign={true}
+                    />
+                )}
 
                 {/* Tren + kanal */}
                 <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">

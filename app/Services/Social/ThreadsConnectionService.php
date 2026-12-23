@@ -3,6 +3,7 @@
 namespace App\Services\Social;
 
 use App\Models\CrmSetting;
+use App\Services\CrmSettingsService;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -191,11 +192,15 @@ class ThreadsConnectionService
 
     private function appId(): string
     {
-        return trim((string) config('services.threads.app_id'));
+        $fromSettings = trim((string) app(CrmSettingsService::class)->get('threads_app_id'));
+
+        return $fromSettings !== '' ? $fromSettings : trim((string) config('services.threads.app_id'));
     }
 
     private function appSecret(): string
     {
-        return trim((string) config('services.threads.app_secret'));
+        $fromSettings = trim((string) app(CrmSettingsService::class)->get('threads_app_secret'));
+
+        return $fromSettings !== '' ? $fromSettings : trim((string) config('services.threads.app_secret'));
     }
 }

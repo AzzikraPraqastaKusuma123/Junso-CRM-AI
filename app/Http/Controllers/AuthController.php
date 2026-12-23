@@ -166,6 +166,29 @@ class AuthController extends Controller
             ])->onlyInput('email');
         }
 
+        // Mode aplikasi NOT di APK lama hanya untuk Owner dan Karyawan. Administrator yang datang dari
+        // alamat itu tidak dimasukkan, agar tidak tertahan di halaman "Akses ditolak".
+        // APK baru membuka website utuh mulai dari Beranda, jadi Administrator masuk seperti di website.
+        $intendedUrl = $request->session()->get('url.intended');
+        $fromNotApp = is_string($intendedUrl) && $this->isNotAppUrl($request, $intendedUrl);
+        if ($fromNotApp && ! $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)) {
+            $role = $user->userRole()->value;
+            // Hanya perangkat ini; sesi Administrator di perangkat lain tetap berjalan.
+            Auth::logoutCurrentDevice();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            // Kata sandinya benar, jadi tidak dihitung sebagai percobaan gagal.
+            RateLimiter::clear($throttleKey);
+            RateLimiter::clear($emailKey);
+            // Login berikutnya di HP ini, misalnya oleh Owner atau Karyawan, tetap kembali ke aplikasi.
+            $request->session()->put('url.intended', url('/not-app'));
+            $this->recordAudit($request, $user->id, $email, $role, 'not_app_blocked', 'Administrator mencoba masuk lewat aplikasi HP NOT Junso');
+
+            return back()->withErrors([
+                'email' => 'Aplikasi NOT Junso versi lama hanya untuk Owner dan Karyawan. Pasang versi terbaru aplikasi atau buka lewat website.',
+            ])->onlyInput('email');
+        }
+
         RateLimiter::clear($throttleKey);
         RateLimiter::clear($emailKey);
         $request->session()->regenerate();

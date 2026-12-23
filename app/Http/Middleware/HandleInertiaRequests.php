@@ -27,6 +27,7 @@ use App\Services\Assistant\BriefingService;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
+use App\Services\Not\NotGroupService;
 use App\Services\StockAlertService;
 use App\Services\SystemAlertService;
 use Illuminate\Http\Request;
@@ -193,11 +194,17 @@ class HandleInertiaRequests extends Middleware
                     ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)
                     ->count();
 
-                $hasUnreadIncoming = function ($q) use ($user, $hasReadsTable): void {
-                    $q->whereHas('messages', function ($mq) use ($user, $hasReadsTable): void {
-                        $mq->where('user_id', '!=', $user->id)
+                $assistantRoomIds = app(NotGroupService::class)->assistantRoomIds();
+                $hasUnreadIncoming = function ($q) use ($user, $hasReadsTable, $assistantRoomIds): void {
+                    $q->whereHas('messages', function ($mq) use ($user, $hasReadsTable, $assistantRoomIds): void {
+                        $mq->where(function ($w) use ($user, $assistantRoomIds): void {
+                            $w->where('user_id', '!=', $user->id);
+                            if ($assistantRoomIds !== []) {
+                                $w->orWhere(fn ($b) => $b->where('message_type', 'status_update')->whereIn('daily_task_id', $assistantRoomIds));
+                            }
+                        })
                             ->whereRaw(
-                                'daily_task_messages.id > COALESCE((SELECT MAX(m2.id) FROM daily_task_messages AS m2 WHERE m2.daily_task_id = daily_task_messages.daily_task_id AND m2.user_id = ?), 0)',
+                                "daily_task_messages.id > COALESCE((SELECT MAX(m2.id) FROM daily_task_messages AS m2 WHERE m2.daily_task_id = daily_task_messages.daily_task_id AND m2.user_id = ? AND m2.message_type != 'status_update'), 0)",
                                 [$user->id]
                             );
 

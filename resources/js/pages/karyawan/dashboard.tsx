@@ -18,6 +18,10 @@ import { SalesSnapshotBody } from "@/components/sales-snapshot";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
+import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
+import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
+import { MetaCommandCard } from "@/components/meta-command-card";
+import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
 import {
     PageHeader,
     RoleOnboardingChecklist,
@@ -74,6 +78,8 @@ type KaryawanDashboardProps = SharedProps & {
     }>;
     salesSnapshot?: SalesSnapshot;
     liveMonitor?: LiveMonitorData;
+    tiktokAffiliate?: TikTokAffiliateDashboardData;
+    metaSuite?: MetaSuiteDashboardData;
     channelOpsSummary?: Array<{
         code: string;
         label: string;
@@ -113,6 +119,8 @@ export default function KaryawanDashboard() {
         topUnitMovers,
         salesSnapshot,
         liveMonitor,
+        tiktokAffiliate,
+        metaSuite,
     } = usePage<KaryawanDashboardProps>().props;
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
 
@@ -310,6 +318,24 @@ export default function KaryawanDashboard() {
                 </div>
 
                 {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+
+                {tiktokAffiliate && (
+                    <TikTokAffiliateCard
+                        data={tiktokAffiliate}
+                        canManage={false}
+                        showNotShortcut={true}
+                        showChannelsShortcut={false}
+                    />
+                )}
+
+                {metaSuite && (
+                    <MetaCommandCard
+                        data={metaSuite}
+                        canManageSettings={false}
+                        canManageCapi={false}
+                        canToggleCampaign={false}
+                    />
+                )}
 
                 {webOpsOverview && (
                     <SectionCard

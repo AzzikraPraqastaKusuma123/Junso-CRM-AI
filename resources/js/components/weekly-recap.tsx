@@ -172,7 +172,7 @@ export function WeeklyRecapModal({
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
                             Mencakup tugas NOT, keputusan penting, laporan grup
-                            Asisten AI, dan catatan grup Masalah Teknis.
+                            Asisten Junso, dan catatan grup Masalah Teknis.
                         </p>
                     </div>
                     <button
@@ -236,7 +236,7 @@ export function WeeklyRecapModal({
                             </select>
                             <span className="rounded-full border border-navy/15 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-navy">
                                 {recap.engine === "gemini"
-                                    ? "Ringkasan Asisten AI"
+                                    ? "Ringkasan Asisten Junso"
                                     : "Ringkasan Otomatis"}
                             </span>
                             {canRegenerate && (
@@ -284,7 +284,7 @@ export function WeeklyRecapModal({
                                         `${t.messages} · ${t.proofs}`,
                                     ],
                                     [
-                                        "Laporan Asisten AI",
+                                        "Laporan Asisten Junso",
                                         t.assistant_reports ??
                                             assistantReports.length,
                                     ],
@@ -318,8 +318,8 @@ export function WeeklyRecapModal({
                                         size={18}
                                     />
                                 }
-                                title="Laporan Grup Asisten AI"
-                                empty="Belum ada laporan Asisten AI pada minggu ini."
+                                title="Laporan Grup Asisten Junso"
+                                empty="Belum ada laporan Asisten Junso pada minggu ini."
                                 headerAction={
                                     recap.facts.assistant_room_id ? (
                                         <button

@@ -12,6 +12,7 @@ use App\Models\ContentPlannerItem;
 use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
 use App\Models\LiveSchedule;
 use App\Models\LiveSession;
 use App\Models\NotVideoImport;
@@ -23,6 +24,7 @@ use App\Models\SocialPost;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\ActivityService;
 use App\Services\DatabaseBackupService;
 use App\Services\ErpReportService;
 use App\Services\Social\ThreadsConnectionService;
@@ -173,14 +175,21 @@ class NotReportService
         $started = LiveSession::query()->where('is_live', true)->where('started_at', '>=', $since)->orderBy('started_at')->limit(self::FEED_BATCH)->get();
         foreach ($started as $l) {
             if ($this->mark('h_live', $l->id, 'mulai')) {
+                $plat = $this->platform($l->platform);
                 $lines = [
-                    "LIVE Dimulai · {$this->platform($l->platform)}".$this->at($l->started_at),
+                    "LIVE Dimulai · {$plat}".$this->at($l->started_at),
                     "Host: {$l->host_name}".($l->title ? ' — "'.Str::limit((string) $l->title, 100).'"' : ''),
                 ];
                 if ($l->live_url) {
                     $lines[] = "Link LIVE: {$l->live_url}";
                 }
-                $this->groups->post($room, implode("\n", $lines));
+                $msg = $this->groups->post($room, implode("\n", $lines));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.live_start',
+                    "LIVE dimulai di {$plat} — Host {$l->host_name}".($l->title ? ': "'.Str::limit((string) $l->title, 80).'"' : ''),
+                );
                 $sent++;
             }
         }
@@ -190,9 +199,10 @@ class NotReportService
             ->orderBy('ended_at')->limit(self::FEED_BATCH)->get();
         foreach ($ended as $l) {
             if ($this->mark('h_live', $l->id, 'selesai')) {
+                $plat = $this->platform($l->platform);
                 $minutes = max(0, (int) round($l->started_at->diffInMinutes($l->ended_at)));
                 $lines = [
-                    "LIVE Selesai · {$this->platform($l->platform)}",
+                    "LIVE Selesai · {$plat}",
                     "Host: {$l->host_name}".($l->title ? ' — "'.Str::limit((string) $l->title, 100).'"' : ''),
                     'Durasi '.$this->duration($minutes).' · Penonton '.$this->num((int) $l->viewers_total)
                         .((int) $l->peak_viewers > 0 ? ' (puncak '.$this->num((int) $l->peak_viewers).')' : '')
@@ -201,39 +211,67 @@ class NotReportService
                 if ($l->live_url) {
                     $lines[] = "Link LIVE: {$l->live_url}";
                 }
-                $this->groups->post($room, implode("\n", $lines));
+                $msg = $this->groups->post($room, implode("\n", $lines));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.live_end',
+                    "LIVE selesai di {$plat} ({$l->host_name}) — durasi {$this->duration($minutes)}, penonton {$this->num((int) $l->viewers_total)}.",
+                );
                 $sent++;
             }
         }
 
-        // 3. Konten baru tayang di TikTok + link konten.
-        $tiktok = ContentPost::query()->where('platform', 'tiktok')->whereNotNull('url')
-            ->where('posted_at', '>=', $since)->orderBy('posted_at')->limit(self::FEED_BATCH)->get();
-        foreach ($tiktok as $c) {
-            if ($this->mark('h_tiktok', $c->id, 'tayang')) {
+        // 3. Konten video baru tayang (TikTok, Shopee Video, Instagram, Facebook, dll) + link konten bila tersedia.
+        $contentPosts = ContentPost::query()
+            ->where('posted_at', '>=', $since)
+            ->orderBy('posted_at')
+            ->limit(self::FEED_BATCH * 2)
+            ->get();
+        foreach ($contentPosts as $c) {
+            $platKey = strtolower((string) $c->platform);
+            $markKind = $platKey === 'tiktok' ? 'h_tiktok' : 'h_content';
+            if ($this->mark($markKind, $c->id, 'tayang')) {
+                $plat = $this->platform((string) $c->platform);
+                $title = Str::limit((string) ($c->title ?: "Video {$plat} JUNSO"), 120);
                 $lines = [
-                    'Konten Baru Tayang · TikTok'.$this->at($c->posted_at),
-                    '"'.Str::limit((string) ($c->title ?: 'Video TikTok JUNSO'), 120).'"',
-                    "Link Konten: {$c->url}",
+                    "Konten Baru Tayang · {$plat}".$this->at($c->posted_at),
+                    '"'.$title.'"',
                 ];
-                $this->groups->post($room, implode("\n", $lines));
+                if ($c->url) {
+                    $lines[] = "Link Konten: {$c->url}";
+                }
+                $msg = $this->groups->post($room, implode("\n", $lines));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    "Konten video baru tayang di {$plat}: \"".Str::limit($title, 90).'"',
+                );
                 $sent++;
             }
         }
 
-        // 4. Konten baru tayang di Instagram, Facebook, dan Threads + link konten.
+        // 4. Konten baru tayang di Instagram, Facebook, dan Threads via mesin posting CRM + link konten.
         $posts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::PUBLISHED)
             ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
         foreach ($posts as $p) {
             if ($this->mark('h_video', $p->id, 'tayang')) {
+                $title = Str::limit((string) ($p->item?->title ?? 'Konten JUNSO'), 120);
                 $lines = [
                     "Konten Baru Tayang · {$p->label()}".$this->at($p->published_at),
-                    '"'.Str::limit((string) ($p->item?->title ?? 'Konten JUNSO'), 120).'"',
+                    '"'.$title.'"',
                 ];
                 if ($p->post_url) {
                     $lines[] = "Link Konten: {$p->post_url}";
                 }
-                $this->groups->post($room, implode("\n", $lines));
+                $msg = $this->groups->post($room, implode("\n", $lines));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    "Konten video baru tayang di {$p->label()}: \"".Str::limit($title, 90).'"',
+                );
                 $sent++;
             }
         }
@@ -242,14 +280,21 @@ class NotReportService
             ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
         foreach ($broadcasts as $b) {
             if ($this->mark('h_siaran', $b->id, 'tayang')) {
+                $title = Str::limit((string) ($b->title ?: 'Konten JUNSO'), 120);
                 $lines = [
                     ucfirst($b->format)." Baru Tayang · {$b->label()}".$this->at($b->published_at),
-                    '"'.Str::limit((string) ($b->title ?: 'Konten JUNSO'), 120).'"',
+                    '"'.$title.'"',
                 ];
                 if ($b->post_url) {
                     $lines[] = "Link Konten: {$b->post_url}";
                 }
-                $this->groups->post($room, implode("\n", $lines));
+                $msg = $this->groups->post($room, implode("\n", $lines));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    ucfirst($b->format)." baru tayang di {$b->label()}: \"".Str::limit($title, 90).'"',
+                );
                 $sent++;
             }
         }
@@ -259,7 +304,14 @@ class NotReportService
             ->where('format', SocialBroadcast::DRAF)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
         foreach ($drafts as $b) {
             if ($this->mark('h_siaran', $b->id, 'draf')) {
-                $this->groups->post($room, 'Draf Konten Siap di TikTok'.$this->at($b->published_at)."\n\"".Str::limit((string) ($b->title ?: 'Konten'), 120)."\"\nHost tinggal tambah musik dan posting dari aplikasi TikTok.");
+                $title = Str::limit((string) ($b->title ?: 'Konten'), 120);
+                $msg = $this->groups->post($room, 'Draf Konten Siap di TikTok'.$this->at($b->published_at)."\n\"{$title}\"\nHost tinggal tambah musik dan posting dari aplikasi TikTok.");
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    "Draf video siap posting di TikTok: \"".Str::limit($title, 90).'"',
+                );
                 $sent++;
             }
         }
@@ -276,7 +328,8 @@ class NotReportService
                 ->get();
             foreach ($stockAlerts as $al) {
                 if ($this->mark('h_stock', $al->id, 'open')) {
-                    $this->groups->post($room, "Aktivitas Stok Kritis\n".Str::limit((string) $al->title, 140)."\nSegera cek persediaan di menu Stok Gudang.");
+                    $msg = $this->groups->post($room, "Aktivitas Stok Kritis\n".Str::limit((string) $al->title, 140)."\nSegera cek persediaan di menu Stok Gudang.");
+                    $this->notifyAssistant($room, $msg, 'not.assistant.activity', 'Stok kritis: '.Str::limit((string) $al->title, 120));
                     $sent++;
                 }
             }
@@ -292,7 +345,9 @@ class NotReportService
             foreach ($affiliates as $aff) {
                 if ($this->mark('h_aff', $aff->id, 'new')) {
                     $handle = trim((string) ($aff->tiktok_username ?? ''));
-                    $this->groups->post($room, "Aktivitas Affiliate Baru\n{$aff->full_name}".($handle !== '' ? " ({$handle})" : '').' baru mendaftar Program Affiliate JUNSO.');
+                    $summary = "{$aff->full_name}".($handle !== '' ? " ({$handle})" : '').' baru mendaftar Program Affiliate JUNSO.';
+                    $msg = $this->groups->post($room, "Aktivitas Affiliate Baru\n{$summary}");
+                    $this->notifyAssistant($room, $msg, 'not.assistant.activity', "Affiliate baru: {$summary}");
                     $sent++;
                 }
             }
@@ -310,7 +365,8 @@ class NotReportService
                 if ($this->mark('h_qc', $comp->id, 'new')) {
                     $label = trim((string) ($comp->product_name ?: $comp->sku ?: 'Pesanan'));
                     $desc = Str::limit(trim((string) ($comp->description ?: $comp->category ?: 'Perlu pengecekan QC')), 140);
-                    $this->groups->post($room, "Aktivitas QC · Komplain Baru\n{$label}".($comp->channel ? " ({$comp->channel})" : '')."\n{$desc}");
+                    $msg = $this->groups->post($room, "Aktivitas QC · Komplain Baru\n{$label}".($comp->channel ? " ({$comp->channel})" : '')."\n{$desc}");
+                    $this->notifyAssistant($room, $msg, 'not.assistant.activity', "Komplain QC baru: {$label} — {$desc}");
                     $sent++;
                 }
             }
@@ -328,13 +384,27 @@ class NotReportService
             foreach ($approved as $item) {
                 if ($this->mark('h_approve', $item->id, 'approved')) {
                     $pic = $item->creator_name ? " (PIC: {$item->creator_name})" : '';
-                    $this->groups->post($room, "Aktivitas Konten · Disetujui\n\"".Str::limit((string) $item->title, 120)."\"{$pic} telah disetujui dan siap dijadwalkan tayang.");
+                    $title = Str::limit((string) $item->title, 120);
+                    $msg = $this->groups->post($room, "Aktivitas Konten · Disetujui\n\"{$title}\"{$pic} telah disetujui dan siap dijadwalkan tayang.");
+                    $this->notifyAssistant($room, $msg, 'not.assistant.content', "Konten disetujui: \"{$title}\"{$pic}");
                     $sent++;
                 }
             }
         }
 
         return $sent;
+    }
+
+    /** Kirim notifikasi lonceng Web CRM, popup toast, dan poller Android APK untuk kabar Asisten Junso. */
+    private function notifyAssistant(DailyTask $room, DailyTaskMessage $msg, string $action, string $summary): void
+    {
+        app(ActivityService::class)->record(
+            actor: null,
+            module: 'NOT',
+            message: $summary,
+            link: "/tasks?task={$room->id}&msg={$msg->id}",
+            action: $action,
+        );
     }
 
     /** Kirim rekap aktivitas harian sore (18.00 WIB) sekali per hari kecuali dipaksa. */
@@ -345,7 +415,8 @@ class NotReportService
         if ($room === null || (! $force && CrmSetting::get('not_group_evening_report_date') === $today)) {
             return false;
         }
-        $this->groups->post($room, $this->evening($room));
+        $msg = $this->groups->post($room, $this->evening($room));
+        $this->notifyAssistant($room, $msg, 'not.assistant.daily', 'Rekap aktivitas sore dari Asisten Junso sudah masuk.');
         CrmSetting::set('not_group_evening_report_date', $today);
 
         return true;
@@ -452,7 +523,8 @@ class NotReportService
         if ($room === null || (! $force && CrmSetting::get('not_group_daily_report_date') === $today)) {
             return false;
         }
-        $this->groups->post($room, $this->daily($room));
+        $msg = $this->groups->post($room, $this->daily($room));
+        $this->notifyAssistant($room, $msg, 'not.assistant.daily', 'Laporan Harian pagi dari Asisten Junso sudah masuk.');
         CrmSetting::set('not_group_daily_report_date', $today);
 
         return true;

@@ -18,5 +18,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::get('/push', [NotAppController::class, 'pushKey'])->middleware('throttle:60,1')->name('push.key');
             Route::post('/push', [NotAppController::class, 'subscribe'])->middleware('throttle:20,1')->name('push.subscribe');
             Route::delete('/push', [NotAppController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('push.unsubscribe');
+            // Aplikasi Android mengambil notifikasinya sendiri, karena tidak bisa menerima notifikasi web.
+            Route::get('/notifications', [NotAppController::class, 'notifications'])->middleware('throttle:60,1')->name('notifications');
         });
 });

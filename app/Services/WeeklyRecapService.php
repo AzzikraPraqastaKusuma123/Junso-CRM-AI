@@ -153,7 +153,7 @@ class WeeklyRecapService
 
         $orders = OmnichannelOrder::query()->whereBetween('ordered_at', [$from, $to]);
 
-        // Laporan dari grup Asisten AI dan laporan kendala dari grup Masalah Teknis pada minggu tersebut.
+        // Laporan dari grup Asisten Junso dan laporan kendala dari grup Masalah Teknis pada minggu tersebut.
         $groupsSvc = app(NotGroupService::class);
         $assistantRoom = $groupsSvc->room(NotGroupService::DAILY);
         $assistantMessages = $assistantRoom !== null
@@ -247,8 +247,8 @@ class WeeklyRecapService
     private function prompt(array $facts): string
     {
         return 'Kamu adalah asisten internal brand skincare Junso. Tulis ringkasan mingguan tim (3–5 kalimat, bahasa Indonesia natural dan hangat) '
-            .'dari data JSON NOT (catatan/tugas), chat, laporan grup Asisten AI, dan laporan grup Masalah Teknis minggu lalu berikut. Sebut apa yang selesai, apa yang masih tertunda/terlambat dan siapa yang perlu dibantu, '
-            .'soroti ringkas laporan Asisten AI atau kendala Masalah Teknis bila ada, serta keputusan penting bila ada. Apresiasi yang berkontribusi dengan menyebut nama. Gunakan **tebal** untuk angka penting. '
+            .'dari data JSON NOT (catatan/tugas), chat, laporan grup Asisten Junso, dan laporan grup Masalah Teknis minggu lalu berikut. Sebut apa yang selesai, apa yang masih tertunda/terlambat dan siapa yang perlu dibantu, '
+            .'soroti ringkas laporan Asisten Junso atau kendala Masalah Teknis bila ada, serta keputusan penting bila ada. Apresiasi yang berkontribusi dengan menyebut nama. Gunakan **tebal** untuk angka penting. '
             .'JANGAN menyebut rupiah atau angka keuangan. Jangan mengarang data. Jangan membuat daftar poin karena rincian sudah ditampilkan terpisah. '
             .'Akhiri dengan satu kalimat fokus minggu ini.'
             ."\n\n".json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -261,7 +261,7 @@ class WeeklyRecapService
         $aiCount = (int) ($t['assistant_reports'] ?? 0);
         $techCount = (int) ($t['technical_issues'] ?? 0);
         if ($t['created'] + $t['completed'] + $t['open'] + $t['messages'] + $aiCount + $techCount === 0) {
-            return 'Minggu ini belum ada aktivitas NOT, laporan Asisten AI, maupun catatan masalah teknis yang tercatat.';
+            return 'Minggu ini belum ada aktivitas NOT, laporan Asisten Junso, maupun catatan masalah teknis yang tercatat.';
         }
 
         $parts = ["Tim menyelesaikan **{$t['completed']} NOT** dari **{$t['created']}** NOT baru, dengan **{$t['messages']}** pesan dan **{$t['proofs']}** bukti kerja."];
@@ -271,7 +271,7 @@ class WeeklyRecapService
         }
 
         if ($aiCount > 0 || $techCount > 0) {
-            $parts[] = "Tercatat **{$aiCount} laporan di grup Asisten AI** dan **{$techCount} catatan di grup Masalah Teknis** pada periode ini.";
+            $parts[] = "Tercatat **{$aiCount} laporan di grup Asisten Junso** dan **{$techCount} catatan di grup Masalah Teknis** pada periode ini.";
         }
 
         if (($facts['decisions'] ?? []) !== []) {

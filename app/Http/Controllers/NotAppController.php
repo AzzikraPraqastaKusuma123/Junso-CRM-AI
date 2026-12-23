@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\Services\Push\NotPushNotifier;
 use App\Services\Push\WebPushService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -98,6 +99,26 @@ class NotAppController extends Controller
         Cookie::queue(self::DEVICE_COOKIE, $hash, 60 * 24 * 400);
 
         return response()->json(['ok' => true, 'test_sent' => $testSent]);
+    }
+
+    /**
+     * Notifikasi untuk aplikasi Android NOT Junso: pesan dan NOT baru sejak titik terakhir HP ini.
+     * Penerima dan isinya sama dengan notifikasi web. Tanpa titik awal, hanya titik awal yang dikirim.
+     */
+    public function notifications(Request $request, NotPushNotifier $notifier): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $data = $request->validate([
+            'after_msg' => ['nullable', 'integer', 'min:0'],
+            'after_task' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        return response()->json($notifier->pendingFor(
+            $user,
+            isset($data['after_msg']) ? (int) $data['after_msg'] : null,
+            isset($data['after_task']) ? (int) $data['after_task'] : null,
+        ));
     }
 
     /** Matikan notifikasi untuk HP ini saja. */

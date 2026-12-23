@@ -22,6 +22,8 @@ use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\SalesAnalyticsService;
+use App\Services\Social\MetaPlatformSuiteService;
+use App\Services\TikTokAffiliatePlatformService;
 use App\Support\XlsxWriter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -161,6 +163,8 @@ class DashboardController extends Controller
         return Inertia::render('owner/dashboard', [
             'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
             'liveMonitor' => app(LiveMonitorService::class)->dashboard($request->user()->canViewFinancialReports()),
+            'tiktokAffiliate' => app(TikTokAffiliatePlatformService::class)->dashboardWidget($canViewFinancials),
+            'metaSuite' => app(MetaPlatformSuiteService::class)->dashboardWidget($canViewFinancials),
             'period' => $period,
             'financialsRestricted' => false,
             'kpis' => $metrics['kpis'],
