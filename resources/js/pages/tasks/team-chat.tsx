@@ -1,6 +1,7 @@
 import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     ArrowLeft,
+    Bell,
     Camera,
     Check,
     CheckCheck,
@@ -104,6 +105,11 @@ export default function TeamUpdateChatPage({
         [allRooms, activeRoomId, room],
     );
     const isSystemRoom = activeRoom.id === room.id;
+    const isReadOnlyBotRoom = Boolean(
+        activeRoom.is_notification_only ||
+            activeRoom.room_avatar_type === "daily_assistant" ||
+            activeRoom.room_avatar_type === "content_live",
+    );
 
     const [search, setSearch] = useState("");
     const [draft, setDraft] = useState<string>(() => {
@@ -1547,6 +1553,16 @@ export default function TeamUpdateChatPage({
                         </div>
                     )}
 
+                    {isReadOnlyBotRoom ? (
+                        <div className="flex items-center justify-center gap-2 border-t border-border-subtle bg-surface px-4 py-3 text-center text-[12px] text-text-muted">
+                            <Bell className="h-3.5 w-3.5 shrink-0 text-navy" />
+                            <span>
+                                Saluran Notifikasi Otomatis · Hanya{" "}
+                                {activeRoom.title} yang mengirim pembaruan di
+                                ruang ini.
+                            </span>
+                        </div>
+                    ) : (
                     <form
                         onSubmit={submit}
                         className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-20"
@@ -1654,6 +1670,7 @@ export default function TeamUpdateChatPage({
                             </button>
                         </div>
                     </form>
+                    )}
                 </section>
             </div>
 

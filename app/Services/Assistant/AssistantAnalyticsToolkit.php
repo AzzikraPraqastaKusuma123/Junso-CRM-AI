@@ -184,9 +184,16 @@ class AssistantAnalyticsToolkit
 
         $liveQ = LiveSession::query()->where('started_at', '>=', $start)->where('started_at', '<', $end);
         $contentQ = ContentPost::query()->where('posted_at', '>=', $start)->where('posted_at', '<', $end);
-        if ($platform !== null && in_array($platform, ['tiktok', 'shopee'], true)) {
-            $liveQ->where('platform', $platform);
-            $contentQ->where('platform', $platform);
+        if ($platform !== null) {
+            $platNorm = strtolower(trim($platform));
+            if ($platNorm === 'meta') {
+                $contentQ->whereIn('platform', ['instagram', 'facebook', 'threads']);
+            } elseif (in_array($platNorm, ['tiktok', 'shopee'], true)) {
+                $liveQ->where('platform', $platNorm);
+                $contentQ->where('platform', $platNorm);
+            } elseif (in_array($platNorm, ['instagram', 'facebook', 'threads'], true)) {
+                $contentQ->where('platform', $platNorm);
+            }
         }
 
         $lives = $liveQ->get();
@@ -207,6 +214,34 @@ class AssistantAnalyticsToolkit
         $organicInPeriod = $posts->where('from_tiktok_content', true);
         $shopVideos = $posts->where('platform', 'tiktok')->where('account_type', 'official')->where('from_tiktok_content', false);
         $shopeeVideos = $posts->where('platform', 'shopee');
+        $igPosts = $posts->where('platform', 'instagram');
+        $fbPosts = $posts->where('platform', 'facebook');
+        $threadsPosts = $posts->where('platform', 'threads');
+
+        $perPlatformSummary = $posts->groupBy(fn (ContentPost $p): string => strtolower((string) ($p->platform ?: 'tiktok')))
+            ->map(function ($group, string $key): array {
+                $views = (int) $group->sum('views');
+                $likes = (int) $group->sum('likes');
+                $comments = (int) $group->sum('comments');
+                $shares = (int) $group->sum('shares');
+
+                return [
+                    'platform' => match ($key) {
+                        'instagram' => 'Instagram (Meta)',
+                        'facebook' => 'Facebook (Meta)',
+                        'threads' => 'Threads (Meta)',
+                        'shopee' => 'Shopee Video',
+                        default => 'TikTok',
+                    },
+                    'jumlah_konten' => $group->count(),
+                    'total_views' => $views,
+                    'total_likes' => $likes,
+                    'total_komentar' => $comments,
+                    'total_share' => $shares,
+                    'engagement_rate_pct' => $views > 0 ? round(($likes + $comments + $shares) / $views * 100, 1) : 0.0,
+                    'total_order' => (int) $group->sum('orders_count'),
+                ];
+            })->values()->all();
 
         $topVideos = $posts->sortByDesc('views')->take(5)->map(fn (ContentPost $p): array => array_filter([
             'platform' => $p->platform,
@@ -248,6 +283,10 @@ class AssistantAnalyticsToolkit
                 'tiktok_organik_total_views_sepanjang_waktu' => (int) (clone $organic)->sum('views'),
                 'tiktok_shop_video_periode' => $shopVideos->count(),
                 'shopee_video_periode' => $shopeeVideos->count(),
+                'instagram_meta_periode' => $igPosts->count(),
+                'facebook_meta_periode' => $fbPosts->count(),
+                'threads_meta_periode' => $threadsPosts->count(),
+                'per_platform' => $perPlatformSummary,
                 'top_5_video' => $topVideos,
             ],
         ];

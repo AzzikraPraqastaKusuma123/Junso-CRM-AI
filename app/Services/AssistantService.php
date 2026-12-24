@@ -822,51 +822,113 @@ class AssistantService
         $content = $this->build($period, $owner)['content'];
         $s = $content['summary'];
 
-        if ($s['posts'] === 0) {
+        $postsQuery = \App\Models\ContentPost::query()->official();
+        if (! $period['all']) {
+            $postsQuery->whereBetween('posted_at', [$period['start']->copy()->utc(), $period['end']->copy()->utc()]);
+        }
+        $allPosts = $postsQuery->orderByDesc('views')->get();
+
+        if ($s['posts'] === 0 && $allPosts->isEmpty()) {
             return [
-                'reply' => "Belum ada konten tercatat {$period['label']}. Catat video atau impor CSV performa konten, nanti saya bandingkan pilar konten mana yang paling menghasilkan pesanan.",
+                'reply' => "Belum ada konten tercatat {$period['label']} di TikTok, Instagram, Facebook, Threads, maupun Shopee. Sinkronkan akun atau catat konten terlebih dahulu.",
                 'blocks' => [],
-                'suggestions' => ['Konten sepanjang waktu', 'Performa Live', 'Ringkasan penjualan'],
-                'link' => ['label' => 'Catat konten', 'href' => '/sales-analytics?tab=konten'],
+                'suggestions' => ['Konten sepanjang waktu', 'Performa Live', 'Analisis Meta (Instagram dan Facebook)'],
+                'link' => ['label' => 'Buka LIVE dan Konten', 'href' => '/live?tab=content'],
             ];
         }
 
+        $totalPosts = max((int) $s['posts'], $allPosts->count());
+        $totalViews = max((int) $s['views'], (int) $allPosts->sum('views'));
+        $totalLikes = (int) $allPosts->sum('likes');
+        $totalComments = (int) $allPosts->sum('comments');
+        $totalShares = (int) $allPosts->sum('shares');
+        $erPct = $totalViews > 0 ? round(($totalLikes + $totalComments + $totalShares) / $totalViews * 100, 1) : 0.0;
+
+        $platName = static fn (?string $p): string => match (strtolower((string) $p)) {
+            'instagram' => 'Instagram (Meta)',
+            'facebook' => 'Facebook (Meta)',
+            'threads' => 'Threads (Meta)',
+            'shopee' => 'Shopee Video',
+            default => 'TikTok',
+        };
+
+        $byPlatformRows = $allPosts->groupBy(fn (\App\Models\ContentPost $p): string => $platName($p->platform))
+            ->map(function ($group, string $name): array {
+                $v = (int) $group->sum('views');
+                $l = (int) $group->sum('likes');
+                $cm = (int) $group->sum('comments');
+                $sh = (int) $group->sum('shares');
+                $er = $v > 0 ? round(($l + $cm + $sh) / $v * 100, 1) : 0.0;
+
+                return [
+                    $name,
+                    $this->num($group->count()).' konten',
+                    $this->num($v).' view',
+                    $this->num($l).' like · '.$this->num($cm).' komen (ER '.number_format($er, 1, ',', '.').'%)',
+                    $this->num((int) $group->sum('orders_count')).' ord',
+                ];
+            })->values()->all();
+
         $bestPillar = collect($content['pillars'])->first();
-        $bestPost = collect($content['posts'])->sortByDesc('orders_count')->first();
-        $lines = ["{$s['posts']} konten {$period['label']}: **{$this->num($s['views'])} views**, {$this->num($s['orders'])} pesanan, CTR {$s['ctr']}%."];
+        $bestPost = $allPosts->sortByDesc(fn (\App\Models\ContentPost $p): int => ((int) $p->orders_count * 10000) + (int) $p->views)->first();
+        $lines = [
+            "Analisis Konten Semua Platform {$period['label']}: **{$this->num($totalPosts)} konten** (TikTok, Instagram, Facebook, Threads, Shopee) dengan **{$this->num($totalViews)} views**, **{$this->num($totalLikes)} like**, **{$this->num($totalComments)} komentar** (ER **".number_format($erPct, 1, ',', '.')."%**), serta {$this->num((int) $s['orders'])} pesanan.",
+        ];
         if ($bestPillar) {
             $lines[] = "Pilar paling efektif: **{$bestPillar['label']}** ({$bestPillar['orders_per_1k_views']} pesanan per 1.000 views).";
         }
-        if ($bestPost && $bestPost['orders_count'] > 0) {
-            $lines[] = 'Konten dengan pesanan terbanyak: **'.($bestPost['title'] ?: 'tanpa judul')."** ({$bestPost['orders_count']} pesanan).";
+        if ($bestPost !== null) {
+            $lines[] = 'Konten terkuat: **'.Str::limit((string) ($bestPost->title ?: 'tanpa judul'), 70).'** ('.$platName($bestPost->platform).' — '.$this->num((int) $bestPost->views).' view'.((int) $bestPost->orders_count > 0 ? ', '.$bestPost->orders_count.' pesanan' : '').').';
         }
+
+        $blocks = [
+            ['type' => 'stats', 'items' => [
+                ['label' => 'Total Konten', 'value' => $this->num($totalPosts)],
+                ['label' => 'Total Views', 'value' => $this->num($totalViews)],
+                ['label' => 'Engagement Rate', 'value' => number_format($erPct, 1, ',', '.').'%'],
+                ['label' => 'Pesanan Konten', 'value' => $this->num((int) $s['orders'])],
+            ]],
+        ];
+        if ($byPlatformRows !== []) {
+            $blocks[] = [
+                'type' => 'table',
+                'title' => 'Performa konten per platform (TikTok, IG, FB, Threads, Shopee)',
+                'columns' => ['Platform', 'Konten', 'Views', 'Interaksi dan ER', 'Pesanan'],
+                'rows' => $byPlatformRows,
+            ];
+        }
+        if (! empty($content['pillars'])) {
+            $blocks[] = [
+                'type' => 'bar',
+                'title' => 'Pesanan per 1.000 views menurut pilar',
+                'unit' => '',
+                'items' => collect($content['pillars'])->map(fn ($p) => ['label' => $p['label'], 'value' => $p['orders_per_1k_views']])->all(),
+            ];
+        }
+        $blocks[] = [
+            'type' => 'table',
+            'title' => 'Konten teratas lintas platform',
+            'columns' => ['Platform', 'Judul', 'Views', 'Interaksi', 'Pesanan'],
+            'rows' => $allPosts->take(6)->map(function (\App\Models\ContentPost $p) use ($platName): array {
+                $v = (int) $p->views;
+                $eng = (int) $p->likes + (int) $p->comments + (int) $p->shares;
+                $er = $v > 0 ? number_format($eng / $v * 100, 1, ',', '.').'%' : '—';
+
+                return [
+                    $platName($p->platform),
+                    Str::limit((string) ($p->title ?: 'Konten'), 38),
+                    $this->num($v),
+                    $this->num((int) $p->likes).' like · ER '.$er,
+                    $this->num((int) $p->orders_count),
+                ];
+            })->values()->all(),
+        ];
 
         return [
             'reply' => implode("\n\n", $lines),
-            'blocks' => [
-                ['type' => 'stats', 'items' => [
-                    ['label' => 'Konten', 'value' => $this->num($s['posts'])],
-                    ['label' => 'Views', 'value' => $this->num($s['views'])],
-                    ['label' => 'Pesanan', 'value' => $this->num($s['orders'])],
-                    ['label' => 'CTR', 'value' => $s['ctr'].'%'],
-                ]],
-                [
-                    'type' => 'bar',
-                    'title' => 'Pesanan per 1.000 views menurut pilar',
-                    'unit' => '',
-                    'items' => collect($content['pillars'])->map(fn ($p) => ['label' => $p['label'], 'value' => $p['orders_per_1k_views']])->all(),
-                ],
-                [
-                    'type' => 'table',
-                    'title' => 'Konten teratas',
-                    'columns' => ['Judul', 'Views', 'Pesanan', 'CTR'],
-                    'rows' => collect($content['posts'])->sortByDesc('orders_count')->take(6)->map(fn ($p) => [
-                        Str::limit((string) ($p['title'] ?: $p['pillar_label']), 40), $this->num($p['views']), $this->num($p['orders_count']), $p['ctr'].'%',
-                    ])->values()->all(),
-                ],
-            ],
-            'suggestions' => ['Performa Live', 'Produk terlaris', 'Konten 7 hari terakhir'],
-            'link' => ['label' => 'Buka tab Konten', 'href' => '/sales-analytics?tab=konten'],
+            'blocks' => $blocks,
+            'suggestions' => ['Performa Live', 'Analisis Meta (Instagram dan Facebook)', 'Konten 7 hari terakhir'],
+            'link' => ['label' => 'Buka LIVE dan Konten', 'href' => '/live?tab=content'],
         ];
     }
 

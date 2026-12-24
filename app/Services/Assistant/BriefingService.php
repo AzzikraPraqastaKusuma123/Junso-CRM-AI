@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Laporan, Analisis, & Strategi Otomatis Harian (1 laporan per peran per hari,
@@ -622,16 +623,16 @@ class BriefingService
         }
         $platformTableRows[] = $owner
             ? [
-                'TikTok Konten dan LIVE',
+                'Konten & LIVE (TikTok, IG, FB, Meta)',
                 number_format($totalLiveAll, 0, ',', '.').' sesi LIVE',
-                number_format($totalVideosAll, 0, ',', '.').' video',
+                number_format($totalVideosAll, 0, ',', '.').' konten',
                 '—',
                 number_format($totalVideoViewsAll + $totalLiveViewsAll, 0, ',', '.').' total views',
             ]
             : [
-                'TikTok Konten dan LIVE',
+                'Konten & LIVE (TikTok, IG, FB, Meta)',
                 number_format($totalLiveAll, 0, ',', '.').' sesi LIVE',
-                number_format($totalVideosAll, 0, ',', '.').' video',
+                number_format($totalVideosAll, 0, ',', '.').' konten',
                 '—',
                 number_format($totalVideoViewsAll + $totalLiveViewsAll, 0, ',', '.').' total views',
             ];
@@ -697,6 +698,57 @@ class BriefingService
                 : [['Belum ada sesi LIVE tercatat', '—', '—', '0', '—', $owner ? '0 ord · Rp 0' : '0 ord · 0 pcs']],
         ];
 
+        // Blok khusus Analisis Konten lintas semua platform (TikTok, Instagram, Facebook, Threads, Shopee).
+        $content30Posts = Schema::hasTable('content_posts')
+            ? ContentPost::query()->official()->where('posted_at', '>=', $date->copy()->subDays(29)->utc())->get()
+            : collect();
+        $platLabelMap = [
+            'tiktok' => 'TikTok',
+            'instagram' => 'Instagram (Meta)',
+            'facebook' => 'Facebook (Meta)',
+            'threads' => 'Threads (Meta)',
+            'shopee' => 'Shopee Video',
+        ];
+        $contentByPlatformFacts = [];
+        $contentTableRows = [];
+        foreach ($platLabelMap as $platKey => $platName) {
+            $group = $content30Posts->filter(fn (ContentPost $p): bool => strtolower((string) $p->platform) === $platKey);
+            if ($group->isEmpty()) {
+                continue;
+            }
+            $viewsSum = (int) $group->sum('views');
+            $likesSum = (int) $group->sum('likes');
+            $commentsSum = (int) $group->sum('comments');
+            $sharesSum = (int) $group->sum('shares');
+            $er = $viewsSum > 0 ? round(($likesSum + $commentsSum + $sharesSum) / $viewsSum * 100, 1) : 0.0;
+            $topItem = $group->sortByDesc('views')->first();
+            $contentByPlatformFacts[$platKey] = [
+                'platform' => $platName,
+                'konten_30h' => $group->count(),
+                'views' => $viewsSum,
+                'likes' => $likesSum,
+                'komentar' => $commentsSum,
+                'share' => $sharesSum,
+                'er_pct' => $er,
+                'order' => (int) $group->sum('orders_count'),
+            ];
+            $contentTableRows[] = [
+                $platName,
+                number_format($group->count(), 0, ',', '.').' konten',
+                number_format($viewsSum, 0, ',', '.').' view',
+                number_format($likesSum, 0, ',', '.').' like · '.number_format($commentsSum, 0, ',', '.').' komen (ER '.number_format($er, 1, ',', '.').'%)',
+                $topItem ? Str::limit((string) $topItem->title, 36) : '—',
+            ];
+        }
+        $contentTableBlock = [
+            'type' => 'table',
+            'title' => 'Analisis konten semua platform 30 hari (TikTok, IG, FB, Threads, Shopee)',
+            'columns' => ['Platform', 'Jumlah Konten', 'Total Views', 'Interaksi dan ER', 'Konten Teratas'],
+            'rows' => $contentTableRows !== []
+                ? $contentTableRows
+                : [['Semua Platform', '0 konten', '0 view', '—', 'Belum ada konten 30 hari terakhir']],
+        ];
+
         $liveKpiHint = $liveY->isNotEmpty()
             ? "Kemarin: {$liveY->count()} sesi · ".number_format($liveViewsY, 0, ',', '.').' view'
             : ($liveToday->isNotEmpty()
@@ -725,6 +777,7 @@ class BriefingService
             $trendBlock,
             $liveTrendBlock,
             $liveTableBlock,
+            $contentTableBlock,
             $platformTableBlock,
         ];
         if ($strategies !== []) {
@@ -762,7 +815,13 @@ class BriefingService
                 'live_kemarin' => ['sesi' => $liveY->count(), 'durasi_menit' => $liveMinutesY, 'views' => $liveViewsY, 'likes' => $liveLikesY, 'komentar' => $liveCommentsY, 'order' => $liveOrdersY, 'pcs' => $liveUnitsY] + ($owner ? ['gmv_rp' => $liveGmvY] : []),
                 'live_hari_ini' => ['sesi' => $liveToday->count(), 'durasi_menit' => $liveMinutesToday, 'views' => $liveViewsToday, 'likes' => $liveLikesToday],
                 'live_7_hari' => ['sesi' => $live7->count(), 'views' => $liveViews7, 'likes' => $liveLikes7, 'order' => $liveOrders7, 'pcs' => $liveUnits7],
-                'konten' => ['baru_kemarin' => $contentY, 'total_video' => $totalVideosAll, 'tiktok_organik_total' => $organicTotal, 'tiktok_organik_views' => $organicViews],
+                'konten' => [
+                    'baru_kemarin' => $contentY,
+                    'total_video' => $totalVideosAll,
+                    'tiktok_organik_total' => $organicTotal,
+                    'tiktok_organik_views' => $organicViews,
+                    'per_platform_30_hari' => array_values($contentByPlatformFacts),
+                ],
                 'affiliate' => ['total_kreator' => $affTotalCreators, 'kreator_verified' => $affVerified, 'total_klik_link' => $affClicks],
                 'pelanggan' => ['total' => $totalCustomers, 'skin_club_aktif' => $skinClubActive, 'perlu_winback_at_risk' => $atRiskCustomers],
                 'tugas_aktif' => $activeTasks,

@@ -264,12 +264,33 @@
 }
 
 /*
- * Optimasi Mobile Web & Android WebView:
- * Saat virtual keyboard aktif (data-ime-open="1"), sembunyikan bottom nav & FAB mengambang
- * agar tidak menutupi kolom input, pesan validasi, atau tombol simpan.
+ * Optimasi Mobile Web, Android WebView & HP Lipat (Foldable Display):
+ * - Ukuran teks input 16px di HP agar nyaman dibaca & mencegah auto-zoom browser.
+ * - Target sentuh kontrol utama 48x48 CSS px, gutter 12px di layar sempit 320-359px.
+ * - Perlindungan Android host inset agar tidak padding ganda.
+ * - Dukungan progresif Viewport Segments API (book posture & tabletop posture).
  */
 @layer components {
     @media (width < 48rem) {
+        /* Teks input 16px di layar sentuh: nyaman dibaca & bebas zoom mendadak */
+        :where(
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+            select,
+            textarea
+        ) {
+            font-size: 1rem;
+            line-height: 1.45;
+        }
+
+        /* Android WebView sudah memberi padding systemBars/IME/cutout di contentContainer */
+        body[data-android-app="1"] .pt-safe {
+            padding-top: 0;
+        }
+
+        body[data-android-app="1"] .pb-safe {
+            padding-bottom: 0.5rem;
+        }
+
         [data-ime-open="1"] nav[aria-label="Navigasi Mobile"],
         [data-ime-open="1"] [data-floating-assistant="1"] {
             display: none !important;
@@ -280,16 +301,16 @@
         }
 
         .not-app :where(button) {
-            min-width: 40px;
-            min-height: 40px;
+            min-width: 44px;
+            min-height: 44px;
         }
 
         .not-app :where(a[aria-label="Buka PDF"], a[aria-label="Unduh file"]) {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-width: 40px;
-            min-height: 40px;
+            min-width: 44px;
+            min-height: 44px;
         }
 
         .not-app[data-ime-open="1"] nav[aria-label="Navigasi utama NOT Junso"] {
@@ -297,8 +318,27 @@
         }
     }
 
-    /* Layar ponsel posisi lanskap (tinggi <= 500px): jaga ruang konten tetap lapang */
+    /* Layar sangat sempit (320-359 CSS px): gutter 12px, izinkan wrap tanpa overflow */
+    @media (width < 360px) {
+        main {
+            padding-inline: 0.75rem !important;
+        }
+
+        .junso-page-actions > * {
+            min-width: 100% !important;
+        }
+
+        .junso-kpi-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+    }
+
+    /* Layar ponsel posisi lanskap pendek (tinggi <= 500px): bebaskan area kerja */
     @media (orientation: landscape) and (max-height: 500px) {
+        header.sticky {
+            position: static;
+        }
+
         nav[aria-label="Navigasi Mobile"] {
             padding-top: 0.25rem;
             padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
@@ -306,7 +346,52 @@
 
         nav[aria-label="Navigasi Mobile"] a,
         nav[aria-label="Navigasi Mobile"] button {
-            min-height: 40px;
+            min-height: 44px;
+        }
+    }
+
+    /*
+     * HP Lipat — Posisi Buku (2 segmen horizontal berdampingan):
+     * Pisahkan panel samping/detail di segmen kanan dan jaga kontrol utama jauh dari engsel.
+     */
+    @media (horizontal-viewport-segments: 2) {
+        aside[data-side-panel-sheet="1"] {
+            left: env(viewport-segment-left 1 0, 50%) !important;
+            width: env(viewport-segment-width 1 0, 50%) !important;
+            right: auto !important;
+            border-left: 1px solid var(--color-border-subtle);
+        }
+
+        nav[aria-label="Navigasi Mobile"] {
+            left: 0;
+            right: auto;
+            width: env(viewport-segment-width 0 0, 100%);
+            border-right: 1px solid var(--color-border-subtle);
+        }
+
+        .junso-fold-book {
+            display: grid !important;
+            grid-template-columns: env(viewport-segment-width 0 0, 1fr) env(viewport-segment-width 1 0, 1fr);
+            column-gap: calc(
+                env(viewport-segment-left 1 0, 50%) -
+                    env(viewport-segment-right 0 0, 50%)
+            );
+            align-items: start;
+        }
+    }
+
+    /*
+     * HP Lipat — Posisi Laptop / Tabletop (2 segmen vertikal bertumpuk):
+     * Tempatkan pratinjau/grafik di segmen atas dan kontrol/formulir di segmen bawah.
+     */
+    @media (vertical-viewport-segments: 2) {
+        .junso-fold-tabletop {
+            display: grid !important;
+            grid-template-rows: env(viewport-segment-height 0 0, auto) 1fr;
+            row-gap: calc(
+                env(viewport-segment-top 0 1, 50%) -
+                    env(viewport-segment-bottom 0 0, 50%)
+            );
         }
     }
 }

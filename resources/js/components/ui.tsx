@@ -39,7 +39,7 @@ export function Pagination({
                     href={link.url ?? "#"}
                     preserveScroll
                     aria-current={link.active ? "page" : undefined}
-                    className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-[13px] font-medium tabular-nums transition-colors duration-150 sm:h-8 sm:min-w-8 ${
+                    className={`inline-flex h-11 min-w-11 items-center justify-center rounded-lg border px-2.5 text-[14px] font-medium tabular-nums transition-colors duration-150 sm:h-8 sm:min-w-8 sm:text-[13px] ${
                         link.active
                             ? "border-navy bg-navy text-white"
                             : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
@@ -255,11 +255,11 @@ export function SectionCard({
 }
 
 /**
- * Kelas tombol bersama: tinggi 44px di mobile (touch target nyaman) dan 36px di desktop,
+ * Kelas tombol bersama: tinggi 48px di mobile (sasaran sentuh ibu jari nyaman) dan 36px di desktop,
  * radius 8px, tanpa dekorasi bayangan berlebih.
  */
 const btnBase =
-    "inline-flex h-11 items-center justify-center gap-2 rounded-lg px-3.5 text-[14px] font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:px-3.5 sm:text-[13.5px] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
+    "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[14.5px] font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 sm:min-h-0 sm:h-9 sm:py-0 sm:px-3.5 sm:text-[13.5px] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
 
 export const btn = {
     primary: `${btnBase} bg-navy text-white hover:bg-navy-hover`,
@@ -348,7 +348,7 @@ export function Tabs<T extends string>({
                         role="tab"
                         aria-selected={active}
                         onClick={() => onChange(tab.key)}
-                        className={`relative -mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 text-[14px] whitespace-nowrap transition-colors duration-150 sm:h-10 ${
+                        className={`relative -mb-px inline-flex min-h-[48px] shrink-0 items-center gap-2 border-b-2 text-[14.5px] whitespace-nowrap transition-colors duration-150 sm:min-h-0 sm:h-10 sm:text-[14px] ${
                             active
                                 ? "border-navy font-semibold text-navy"
                                 : "border-transparent font-medium text-text-muted hover:border-border-subtle hover:text-text-primary"

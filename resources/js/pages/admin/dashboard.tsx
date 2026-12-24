@@ -317,7 +317,7 @@ export default function AdminDashboard() {
                                                 { preserveScroll: true },
                                             )
                                         }
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-8"
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                     >
                                         <RefreshCw className="h-3.5 w-3.5" />
                                         Cek Sekarang
@@ -349,7 +349,7 @@ export default function AdminDashboard() {
                                                     { preserveScroll: true },
                                                 )
                                             }
-                                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                         >
                                             <RefreshCw className="h-3.5 w-3.5" />
                                             Cek Ulang

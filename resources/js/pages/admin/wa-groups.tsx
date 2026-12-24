@@ -9,8 +9,9 @@ import {
     UserCog,
     Users,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
+import { WaGroupSetupCard, type WaSetup } from "@/components/wa-group-setup-card";
 import {
     WaGroupAnnouncementsCard,
     WaGroupCommandsCard,
@@ -69,6 +70,8 @@ type WaGroupsPageProps = SharedProps & {
         cooldown_seconds: number;
         hourly_limit: number;
     };
+    /** Langkah sambung di hosting dengan status otomatis. */
+    setup?: WaSetup;
     summary?: WaSummary;
     announcements?: WaAnnouncement[];
     approvedGroups?: Array<{ id: number; name: string }>;
@@ -99,7 +102,7 @@ const SENDER_STYLE: Record<WaMessage["sender_type"], string> = {
 };
 
 export default function WaGroupsPage() {
-    const { sessions, selectedSession, messages, config, summary, announcements, approvedGroups, commands } =
+    const { sessions, selectedSession, messages, config, setup, summary, announcements, approvedGroups, commands } =
         usePage<WaGroupsPageProps>().props;
 
     // Segarkan daftar dan percakapan berkala tanpa pindah halaman.
@@ -141,6 +144,10 @@ export default function WaGroupsPage() {
                     title="Bot Grup WhatsApp"
                     description="Pantau konsultasi anggota di grup, atur bot per grup, dan balas langsung."
                 />
+
+                {setup && (
+                    <WaGroupSetupCard setup={setup} groups={approvedGroups ?? []} canConfigure={config.can_configure} />
+                )}
 
                 {config.can_configure ? (
                     <ConfigCard config={config} />
@@ -368,14 +375,19 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                     labelClass={label}
                 />
 
-                <div className="rounded-lg border border-border-subtle bg-surface-muted/50 p-2.5">
-                    <p className="text-[11px] font-medium text-text-muted">
-                        Alamat webhook untuk disetel di dasbor gerbang. Ganti ISI_KUNCI_PENGAMAN dengan kunci pengaman webhook di atas:
-                    </p>
-                    <code className="mt-0.5 block break-all text-[12px] text-text-primary">
-                        {config.webhook_url}
-                    </code>
-                </div>
+                <button
+                    type="button"
+                    onClick={() => form.setData("wa_group_webhook_secret", randomSecret())}
+                    className={btn.secondary}
+                >
+                    Buat kunci acak
+                </button>
+
+                <WebhookUrlBox
+                    template={config.webhook_url}
+                    secret={form.data.wa_group_webhook_secret}
+                    saved={config.webhook_set}
+                />
 
                 {Object.values(form.errors)[0] && (
                     <p className="text-xs text-rose-700">
@@ -404,6 +416,43 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                 </div>
             </form>
         </SectionCard>
+    );
+}
+
+/** Kunci pengaman acak dibuat di browser ini, tidak pernah dikirim ke mana pun selain disimpan ke CRM. */
+function randomSecret(): string {
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function WebhookUrlBox({ template, secret, saved }: { template: string; secret: string; saved: boolean }) {
+    const [copied, setCopied] = useState(false);
+    const typed = secret.trim();
+    const url = typed !== "" ? template.replace("ISI_KUNCI_PENGAMAN", encodeURIComponent(typed)) : template;
+    const copy = () => {
+        void navigator.clipboard?.writeText(url).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        });
+    };
+
+    return (
+        <div className="rounded-lg border border-border-subtle bg-surface-muted/50 p-2.5">
+            <p className="text-[11px] font-medium text-text-muted">
+                {typed !== ""
+                    ? "Alamat webhook lengkap. Simpan pengaturan dulu, lalu salin dan tempel di dasbor gerbang:"
+                    : saved
+                      ? "Alamat webhook untuk dasbor gerbang. Kunci pengaman tersimpan tidak ditampilkan ulang: ganti ISI_KUNCI_PENGAMAN dengan kunci Anda, atau buat kunci acak baru."
+                      : "Tekan Buat kunci acak untuk membuat kunci pengaman dan alamat webhook lengkap."}
+            </p>
+            <code className="mt-0.5 block text-[12px] break-all text-text-primary">{url}</code>
+            {typed !== "" && (
+                <button type="button" onClick={copy} className={`${btn.ghost} mt-1.5`}>
+                    {copied ? "Tersalin" : "Salin alamat"}
+                </button>
+            )}
+        </div>
     );
 }
 

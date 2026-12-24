@@ -71,6 +71,7 @@ export type TaskRow = {
     source_path: string | null;
     source_label: string | null;
     is_assistant_room?: boolean;
+    is_notification_only?: boolean;
     room_avatar_type?:
         | "all_team"
         | "daily_assistant"
@@ -91,6 +92,7 @@ export type TaskRow = {
     room_kind?: "system" | "direct" | "group" | "task";
     is_group?: boolean;
     member_count?: number | null;
+    peer_id?: number | null;
     peer_name?: string | null;
     peer_role_label?: string | null;
     peer_avatar_url?: string | null;

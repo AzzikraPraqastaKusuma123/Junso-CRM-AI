@@ -45,6 +45,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
             'password_changed_at' => 'datetime',
+            'guide_welcome_at' => 'datetime',
         ];
     }
 

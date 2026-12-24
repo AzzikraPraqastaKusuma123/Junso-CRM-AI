@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     Archive,
     ArrowLeft,
+    Bell,
     CalendarDays,
     CalendarRange,
     Camera,
@@ -257,9 +258,30 @@ export default function TasksIndex() {
     const bubbleMine = "bg-navy text-white";
     const activeRowClass = "bg-navy/[0.06] border-l-[3px] border-l-navy";
 
+    const [extraDirectRooms, setExtraDirectRooms] = useState<TaskRow[]>([]);
+    const [openingDirectPeerId, setOpeningDirectPeerId] = useState<
+        number | null
+    >(null);
+
+    useEffect(() => {
+        if (extraDirectRooms.length === 0) return;
+        const serverIds = new Set(tasks.map((t) => t.id));
+        const remaining = extraDirectRooms.filter((r) => !serverIds.has(r.id));
+        if (remaining.length !== extraDirectRooms.length) {
+            setExtraDirectRooms(remaining);
+        }
+    }, [tasks, extraDirectRooms]);
+
+    const mergedTasks = useMemo(() => {
+        if (extraDirectRooms.length === 0) return tasks;
+        const serverIds = new Set(tasks.map((t) => t.id));
+        const extras = extraDirectRooms.filter((r) => !serverIds.has(r.id));
+        return extras.length > 0 ? [...extras, ...tasks] : tasks;
+    }, [tasks, extraDirectRooms]);
+
     const allConversations = useMemo(
-        () => (globalRoom ? [globalRoom, ...tasks] : tasks),
-        [globalRoom, tasks],
+        () => (globalRoom ? [globalRoom, ...mergedTasks] : mergedTasks),
+        [globalRoom, mergedTasks],
     );
 
     const [activeId, setActiveId] = useState<number | null>(
@@ -428,17 +450,18 @@ export default function TasksIndex() {
     const filteredTasks = useMemo(() => {
         const q = searchText.trim().toLowerCase();
         if (!q) {
-            return tasks;
+            return mergedTasks;
         }
-        return tasks.filter(
+        return mergedTasks.filter(
             (t) =>
                 t.title.toLowerCase().includes(q) ||
                 t.assignee_name.toLowerCase().includes(q) ||
                 t.creator_name.toLowerCase().includes(q) ||
+                (t.peer_name ?? "").toLowerCase().includes(q) ||
                 (t.description ?? "").toLowerCase().includes(q) ||
                 t.messages.some((m) => m.message.toLowerCase().includes(q)),
         );
-    }, [tasks, searchText]);
+    }, [mergedTasks, searchText]);
 
     const showGlobalRoomCard = useMemo(() => {
         if (!globalRoom) return false;
@@ -462,6 +485,13 @@ export default function TasksIndex() {
             allConversations[0] ??
             null,
         [allConversations, filteredTasks, activeId],
+    );
+
+    const isReadOnlyBotRoom = Boolean(
+        activeTask &&
+            (activeTask.is_notification_only ||
+                activeTask.room_avatar_type === "daily_assistant" ||
+                activeTask.room_avatar_type === "content_live"),
     );
 
     // Aplikasi HP: jumlah anggota sudah tampil di label grup, jadi tidak diulang di baris keterangan.
@@ -637,6 +667,7 @@ export default function TasksIndex() {
                         only: [
                             "globalRoom",
                             "tasks",
+                            "assistantInsights",
                             "stats",
                             "pinnedNotes",
                             "navStats",
@@ -819,45 +850,134 @@ export default function TasksIndex() {
         [tasks],
     );
 
-    // Kelompokkan daftar non-grup menurut aktivitas terakhir supaya mudah dipindai,
-    // sementara semua grup (Chat Semua Orang + grup Admin) tetap menyatu di bagian Grup Chat.
-    const groupedTasks = useMemo(() => {
-        const dayOf = (iso: string | null) =>
-            iso
-                ? new Intl.DateTimeFormat("en-CA", {
-                      timeZone: "Asia/Jakarta",
-                      year: "numeric",
-                      month: "2-digit",
-                      day: "2-digit",
-                  }).format(new Date(iso))
-                : todayDate;
-        const shift = (n: number) => {
-            const d = new Date(`${todayDate}T00:00:00Z`);
-            d.setUTCDate(d.getUTCDate() + n);
-            return d.toISOString().slice(0, 10);
-        };
-        const yesterday = shift(-1);
-        const weekAgo = shift(-6);
-        const order = ["Hari ini", "Kemarin", "7 hari terakhir", "Lebih lama"];
-        const buckets = new Map<string, TaskRow[]>();
-        for (const t of nonGroupTasks) {
-            const last =
-                t.messages[t.messages.length - 1]?.created_at ?? t.created_at;
-            const day = dayOf(last);
-            const label =
-                day >= todayDate
-                    ? order[0]
-                    : day === yesterday
-                      ? order[1]
-                      : day >= weekAgo
-                        ? order[2]
-                        : order[3];
-            buckets.set(label, [...(buckets.get(label) ?? []), t]);
+    // Pisahkan ruang chat personal (direct) dan tugas NOT lama agar seluruh chat personal
+    // menyatu rapi di satu bagian "Chat Personal" tanpa pemisah "7 hari terakhir".
+    const directRooms = useMemo(
+        () => nonGroupTasks.filter((t) => t.room_kind === "direct"),
+        [nonGroupTasks],
+    );
+    const taskRooms = useMemo(
+        () => nonGroupTasks.filter((t) => t.room_kind !== "direct"),
+        [nonGroupTasks],
+    );
+
+    // Karyawan dan Owner aktif yang belum tampil sebagai ruang chat personal di daftar atas,
+    // supaya seluruh tim langsung bisa diketuk untuk mulai chat personal dari sidebar.
+    const availableDirectPeers = useMemo(() => {
+        if (filters.view === "archive" || filters.view === "hidden") {
+            return [];
         }
-        return order
-            .filter((l) => buckets.has(l))
-            .map((label) => ({ label, items: buckets.get(label)! }));
-    }, [nonGroupTasks, todayDate]);
+        if (filters.assignee === "team") {
+            return [];
+        }
+        const shownDirectPeerIds = new Set<number>();
+        const shownDirectPeerNames = new Set<string>();
+        for (const t of nonGroupTasks) {
+            if (t.room_kind === "direct") {
+                if (t.peer_id != null) {
+                    shownDirectPeerIds.add(t.peer_id);
+                }
+                const label = (t.peer_name ?? t.title).trim().toLowerCase();
+                if (label) {
+                    shownDirectPeerNames.add(label);
+                }
+            }
+        }
+        const currentUid = auth.user?.id ?? null;
+        const specificAssigneeId = /^\d+$/.test(filters.assignee)
+            ? Number(filters.assignee)
+            : null;
+        const q = searchText.trim().toLowerCase();
+
+        return employees.filter((emp) => {
+            if (currentUid !== null && emp.id === currentUid) {
+                return false;
+            }
+            if (
+                specificAssigneeId !== null &&
+                emp.id !== specificAssigneeId
+            ) {
+                return false;
+            }
+            if (
+                shownDirectPeerIds.has(emp.id) ||
+                shownDirectPeerNames.has(emp.name.trim().toLowerCase())
+            ) {
+                return false;
+            }
+            if (!q) {
+                return true;
+            }
+            return (
+                emp.name.toLowerCase().includes(q) ||
+                emp.role_label.toLowerCase().includes(q) ||
+                (emp.email ?? "").toLowerCase().includes(q)
+            );
+        });
+    }, [
+        employees,
+        nonGroupTasks,
+        auth.user?.id,
+        filters.view,
+        filters.assignee,
+        searchText,
+    ]);
+
+    const openDirectChat = async (emp: QuickAssigneeOption) => {
+        if (selectTasksMode || openingDirectPeerId !== null) {
+            return;
+        }
+        const existing = mergedTasks.find(
+            (t) => t.room_kind === "direct" && t.peer_id === emp.id,
+        );
+        if (existing) {
+            selectTask(existing.id);
+            return;
+        }
+        setOpeningDirectPeerId(emp.id);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const res = await fetch("/tasks/direct", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
+                },
+                body: JSON.stringify({ peer_id: emp.id }),
+            });
+            if (!res.ok) {
+                return;
+            }
+            const data = (await res.json()) as { task?: TaskRow };
+            if (data.task) {
+                const room = data.task;
+                setExtraDirectRooms((prev) => [
+                    room,
+                    ...prev.filter((r) => r.id !== room.id),
+                ]);
+                setActiveId(room.id);
+                setMobileChatOpen(true);
+                setSelectMsgsMode(false);
+                setSelectedMsgIds([]);
+                setConfirmDeleteMsgId(null);
+                setActionsMsgId(null);
+                setConfirmBulkMsgs(false);
+                window.setTimeout(() => chatInputRef.current?.focus(), 60);
+                router.reload({
+                    only: ["tasks", "stats", "navStats"],
+                    showProgress: false,
+                    async: true,
+                });
+            }
+        } catch {
+            // Abaikan gangguan jaringan sesaat; pengguna dapat mengetuk ulang.
+        } finally {
+            setOpeningDirectPeerId(null);
+        }
+    };
 
     const selectTask = (taskId: number) => {
         setActiveId(taskId);
@@ -2407,7 +2527,8 @@ export default function TasksIndex() {
                                                 </Fragment>
                                             )}
 
-                                        {nonGroupTasks.length === 0 ? (
+                                        {nonGroupTasks.length === 0 &&
+                                        availableDirectPeers.length === 0 ? (
                                             <div
                                                 className={`flex flex-col items-center justify-center p-8 text-center text-xs text-text-muted ${
                                                     filters.view !== "hidden" &&
@@ -2428,220 +2549,414 @@ export default function TasksIndex() {
                                                       : "Belum ada NOT pada filter ini."}
                                             </div>
                                         ) : (
-                                    groupedTasks.map((group) => (
-                                        <Fragment key={group.label}>
-                                            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-muted px-3.5 py-2 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
-                                                <span>{group.label}</span>
-                                                <span className="tabular-nums">
-                                                    {group.items.length}
-                                                </span>
-                                            </div>
-                                            {group.items.map((t) => {
-                                                const selected =
-                                                    activeTask?.id === t.id;
-                                                const lastMsg =
-                                                    t.messages.length > 0
-                                                        ? t.messages[
-                                                              t.messages
-                                                                  .length - 1
-                                                          ]
-                                                        : null;
-                                                const latestMsgId =
-                                                    lastMsg?.id ?? 0;
-                                                const hasLocallyRead =
-                                                    (locallyReadMsgId[t.id] ??
-                                                        0) >= latestMsgId;
-                                                const incomingUnread =
-                                                    hasLocallyRead
-                                                        ? 0
-                                                        : t.unread_count;
-                                                const isDirectRoom =
-                                                    t.room_kind === "direct";
-                                                const isGroupRoom =
-                                                    t.room_kind === "group" ||
-                                                    Boolean(t.is_group);
-                                                const peerVariant:
-                                                    | "owner"
-                                                    | "karyawan"
-                                                    | "team" = isDirectRoom
-                                                    ? t.peer_role_label ===
-                                                      "Owner"
-                                                        ? "owner"
-                                                        : "karyawan"
-                                                    : isGroupRoom
-                                                      ? "team"
-                                                      : isOwner
-                                                        ? t.assigned_to ===
-                                                              null &&
-                                                          !t.is_private
-                                                            ? "team"
-                                                            : "karyawan"
-                                                        : "owner";
-                                                const lastTime = formatSidebarDateTime(
-                                                    lastMsg?.created_at ??
-                                                        t.created_at,
-                                                    todayDate,
-                                                    t.task_date,
-                                                );
-                                                const previewText = lastMsg
-                                                    ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
-                                                    : t.description ||
-                                                      "Belum ada pesan";
-
-                                                const taskPicked =
-                                                    selectedTaskIds.includes(
-                                                        t.id,
-                                                    );
-                                                return (
-                                                    <button
-                                                        key={t.id}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            if (
-                                                                selectTasksMode
-                                                            ) {
-                                                                if (
-                                                                    t.can_delete
-                                                                ) {
-                                                                    toggleTaskSelection(
+                                            <>
+                                                {(directRooms.length > 0 ||
+                                                    availableDirectPeers.length >
+                                                        0) && (
+                                                    <Fragment>
+                                                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-muted px-3.5 py-2 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                                                            <span>
+                                                                Chat Personal
+                                                            </span>
+                                                            <span className="tabular-nums">
+                                                                {directRooms.length +
+                                                                    availableDirectPeers.length}
+                                                            </span>
+                                                        </div>
+                                                        {directRooms.map(
+                                                            (t) => {
+                                                                const selected =
+                                                                    activeTask?.id ===
+                                                                    t.id;
+                                                                const lastMsg =
+                                                                    t.messages
+                                                                        .length >
+                                                                    0
+                                                                        ? t
+                                                                              .messages[
+                                                                              t
+                                                                                  .messages
+                                                                                  .length -
+                                                                                  1
+                                                                          ]
+                                                                        : null;
+                                                                const latestMsgId =
+                                                                    lastMsg?.id ??
+                                                                    0;
+                                                                const hasLocallyRead =
+                                                                    (locallyReadMsgId[
+                                                                        t.id
+                                                                    ] ?? 0) >=
+                                                                    latestMsgId;
+                                                                const incomingUnread =
+                                                                    hasLocallyRead
+                                                                        ? 0
+                                                                        : t.unread_count;
+                                                                const peerVariant:
+                                                                    | "owner"
+                                                                    | "karyawan" =
+                                                                    t.peer_role_label ===
+                                                                    "Owner"
+                                                                        ? "owner"
+                                                                        : "karyawan";
+                                                                const lastTime =
+                                                                    formatSidebarDateTime(
+                                                                        lastMsg?.created_at ??
+                                                                            t.created_at,
+                                                                        todayDate,
+                                                                        t.task_date,
+                                                                    );
+                                                                const previewText =
+                                                                    lastMsg
+                                                                        ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
+                                                                        : "Belum ada pesan";
+                                                                const taskPicked =
+                                                                    selectedTaskIds.includes(
                                                                         t.id,
                                                                     );
-                                                                }
-                                                                return;
-                                                            }
-                                                            selectTask(t.id);
-                                                        }}
-                                                        className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
-                                                            selectTasksMode &&
-                                                            taskPicked
-                                                                ? "bg-rose-50/70"
-                                                                : selected
-                                                                  ? activeRowClass
-                                                                  : "hover:bg-surface-muted/50"
-                                                        } ${selectTasksMode && !t.can_delete ? "opacity-50" : ""}`}
-                                                    >
-                                                        {selectTasksMode && (
-                                                            <span
-                                                                aria-hidden
-                                                                className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
-                                                                    !t.can_delete
-                                                                        ? "border-border-subtle bg-surface-muted"
-                                                                        : taskPicked
-                                                                          ? "border-rose-600 bg-rose-600 text-white"
-                                                                          : "border-border-subtle bg-surface"
-                                                                }`}
-                                                            >
-                                                                {taskPicked && (
-                                                                    <Check className="h-3 w-3" />
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                        <RolePersonAvatar
-                                                            variant={
-                                                                peerVariant
-                                                            }
-                                                            avatarUrl={
-                                                                isDirectRoom
-                                                                    ? t.peer_avatar_url
-                                                                    : isGroupRoom
-                                                                      ? null
-                                                                      : isOwner
-                                                                        ? t.assignee_avatar_url
-                                                                        : t.creator_avatar_url
-                                                            }
-                                                            preset={
-                                                                isDirectRoom
-                                                                    ? t.peer_avatar_preset
-                                                                    : isGroupRoom
-                                                                      ? null
-                                                                      : isOwner
-                                                                        ? t.assignee_avatar_preset
-                                                                        : t.creator_avatar_preset
-                                                            }
-                                                            size="md"
-                                                            dotClass={
-                                                                isDirectRoom ||
-                                                                isGroupRoom
-                                                                    ? undefined
-                                                                    : statusDotClass(
-                                                                          t.status,
-                                                                      )
-                                                            }
-                                                            title={
-                                                                isDirectRoom
-                                                                    ? `Chat personal dengan ${t.peer_name ?? t.title}`
-                                                                    : isGroupRoom
-                                                                      ? `Grup ${t.title}`
-                                                                      : isOwner
-                                                                        ? `Untuk ${t.assignee_name}`
-                                                                        : `Dari ${t.creator_name}`
-                                                            }
-                                                        />
-
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
-                                                                    {t.is_private &&
-                                                                        !isDirectRoom &&
-                                                                        !isGroupRoom && (
-                                                                            <Lock
-                                                                                aria-label="NOT pribadi"
-                                                                                className="h-3 w-3 shrink-0 text-violet-700"
-                                                                            />
-                                                                        )}
-                                                                    {isGroupRoom && (
-                                                                        <Users
-                                                                            aria-label="Grup tim"
-                                                                            className="h-3 w-3 shrink-0 text-navy"
-                                                                        />
-                                                                    )}
-                                                                    <span className="truncate">
-                                                                        {isDirectRoom
-                                                                            ? (t.peer_name ??
-                                                                              t.title)
-                                                                            : t.title}
-                                                                    </span>
-                                                                </p>
-                                                                <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
-                                                                    {lastTime}
-                                                                </span>
-                                                            </div>
-
-                                                            <div className="mt-0.5 flex items-center justify-between gap-2">
-                                                                <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
-                                                                    {previewText}
-                                                                </p>
-                                                                {incomingUnread >
-                                                                    0 && (
-                                                                    <span
-                                                                        title={`${incomingUnread} chat masuk belum dibaca`}
-                                                                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums"
-                                                                    >
-                                                                        {
-                                                                            incomingUnread
+                                                                return (
+                                                                    <button
+                                                                        key={
+                                                                            t.id
                                                                         }
-                                                                    </span>
-                                                                )}
-                                                            </div>
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            if (
+                                                                                selectTasksMode
+                                                                            ) {
+                                                                                if (
+                                                                                    t.can_delete
+                                                                                ) {
+                                                                                    toggleTaskSelection(
+                                                                                        t.id,
+                                                                                    );
+                                                                                }
+                                                                                return;
+                                                                            }
+                                                                            selectTask(
+                                                                                t.id,
+                                                                            );
+                                                                        }}
+                                                                        className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                            selectTasksMode &&
+                                                                            taskPicked
+                                                                                ? "bg-rose-50/70"
+                                                                                : selected
+                                                                                  ? activeRowClass
+                                                                                  : "hover:bg-surface-muted/50"
+                                                                        } ${selectTasksMode && !t.can_delete ? "opacity-50" : ""}`}
+                                                                    >
+                                                                        {selectTasksMode && (
+                                                                            <span
+                                                                                aria-hidden
+                                                                                className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                                                    !t.can_delete
+                                                                                        ? "border-border-subtle bg-surface-muted"
+                                                                                        : taskPicked
+                                                                                          ? "border-rose-600 bg-rose-600 text-white"
+                                                                                          : "border-border-subtle bg-surface"
+                                                                                }`}
+                                                                            >
+                                                                                {taskPicked && (
+                                                                                    <Check className="h-3 w-3" />
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                        <RolePersonAvatar
+                                                                            variant={
+                                                                                peerVariant
+                                                                            }
+                                                                            avatarUrl={
+                                                                                t.peer_avatar_url
+                                                                            }
+                                                                            preset={
+                                                                                t.peer_avatar_preset
+                                                                            }
+                                                                            size="md"
+                                                                            title={`Chat personal dengan ${t.peer_name ?? t.title}`}
+                                                                        />
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <div className="flex items-center justify-between gap-2">
+                                                                                <p className="truncate text-[13px] font-semibold text-text-primary">
+                                                                                    {t.peer_name ??
+                                                                                        t.title}
+                                                                                </p>
+                                                                                <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
+                                                                                    {
+                                                                                        lastTime
+                                                                                    }
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                                                <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
+                                                                                    {
+                                                                                        previewText
+                                                                                    }
+                                                                                </p>
+                                                                                {incomingUnread >
+                                                                                    0 && (
+                                                                                    <span
+                                                                                        title={`${incomingUnread} chat masuk belum dibaca`}
+                                                                                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                                                                                    >
+                                                                                        {
+                                                                                            incomingUnread
+                                                                                        }
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    </button>
+                                                                );
+                                                            },
+                                                        )}
+                                                        {availableDirectPeers.map(
+                                                            (emp) => {
+                                                                const opening =
+                                                                    openingDirectPeerId ===
+                                                                    emp.id;
+                                                                const peerVariant:
+                                                                    | "owner"
+                                                                    | "karyawan" =
+                                                                    emp.role_label ===
+                                                                    "Owner"
+                                                                        ? "owner"
+                                                                        : "karyawan";
+                                                                return (
+                                                                    <button
+                                                                        key={`peer-${emp.id}`}
+                                                                        type="button"
+                                                                        disabled={
+                                                                            selectTasksMode ||
+                                                                            openingDirectPeerId !==
+                                                                                null
+                                                                        }
+                                                                        onClick={() =>
+                                                                            void openDirectChat(
+                                                                                emp,
+                                                                            )
+                                                                        }
+                                                                        className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                            selectTasksMode
+                                                                                ? "opacity-45"
+                                                                                : "hover:bg-surface-muted/50"
+                                                                        }`}
+                                                                    >
+                                                                        <RolePersonAvatar
+                                                                            variant={
+                                                                                peerVariant
+                                                                            }
+                                                                            avatarUrl={
+                                                                                emp.avatar_url
+                                                                            }
+                                                                            preset={
+                                                                                emp.avatar_preset
+                                                                            }
+                                                                            size="md"
+                                                                            title={`Chat personal dengan ${emp.name}`}
+                                                                        />
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <div className="flex items-center justify-between gap-2">
+                                                                                <p className="truncate text-[13px] font-semibold text-text-primary">
+                                                                                    {
+                                                                                        emp.name
+                                                                                    }
+                                                                                </p>
+                                                                                <span className="shrink-0 text-[11px] text-text-muted">
+                                                                                    {
+                                                                                        emp.role_label
+                                                                                    }
+                                                                                </span>
+                                                                            </div>
+                                                                            <p className="mt-0.5 truncate text-xs text-text-muted">
+                                                                                {opening
+                                                                                    ? "Membuka ruang chat..."
+                                                                                    : "Ketuk untuk mulai chat personal"}
+                                                                            </p>
+                                                                        </div>
+                                                                    </button>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </Fragment>
+                                                )}
 
-                                                            {(!isDirectRoom ||
-                                                                t.is_overdue ||
-                                                                t.proof_count >
-                                                                    0 ||
-                                                                (t.decisions_count ??
-                                                                    0) > 0 ||
-                                                                t.is_pinned_note) && (
-                                                                <div className="mt-1.5 flex items-center gap-1 overflow-hidden">
-                                                                    {isDirectRoom ? null : isGroupRoom ? (
-                                                                        <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-slate-700">
-                                                                            Grup
-                                                                            ·{" "}
-                                                                            {t.member_count ??
-                                                                                0}{" "}
-                                                                            anggota
+                                                {taskRooms.length > 0 && (
+                                                    <Fragment>
+                                                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-muted px-3.5 py-2 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                                                            <span>
+                                                                Tugas NOT
+                                                            </span>
+                                                            <span className="tabular-nums">
+                                                                {
+                                                                    taskRooms.length
+                                                                }
+                                                            </span>
+                                                        </div>
+                                                        {taskRooms.map((t) => {
+                                                            const selected =
+                                                                activeTask?.id ===
+                                                                t.id;
+                                                            const lastMsg =
+                                                                t.messages
+                                                                    .length > 0
+                                                                    ? t
+                                                                          .messages[
+                                                                          t
+                                                                              .messages
+                                                                              .length -
+                                                                              1
+                                                                      ]
+                                                                    : null;
+                                                            const latestMsgId =
+                                                                lastMsg?.id ??
+                                                                0;
+                                                            const hasLocallyRead =
+                                                                (locallyReadMsgId[
+                                                                    t.id
+                                                                ] ?? 0) >=
+                                                                latestMsgId;
+                                                            const incomingUnread =
+                                                                hasLocallyRead
+                                                                    ? 0
+                                                                    : t.unread_count;
+                                                            const peerVariant:
+                                                                | "owner"
+                                                                | "karyawan"
+                                                                | "team" =
+                                                                isOwner
+                                                                    ? t.assigned_to ===
+                                                                          null &&
+                                                                      !t.is_private
+                                                                        ? "team"
+                                                                        : "karyawan"
+                                                                    : "owner";
+                                                            const lastTime =
+                                                                formatSidebarDateTime(
+                                                                    lastMsg?.created_at ??
+                                                                        t.created_at,
+                                                                    todayDate,
+                                                                    t.task_date,
+                                                                );
+                                                            const previewText =
+                                                                lastMsg
+                                                                    ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
+                                                                    : t.description ||
+                                                                      "Belum ada pesan";
+                                                            const taskPicked =
+                                                                selectedTaskIds.includes(
+                                                                    t.id,
+                                                                );
+                                                            return (
+                                                                <button
+                                                                    key={t.id}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        if (
+                                                                            selectTasksMode
+                                                                        ) {
+                                                                            if (
+                                                                                t.can_delete
+                                                                            ) {
+                                                                                toggleTaskSelection(
+                                                                                    t.id,
+                                                                                );
+                                                                            }
+                                                                            return;
+                                                                        }
+                                                                        selectTask(
+                                                                            t.id,
+                                                                        );
+                                                                    }}
+                                                                    className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                        selectTasksMode &&
+                                                                        taskPicked
+                                                                            ? "bg-rose-50/70"
+                                                                            : selected
+                                                                              ? activeRowClass
+                                                                              : "hover:bg-surface-muted/50"
+                                                                    } ${selectTasksMode && !t.can_delete ? "opacity-50" : ""}`}
+                                                                >
+                                                                    {selectTasksMode && (
+                                                                        <span
+                                                                            aria-hidden
+                                                                            className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                                                !t.can_delete
+                                                                                    ? "border-border-subtle bg-surface-muted"
+                                                                                    : taskPicked
+                                                                                      ? "border-rose-600 bg-rose-600 text-white"
+                                                                                      : "border-border-subtle bg-surface"
+                                                                            }`}
+                                                                        >
+                                                                            {taskPicked && (
+                                                                                <Check className="h-3 w-3" />
+                                                                            )}
                                                                         </span>
-                                                                    ) : (
-                                                                        <>
+                                                                    )}
+                                                                    <RolePersonAvatar
+                                                                        variant={
+                                                                            peerVariant
+                                                                        }
+                                                                        avatarUrl={
+                                                                            isOwner
+                                                                                ? t.assignee_avatar_url
+                                                                                : t.creator_avatar_url
+                                                                        }
+                                                                        preset={
+                                                                            isOwner
+                                                                                ? t.assignee_avatar_preset
+                                                                                : t.creator_avatar_preset
+                                                                        }
+                                                                        size="md"
+                                                                        dotClass={statusDotClass(
+                                                                            t.status,
+                                                                        )}
+                                                                        title={
+                                                                            isOwner
+                                                                                ? `Untuk ${t.assignee_name}`
+                                                                                : `Dari ${t.creator_name}`
+                                                                        }
+                                                                    />
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
+                                                                                {t.is_private && (
+                                                                                    <Lock
+                                                                                        aria-label="NOT pribadi"
+                                                                                        className="h-3 w-3 shrink-0 text-violet-700"
+                                                                                    />
+                                                                                )}
+                                                                                <span className="truncate">
+                                                                                    {
+                                                                                        t.title
+                                                                                    }
+                                                                                </span>
+                                                                            </p>
+                                                                            <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
+                                                                                {
+                                                                                    lastTime
+                                                                                }
+                                                                            </span>
+                                                                        </div>
+                                                                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                                            <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
+                                                                                {
+                                                                                    previewText
+                                                                                }
+                                                                            </p>
+                                                                            {incomingUnread >
+                                                                                0 && (
+                                                                                <span
+                                                                                    title={`${incomingUnread} chat masuk belum dibaca`}
+                                                                                    className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                                                                                >
+                                                                                    {
+                                                                                        incomingUnread
+                                                                                    }
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="mt-1.5 flex items-center gap-1 overflow-hidden">
                                                                             <span
                                                                                 className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
                                                                             >
@@ -2657,58 +2972,55 @@ export default function TasksIndex() {
                                                                                     t.category_label
                                                                                 }
                                                                             </span>
-                                                                        </>
-                                                                    )}
-                                                                    {t.is_overdue && (
-                                                                        <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-rose-700">
-                                                                            Terlambat
-                                                                        </span>
-                                                                    )}
-                                                                    {!isDirectRoom &&
-                                                                        t.start_date !==
-                                                                            t.end_date && (
-                                                                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-text-muted">
-                                                                                <CalendarDays className="h-2.5 w-2.5" />
-                                                                                {formatRange(
-                                                                                    t.start_date,
-                                                                                    t.end_date,
-                                                                                )}
-                                                                            </span>
-                                                                        )}
-                                                                    {t.proof_count >
-                                                                        0 && (
-                                                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-emerald-700">
-                                                                            <Paperclip className="h-2.5 w-2.5" />
-                                                                            {
-                                                                                t.proof_count
-                                                                            }{" "}
-                                                                            bukti
-                                                                        </span>
-                                                                    )}
-                                                                    {(t.decisions_count ??
-                                                                        0) >
-                                                                        0 && (
-                                                                        <span
-                                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-navy"
-                                                                            title="Keputusan penting"
-                                                                        >
-                                                                            <Flag className="h-2.5 w-2.5" />
-                                                                            {
-                                                                                t.decisions_count
-                                                                            }
-                                                                        </span>
-                                                                    )}
-                                                                    {t.is_pinned_note && (
-                                                                        <Pin className="h-3 w-3 shrink-0 text-navy" />
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </button>
-                                                );
-                                            })}
-                                        </Fragment>
-                                    ))
+                                                                            {t.is_overdue && (
+                                                                                <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-rose-700">
+                                                                                    Terlambat
+                                                                                </span>
+                                                                            )}
+                                                                            {t.start_date !==
+                                                                                t.end_date && (
+                                                                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-text-muted">
+                                                                                    <CalendarDays className="h-2.5 w-2.5" />
+                                                                                    {formatRange(
+                                                                                        t.start_date,
+                                                                                        t.end_date,
+                                                                                    )}
+                                                                                </span>
+                                                                            )}
+                                                                            {t.proof_count >
+                                                                                0 && (
+                                                                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-emerald-700">
+                                                                                    <Paperclip className="h-2.5 w-2.5" />
+                                                                                    {
+                                                                                        t.proof_count
+                                                                                    }{" "}
+                                                                                    bukti
+                                                                                </span>
+                                                                            )}
+                                                                            {(t.decisions_count ??
+                                                                                0) >
+                                                                                0 && (
+                                                                                <span
+                                                                                    className="inline-flex shrink-0 items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-navy"
+                                                                                    title="Keputusan penting"
+                                                                                >
+                                                                                    <Flag className="h-2.5 w-2.5" />
+                                                                                    {
+                                                                                        t.decisions_count
+                                                                                    }
+                                                                                </span>
+                                                                            )}
+                                                                            {t.is_pinned_note && (
+                                                                                <Pin className="h-3 w-3 shrink-0 text-navy" />
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </Fragment>
+                                                )}
+                                            </>
                                         )}
                                     </>
                                 )}
@@ -2718,7 +3030,7 @@ export default function TasksIndex() {
                         {/* PANEL KANAN: Ruang Chat Utama (mendukung Drag dan Drop file) */}
                         <section
                             onDragOver={(e) => {
-                                if (!activeTask) return;
+                                if (!activeTask || isReadOnlyBotRoom) return;
                                 e.preventDefault();
                                 if (!draggingFile) setDraggingFile(true);
                             }}
@@ -2734,6 +3046,7 @@ export default function TasksIndex() {
                             onDrop={(e) => {
                                 e.preventDefault();
                                 setDraggingFile(false);
+                                if (isReadOnlyBotRoom) return;
                                 const dropped = Array.from(
                                     e.dataTransfer.files ?? [],
                                 );
@@ -4835,46 +5148,22 @@ export default function TasksIndex() {
                                             </div>
                                         )}
 
-                                    {activeTask.is_assistant_room && (
-                                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle bg-surface-muted/40 px-3 py-2">
-                                            <span className="shrink-0 text-[11px] font-medium text-text-muted">
-                                                Perintah cepat:
+                                    {isReadOnlyBotRoom ? (
+                                        <div
+                                            className={`flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-surface px-3.5 py-2.5 text-center text-[12px] text-text-muted sm:px-4 ${
+                                                notApp
+                                                    ? "pb-[max(env(safe-area-inset-bottom),0.55rem)]"
+                                                    : ""
+                                            }`}
+                                        >
+                                            <Bell className="h-3.5 w-3.5 shrink-0 text-navy" />
+                                            <span>
+                                                Saluran Notifikasi Otomatis ·
+                                                Hanya {activeTask.title} yang
+                                                mengirim pembaruan di ruang ini.
                                             </span>
-                                            {[
-                                                {
-                                                    label: "Ringkasan Hari Ini",
-                                                    cmd: "/ringkasan",
-                                                },
-                                                {
-                                                    label: "Cek Stok",
-                                                    cmd: "/cekstok ",
-                                                },
-                                                {
-                                                    label: "Stok Kritis",
-                                                    cmd: "/restock",
-                                                },
-                                                {
-                                                    label: "Antrean Paket",
-                                                    cmd: "/paket",
-                                                },
-                                            ].map((chip) => (
-                                                <button
-                                                    key={chip.cmd}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setCurrentDraft(
-                                                            chip.cmd,
-                                                        );
-                                                        chatInputRef.current?.focus();
-                                                    }}
-                                                    className="inline-flex h-7 shrink-0 items-center rounded-md border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/40 hover:bg-surface-muted hover:text-navy"
-                                                >
-                                                    {chip.label}
-                                                </button>
-                                            ))}
                                         </div>
-                                    )}
-
+                                    ) : (
                                     <form
                                         onSubmit={sendChatMessage}
                                         className={
@@ -5076,6 +5365,7 @@ export default function TasksIndex() {
                                             </button>
                                         </div>
                                     </form>
+                                    )}
                                 </>
                             )}
                         </section>

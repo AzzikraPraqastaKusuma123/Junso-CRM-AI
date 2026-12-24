@@ -245,6 +245,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         if (typeof window === "undefined") {
             return;
         }
+        // Tandai WebView Android agar CSS tidak menggandakan padding inset yang sudah ditangani MainActivity.
+        if ((window as unknown as { JunsoAndroid?: unknown }).JunsoAndroid) {
+            document.body.dataset.androidApp = "1";
+        }
         let maxHeight = window.innerHeight;
         const onAndroidIme = (ev: Event) => {
             const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
@@ -253,6 +257,17 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         window.addEventListener("junso:android-ime", onAndroidIme);
 
         const vv = window.visualViewport;
+        const isEditableFocused = () => {
+            const active = document.activeElement;
+            if (!active) return false;
+            const tag = active.tagName;
+            return (
+                tag === "INPUT" ||
+                tag === "TEXTAREA" ||
+                tag === "SELECT" ||
+                (active as HTMLElement).isContentEditable
+            );
+        };
         const onViewportResize = () => {
             if (!vv || window.innerWidth >= 768) {
                 setMobileImeOpen(false);
@@ -261,7 +276,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             const h = Math.round(vv.height * vv.scale);
             if (window.innerHeight > maxHeight) maxHeight = window.innerHeight;
             if (h > maxHeight) maxHeight = h;
-            setMobileImeOpen(maxHeight - h > 140);
+            setMobileImeOpen(isEditableFocused() && maxHeight - h > 140);
         };
         const onOrientationChange = () => {
             maxHeight = window.innerHeight;
@@ -1709,7 +1724,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             <Link
                                 href="/account/security"
                                 title="Profil saya"
-                                className="flex items-center gap-2 rounded-lg p-1 transition-colors hover:bg-surface-muted md:hidden"
+                                aria-label="Profil saya"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-muted md:hidden"
                             >
                                 <RolePersonAvatar
                                     variant={
@@ -1747,12 +1763,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                 ? "Cari produk / log sinkron..."
                                                 : "Cari NOT, pesanan, pelanggan..."
                                         }
-                                        className="w-full rounded-lg border border-border-subtle bg-surface-muted/80 py-2 pr-9 pl-3.5 text-[14px] sm:text-[13px] font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
+                                        className="min-h-[44px] w-full rounded-lg border border-border-subtle bg-surface-muted/80 py-2.5 pr-11 pl-3.5 text-[16px] font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none md:text-[13px]"
                                     />
                                     <button
                                         type="submit"
                                         aria-label="Cari sekarang"
-                                        className="absolute top-1/2 right-2.5 -translate-y-1/2 text-navy"
+                                        className="absolute top-1/2 right-1 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-navy"
                                     >
                                         <Search className="h-4 w-4" />
                                     </button>
@@ -1767,7 +1783,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <button
                                     type="button"
                                     onClick={() => setMobileSearchOpen(false)}
-                                    className="rounded-xl border border-border-subtle px-2.5 py-2 text-xs font-semibold text-text-muted"
+                                    className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle px-3 text-[13px] font-medium text-text-secondary hover:bg-surface-muted"
                                 >
                                     Tutup
                                 </button>
@@ -1905,7 +1921,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             {/* Mobile Bottom Navigation Bar disesuaikan per Role */}
             <nav
                 aria-label="Navigasi Mobile"
-                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-border-subtle bg-surface px-2 pt-1.5 md:hidden"
+                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-border-subtle bg-surface px-1.5 pt-1 md:hidden"
             >
                 {mobileSlots.slice(0, 2).map((item) => {
                     const Icon = item.icon;
@@ -1915,12 +1931,19 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                            aria-current={active ? "page" : undefined}
+                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11.5px] transition-colors duration-150 ${
                                 active
                                     ? "font-semibold text-navy"
-                                    : "text-text-muted hover:text-text-primary"
+                                    : "font-medium text-text-muted hover:text-text-primary"
                             }`}
                         >
+                            {active && (
+                                <span
+                                    aria-hidden
+                                    className="absolute top-0 h-[2.5px] w-8 rounded-full bg-navy"
+                                />
+                            )}
                             <div className="relative">
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
@@ -1930,17 +1953,20 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         </span>
                                     )}
                             </div>
-                            <span className="truncate">{item.shortLabel}</span>
+                            <span className="max-w-full truncate leading-tight">
+                                {item.shortLabel}
+                            </span>
                         </Link>
                     );
                 })}
 
-                <div className="flex flex-col items-center justify-center">
+                <div className="flex flex-col items-center justify-center py-1">
                     <button
                         type="button"
                         onClick={() => setQuickSheetOpen(true)}
                         aria-label="Aksi Cepat"
-                        className="flex h-11 w-11 items-center justify-center rounded-full bg-navy text-white transition-colors duration-150 hover:bg-navy-hover"
+                        aria-expanded={quickSheetOpen}
+                        className="flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white transition-colors duration-150 hover:bg-navy-hover active:scale-95"
                     >
                         <Plus className="h-5 w-5" />
                     </button>
@@ -1954,12 +1980,19 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                            aria-current={active ? "page" : undefined}
+                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11.5px] transition-colors duration-150 ${
                                 active
                                     ? "font-semibold text-navy"
-                                    : "text-text-muted hover:text-text-primary"
+                                    : "font-medium text-text-muted hover:text-text-primary"
                             }`}
                         >
+                            {active && (
+                                <span
+                                    aria-hidden
+                                    className="absolute top-0 h-[2.5px] w-8 rounded-full bg-navy"
+                                />
+                            )}
                             <div className="relative">
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
@@ -1969,35 +2002,42 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         </span>
                                     )}
                             </div>
-                            <span className="truncate">{item.shortLabel}</span>
+                            <span className="max-w-full truncate leading-tight">
+                                {item.shortLabel}
+                            </span>
                         </Link>
                     );
                 })}
             </nav>
 
             {quickSheetOpen && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 md:hidden">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Menu Cepat"
+                    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 md:hidden"
+                >
                     <div
                         className="fixed inset-0"
                         onClick={() => setQuickSheetOpen(false)}
                     />
-                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-[12px] border-t border-border-subtle bg-surface p-5 shadow-lg">
-                        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border-subtle" />
+                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-[12px] border-t border-border-subtle bg-surface p-4 shadow-lg sm:p-5">
+                        <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-border-subtle" />
                         <div className="mb-3.5 flex items-center justify-between">
-                            <h3 className="text-[15px] font-semibold text-text-primary">
+                            <h3 className="text-[16px] font-semibold text-text-primary">
                                 Menu Cepat ({user?.role_label})
                             </h3>
                             <button
                                 type="button"
                                 onClick={() => setQuickSheetOpen(false)}
                                 aria-label="Tutup menu cepat"
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted"
+                                className="inline-flex h-12 w-12 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted"
                             >
-                                <X className="h-4 w-4" />
+                                <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5 text-[13px] font-medium [&_a]:min-h-[44px] [&_a]:min-w-0 [&_a]:truncate [&_button]:min-h-[44px] [&_button]:min-w-0 [&_button]:truncate">
+                        <div className="grid grid-cols-1 gap-2.5 text-[14px] font-medium min-[360px]:grid-cols-2 [&_a]:min-h-[48px] [&_a]:min-w-0 [&_button]:min-h-[48px] [&_button]:min-w-0">
                             {role === "administrator" ? (
                                 <>
                                     <Link

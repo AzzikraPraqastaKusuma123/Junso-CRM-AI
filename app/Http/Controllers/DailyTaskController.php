@@ -178,16 +178,12 @@ class DailyTaskController extends Controller
             }
         }
 
-        // Daftar staf (dan Owner untuk Karyawan) untuk filter & pengiriman NOT/chat.
+        // Daftar seluruh staf aktif (dan Owner lainnya, kecuali diri sendiri) untuk filter, NOT, dan chat personal.
         $employees = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
             ? User::query()
                 ->where('is_active', true)
-                ->whereIn(
-                    'role',
-                    $canAssign
-                    ? [UserRole::Karyawan->value]
-                    : [UserRole::Owner->value, UserRole::Karyawan->value]
-                )
+                ->whereKeyNot($user->id)
+                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
                 ->orderByRaw("CASE WHEN role = 'owner' THEN 0 ELSE 1 END")
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
@@ -209,6 +205,7 @@ class DailyTaskController extends Controller
             'canAssign' => $canAssign,
             'canCreateNote' => true,
             'employees' => $employees,
+            'assistantInsights' => app(\App\Services\Not\NotReportService::class)->assistantContentLiveSnapshot(),
             'todayDate' => $todayWib,
             'filters' => [
                 'date' => $date,
@@ -711,6 +708,7 @@ class DailyTaskController extends Controller
             'canCreateGroup' => $canCreateGroup,
             'groupMembers' => $groupMembers,
             'todayDate' => $todayWib,
+            'assistantInsights' => app(\App\Services\Not\NotReportService::class)->assistantContentLiveSnapshot(),
             'memberCount' => User::query()->where('is_active', true)->count(),
             'categories' => self::CATEGORIES,
             'employees' => $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
@@ -2144,6 +2142,88 @@ class DailyTaskController extends Controller
     }
 
     /**
+     * Picu notifikasi bot otomatis 1-klik di ruang Asisten Junso tanpa membuat bubble chat pengguna.
+     */
+    public function triggerBotReport(Request $request, DailyTask $dailyTask): RedirectResponse|JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
+        abort_unless($user->hasAnyRole(UserRole::Owner, UserRole::Karyawan), 403);
+        abort_unless(app(NotGroupService::class)->isNotificationOnlyRoom($dailyTask), 422, 'Ruang ini bukan saluran notifikasi otomatis.');
+
+        $validated = $request->validate([
+            'topic' => ['required', 'string', Rule::in(['content', 'live', 'summary', 'restock', 'packages'])],
+        ]);
+
+        $msg = app(\App\Services\Not\NotAssistantCommandService::class)
+            ->postBotReport($dailyTask, (string) $validated['topic']);
+        abort_if($msg === null, 422, 'Jenis laporan tidak tersedia untuk ruang ini.');
+
+        $this->markTaskReadForUser($dailyTask, $user->id, $msg->id);
+
+        if ($request->expectsJson()) {
+            $msg->load('sender:id,name,role,avatar_path,avatar_preset,updated_at');
+
+            return response()->json([
+                'message' => $this->presentMessage($msg, $user, $dailyTask, false, true),
+            ]);
+        }
+
+        return back()->with('success', 'Pembaruan Asisten Junso dikirim.');
+    }
+
+    /**
+     * Buka atau buat 1 kali ruang chat personal 1-ke-1 dengan Owner atau Karyawan aktif
+     * langsung dari daftar Chat Personal di sidebar NOT.
+     */
+    public function openDirect(Request $request): RedirectResponse|JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasAnyRole(UserRole::Owner, UserRole::Karyawan), 403);
+
+        $validated = $request->validate([
+            'peer_id' => [
+                'required',
+                'integer',
+                Rule::notIn([$user->id]),
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value]),
+            ],
+        ], [
+            'peer_id.exists' => 'Akun staf tidak ditemukan atau sudah tidak aktif.',
+            'peer_id.not_in' => 'Tidak dapat membuka chat personal dengan akun sendiri.',
+        ]);
+
+        /** @var User $peer */
+        $peer = User::query()->findOrFail((int) $validated['peer_id']);
+        $room = DailyTask::findOrCreateDirectRoom($user, $peer, 'operasional');
+
+        DailyTaskRead::query()
+            ->where('daily_task_id', $room->id)
+            ->where('user_id', $user->id)
+            ->whereNotNull('hidden_at')
+            ->update(['hidden_at' => null]);
+
+        if ($request->expectsJson()) {
+            $todayWib = now(self::TZ)->toDateString();
+            $room->load($this->taskRelations($user));
+
+            return response()->json([
+                'task' => $this->presentTask($room, $user, $todayWib),
+            ]);
+        }
+
+        return redirect()->route('tasks.index', [
+            'task' => $room->id,
+            'view' => 'active',
+            'mode' => 'chat',
+        ]);
+    }
+
+    /**
      * Balas pesan seseorang secara pribadi 1-ke-1: memakai ruang chat personal 1-ke-1
      * dengan orang tersebut (atau membuat 1 kali bila belum pernah) lalu langsung membukanya.
      */
@@ -2428,8 +2508,10 @@ class DailyTaskController extends Controller
             'room_kind' => $roomKind,
             'is_group' => $isGroup,
             'is_assistant_room' => $isGroup && app(NotGroupService::class)->isAssistantRoom($task),
+            'is_notification_only' => $isGroup && app(NotGroupService::class)->isNotificationOnlyRoom($task),
             'room_avatar_type' => ($isSystemRoom || $isGroup) ? app(NotGroupService::class)->roomAvatarType($task) : null,
             'member_count' => $memberCount,
+            'peer_id' => $peer?->id,
             'peer_name' => $peer?->name,
             'peer_role_label' => $peer?->userRole()->label(),
             'peer_avatar_url' => $peer?->avatarUrl(),
@@ -2474,7 +2556,7 @@ class DailyTaskController extends Controller
             'decisions_count' => $task->messages->where('is_decision', true)->count(),
             'unread_count' => $unreadCount,
             'can_act' => $canAct,
-            'can_chat' => true,
+            'can_chat' => ! ($isGroup && app(NotGroupService::class)->isNotificationOnlyRoom($task)),
             'messages' => $task->messages->map(
                 fn(DailyTaskMessage $msg): array => $this->presentMessage(
                     $msg,

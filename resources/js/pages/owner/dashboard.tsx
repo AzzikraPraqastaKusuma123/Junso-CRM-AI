@@ -516,11 +516,8 @@ export default function OwnerDashboard() {
 
                 {workspaceTab === "overview" && (
                     <div className="space-y-4 sm:space-y-6">
-                        <DailyBriefingCard role="owner" />
-                        <DataReminders />
-
-                        {/* Tren + kanal */}
-                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
+                        {/* Tren + kanal langsung terbaca di atas pada layar HP maupun desktop */}
+                <div className="junso-fold-book grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <Panel
                         className="lg:col-span-8"
                         title="Tren penjualan"
@@ -658,16 +655,16 @@ export default function OwnerDashboard() {
                             <Empty>Belum ada pesanan.</Empty>
                         ) : (
                             <>
-                                {/* HP: daftar ringkas, bukan tabel yang terpotong */}
+                                {/* HP: daftar ringkas 3 baris (Nomor & Status -> Pembeli & Kanal -> Total & Waktu) */}
                                 <ul className="divide-y divide-border-subtle border-t border-border-subtle sm:hidden">
                                     {recentOrders.slice(0, 6).map((o) => (
                                         <li key={o.id}>
                                             <Link
                                                 href={`/orders/${o.id}`}
-                                                className="flex items-center gap-3 px-4 py-3 active:bg-surface-muted"
+                                                className="flex items-start gap-3 px-4 py-3.5 active:bg-surface-muted"
                                             >
                                                 <span
-                                                    className="h-8 w-1 shrink-0 rounded-full"
+                                                    className="mt-1 h-10 w-1 shrink-0 rounded-full"
                                                     style={{
                                                         backgroundColor:
                                                             channelColorHex(
@@ -675,24 +672,10 @@ export default function OwnerDashboard() {
                                                             ),
                                                     }}
                                                 />
-                                                <div className="min-w-0 flex-1">
+                                                <div className="min-w-0 flex-1 space-y-1">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <p className="truncate text-[13px] font-medium text-text-primary">
-                                                            {o.buyer_name ||
-                                                                o.order_number}
-                                                        </p>
-                                                        <p className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
-                                                            {formatRupiah(
-                                                                o.gross_amount,
-                                                            )}
-                                                        </p>
-                                                    </div>
-                                                    <div className="mt-0.5 flex items-center justify-between gap-2">
-                                                        <p className="truncate text-xs text-text-muted tabular-nums">
-                                                            {o.order_number} ·{" "}
-                                                            {formatDateTime(
-                                                                o.ordered_at,
-                                                            )}
+                                                        <p className="truncate font-mono text-[13.5px] font-semibold text-navy">
+                                                            {o.order_number}
                                                         </p>
                                                         <StatusPill
                                                             status={
@@ -702,6 +685,21 @@ export default function OwnerDashboard() {
                                                                 o.status_label
                                                             }
                                                         />
+                                                    </div>
+                                                    <p className="truncate text-[14px] font-medium text-text-primary">
+                                                        {o.buyer_name || "Pelanggan"}
+                                                    </p>
+                                                    <div className="flex items-baseline justify-between gap-2 pt-0.5 tabular-nums">
+                                                        <p className="text-[12.5px] text-text-muted">
+                                                            {formatDateTime(
+                                                                o.ordered_at,
+                                                            )}
+                                                        </p>
+                                                        <p className="shrink-0 text-[14.5px] font-semibold text-text-primary">
+                                                            {formatRupiah(
+                                                                o.gross_amount,
+                                                            )}
+                                                        </p>
                                                     </div>
                                                 </div>
                                             </Link>
@@ -1246,6 +1244,9 @@ export default function OwnerDashboard() {
                         </div>
                     </Panel>
                 </div>
+
+                        <DailyBriefingCard role="owner" />
+                        <DataReminders />
                     </div>
                 )}
             </div>

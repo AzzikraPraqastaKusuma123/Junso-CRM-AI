@@ -47,19 +47,19 @@ export function DashboardKpiStrip({
             aria-label={ariaLabel}
             className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
         >
-            <div className={`grid gap-px bg-border-subtle ${colsClass}`}>
+            <div className={`junso-kpi-grid grid gap-px bg-border-subtle ${colsClass}`}>
                 {items.map((item) => {
                     const inner = (
-                        <div className="flex h-full min-w-0 flex-col justify-between bg-surface px-4 py-3.5 transition-colors duration-150 group-hover:bg-surface-muted/50 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="truncate text-[12.5px] font-medium text-text-muted sm:text-[13px]">
+                        <div className="flex h-full min-w-0 flex-col justify-between bg-surface px-3.5 py-3.5 transition-colors duration-150 group-hover:bg-surface-muted/50 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
+                            <div className="flex items-start justify-between gap-2">
+                                <p className="line-clamp-2 text-[13px] leading-snug font-medium text-text-muted sm:truncate sm:text-[13px]">
                                     {item.label}
                                 </p>
                                 {item.href && (
-                                    <ChevronRight className="h-4 w-4 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
+                                    <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
                                 )}
                             </div>
-                            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                                 <p
                                     className={`break-words text-[22px] leading-[1.18] font-semibold tracking-[-0.025em] tabular-nums sm:text-[26px] xl:text-[28px] ${valueTone(item.tone)}`}
                                 >
@@ -71,7 +71,7 @@ export function DashboardKpiStrip({
                                     )}
                             </div>
                             {item.hint && (
-                                <p className="mt-1.5 truncate text-[12px] text-text-muted tabular-nums">
+                                <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-text-muted tabular-nums sm:truncate">
                                     {item.hint}
                                 </p>
                             )}
@@ -144,7 +144,7 @@ export function DashboardActionStrip({
             aria-label={ariaLabel}
             className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
         >
-            <div className="grid grid-cols-2 gap-px bg-border-subtle lg:grid-cols-4">
+            <div className="junso-kpi-grid grid grid-cols-2 gap-px bg-border-subtle lg:grid-cols-4">
                 {items.map((item) => {
                     const hasIssue = item.value > 0;
                     const isDanger = hasIssue && item.tone === "danger";
@@ -231,7 +231,7 @@ export function DashboardWorkspaceTabs<T extends string>({
                             role="tab"
                             aria-selected={active}
                             onClick={() => onChange(tab.key)}
-                            className={`inline-flex h-11 shrink-0 items-center gap-2 border-b-2 text-[14px] whitespace-nowrap transition-colors duration-150 sm:h-10 ${
+                            className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 border-b-2 text-[14.5px] whitespace-nowrap transition-colors duration-150 sm:min-h-0 sm:h-10 sm:text-[14px] ${
                                 active
                                     ? "border-navy font-semibold text-navy"
                                     : "border-transparent font-medium text-text-muted hover:border-border-subtle hover:text-text-primary"

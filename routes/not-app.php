@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AndroidAppController;
+use App\Http\Controllers\GuideController;
+use App\Http\Controllers\WaGroupSetupController;
 use App\Http\Controllers\NotAppController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,4 +31,17 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/download', [AndroidAppController::class, 'download'])->middleware('throttle:10,1')->name('download');
         Route::post('/', [AndroidAppController::class, 'store'])->middleware(['role:administrator', 'throttle:10,1'])->name('store');
     });
+
+    // Notifikasi Bot Grup WA untuk aplikasi Android, khusus Owner dan Administrator.
+    Route::get('/admin/wa-groups/notifications', [WaGroupSetupController::class, 'notifications'])
+        ->middleware(['role:owner,administrator', 'throttle:60,1'])
+        ->name('admin.wa-groups.notifications');
+
+    // Bot grup komunitas WA: kirim pesan uji ke grup yang disetujui untuk memastikan sambungan di hosting.
+    Route::post('/admin/wa-groups/{waGroupSession}/test', [WaGroupSetupController::class, 'test'])
+        ->middleware(['role:administrator', 'throttle:5,1'])
+        ->name('admin.wa-groups.test');
+
+    // Pusat Panduan: penjelasan otomatis cukup tampil sekali per akun dan per versi baru.
+    Route::post('/guide/seen', [GuideController::class, 'seen'])->middleware('throttle:30,1')->name('guide.seen');
 });

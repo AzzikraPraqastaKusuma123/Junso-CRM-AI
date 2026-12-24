@@ -531,13 +531,20 @@ Artisan::command('crm:tiktok-sample-reminders {--force : Kirim ulang walaupun ha
 
 Schedule::command('crm:tiktok-sample-reminders')->timezone('Asia/Jakarta')->dailyAt('10:00')->withoutOverlapping(10);
 
-// Sinkron feed organik Meta (IG, FB, Threads) tiap jam dan kirim event konversi Meta CAPI tiap 30 menit.
+// Sinkron feed organik Meta (IG, FB, Threads) tiap 10 menit agar konten baru langsung masuk notifikasi Asisten Junso, dan kirim event konversi Meta CAPI tiap 30 menit.
 Artisan::command('crm:meta-sync-feeds', function (MetaPlatformSuiteService $meta): void {
     $res = $meta->syncOrganicFeeds();
     $this->info($res['message']);
-})->purpose('Sinkronkan postingan organik terbaru dari Instagram, Facebook Page, dan Threads');
+    try {
+        $notified = app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+        if ($notified > 0) {
+            $this->info("[asisten.junso] {$notified} kabar konten Meta/IG/FB dikirim.");
+        }
+    } catch (Throwable) {
+    }
+})->purpose('Sinkronkan postingan organik dan video terbaru dari Instagram, Facebook Page, dan Threads');
 
-Schedule::command('crm:meta-sync-feeds')->hourly()->withoutOverlapping(10);
+Schedule::command('crm:meta-sync-feeds')->everyTenMinutes()->withoutOverlapping(8);
 
 Artisan::command('crm:meta-capi-sync', function (MetaConversionsService $capi): void {
     $res = $capi->syncRecentPaidOrders(7);

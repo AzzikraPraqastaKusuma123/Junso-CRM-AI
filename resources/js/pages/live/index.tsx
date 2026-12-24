@@ -364,7 +364,7 @@ export default function LivePage() {
                                     onClick={() =>
                                         setScheduleOpen((v) => !v)
                                     }
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[14px] font-medium text-text-primary shadow-xs hover:bg-surface-muted sm:h-9 sm:px-3 sm:text-[13px]"
                                 >
                                     <CalendarClock className="h-4 w-4 text-rose-600" />
                                     Jadwalkan LIVE
@@ -394,13 +394,13 @@ export default function LivePage() {
                                                 ` – ${clock(monitor.latest_live.ended_at)} WIB`}
                                         </span>
                                     </div>
-                                    <p className="mt-1 truncate text-[13px] font-semibold text-text-primary">
+                                    <p className="mt-1 line-clamp-2 text-[14px] font-semibold text-text-primary sm:truncate sm:text-[13px]">
                                         {monitor.latest_live.host_name}
                                         {monitor.latest_live.title
                                             ? ` — ${monitor.latest_live.title}`
                                             : ""}
                                     </p>
-                                    <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
+                                    <p className="mt-0.5 text-[12px] text-text-muted tabular-nums sm:text-[11px]">
                                         {duration(monitor.latest_live.minutes)}{" "}
                                         · {fmt(monitor.latest_live.views)} view
                                         · {fmt(monitor.latest_live.likes)} like
@@ -413,7 +413,7 @@ export default function LivePage() {
                                     onClick={() =>
                                         setSessionId(monitor.latest_live!.id)
                                     }
-                                    className="shrink-0 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-medium text-navy hover:border-navy"
+                                    className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg border border-border-subtle px-3 text-[12.5px] font-medium text-navy hover:border-navy sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px]"
                                 >
                                     Story
                                 </button>
@@ -436,10 +436,10 @@ export default function LivePage() {
                                                 : "Tanggal belum tersedia"}
                                         </span>
                                     </div>
-                                    <p className="mt-1 truncate text-[13px] font-semibold text-text-primary">
+                                    <p className="mt-1 line-clamp-2 text-[14px] font-semibold text-text-primary sm:truncate sm:text-[13px]">
                                         {monitor.latest_content.title}
                                     </p>
-                                    <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
+                                    <p className="mt-0.5 text-[12px] text-text-muted tabular-nums sm:text-[11px]">
                                         {fmt(monitor.latest_content.views)} view
                                         · {fmt(monitor.latest_content.likes)}{" "}
                                         like ·{" "}
@@ -454,7 +454,7 @@ export default function LivePage() {
                                         href={monitor.latest_content.url}
                                         target="_blank"
                                         rel="noreferrer noopener"
-                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-medium text-navy hover:border-navy"
+                                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-3 text-[12.5px] font-medium text-navy hover:border-navy sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px]"
                                     >
                                         TikTok
                                         <ExternalLink className="h-3 w-3" />
@@ -493,7 +493,7 @@ export default function LivePage() {
                                         )
                                     }
                                     placeholder="Masukkan angka Session ID Shopee Live"
-                                    className="h-8 w-full rounded-lg border border-orange-200 bg-white px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy sm:h-7 sm:w-56"
+                                    className="h-11 w-full rounded-lg border border-orange-200 bg-white px-3 text-[16px] outline-none focus:border-navy sm:h-7 sm:w-56 sm:px-2.5 sm:text-[13px]"
                                 />
                                 <button
                                     type="submit"
@@ -501,7 +501,7 @@ export default function LivePage() {
                                         syncingShopeeLive ||
                                         shopeeSessionInput.trim() === ""
                                     }
-                                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white hover:bg-navy-hover disabled:opacity-50 sm:h-7 sm:px-2.5 sm:text-xs"
                                 >
                                     <RefreshCw
                                         className={`h-3 w-3 ${syncingShopeeLive ? "animate-spin" : ""}`}
@@ -662,31 +662,31 @@ function FilterBar({
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder={placeholder}
-                    className={`${inputCls} h-9 pl-8`}
+                    className={`${inputCls} h-11 pl-8 sm:h-9`}
                 />
             </label>
-            <label className="text-[11px] text-text-muted">
+            <label className="text-[12px] text-text-muted sm:text-[11px]">
                 Dari
                 <input
                     type="date"
                     value={from}
                     onChange={(e) => setFrom(e.target.value)}
-                    className={`${inputCls} h-9`}
+                    className={`${inputCls} h-11 sm:h-9`}
                 />
             </label>
-            <label className="text-[11px] text-text-muted">
+            <label className="text-[12px] text-text-muted sm:text-[11px]">
                 Sampai
                 <input
                     type="date"
                     value={to}
                     onChange={(e) => setTo(e.target.value)}
-                    className={`${inputCls} h-9`}
+                    className={`${inputCls} h-11 sm:h-9`}
                 />
             </label>
             <div className="flex gap-2">
                 <button
                     type="submit"
-                    className="h-9 flex-1 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover sm:flex-none"
+                    className="h-11 flex-1 rounded-lg bg-navy px-3.5 text-[14px] font-medium text-white hover:bg-navy-hover sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
                 >
                     Terapkan
                 </button>
@@ -699,7 +699,7 @@ function FilterBar({
                             setTo("");
                             apply({ q: "", from: "", to: "" });
                         }}
-                        className="h-9 rounded-lg border border-border-subtle px-3 text-xs text-text-muted hover:bg-surface-muted"
+                        className="h-11 rounded-lg border border-border-subtle px-3.5 text-[14px] text-text-muted hover:bg-surface-muted sm:h-9 sm:px-3 sm:text-xs"
                     >
                         Reset
                     </button>
@@ -741,13 +741,10 @@ function HistoryTab({
                 tab="history"
             />
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-3 xl:grid-cols-6">
                 {tiles.map(([label, value]) => (
-                    <div
-                        key={label}
-                        className="rounded-lg border border-border-subtle px-3 py-2"
-                    >
-                        <p className="text-[11px] text-text-muted">{label}</p>
+                    <div key={label} className="bg-surface px-3 py-2.5">
+                        <p className="text-[11.5px] text-text-muted">{label}</p>
                         <p className="text-base font-semibold text-text-primary tabular-nums">
                             {value}
                         </p>

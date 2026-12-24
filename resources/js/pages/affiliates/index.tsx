@@ -1274,7 +1274,7 @@ export default function AffiliatesIndex() {
                         <button
                             type="button"
                             onClick={() => navigate({ status: "all" })}
-                            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                            className={`inline-flex min-h-[44px] shrink-0 items-center rounded-lg border px-3.5 text-[13px] font-semibold sm:min-h-0 sm:py-1.5 sm:text-xs ${
                                 filters.status === "all"
                                     ? "border-navy bg-navy text-white"
                                     : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
@@ -1287,7 +1287,7 @@ export default function AffiliatesIndex() {
                                 key={st.value}
                                 type="button"
                                 onClick={() => navigate({ status: st.value })}
-                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                                className={`inline-flex min-h-[44px] shrink-0 items-center rounded-lg border px-3.5 text-[13px] font-semibold sm:min-h-0 sm:py-1.5 sm:text-xs ${
                                     filters.status === st.value
                                         ? "border-navy bg-navy text-white"
                                         : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
@@ -1770,10 +1770,10 @@ export default function AffiliatesIndex() {
                     </table>
                 </div>
 
-                {/* Kartu Responsif Mobile */}
-                <div className="space-y-2.5 md:hidden">
+                {/* Daftar Responsif Mobile terpadu */}
+                <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface md:hidden">
                     {submissions.data.length === 0 ? (
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-6 text-center text-xs text-text-muted">
+                        <div className="p-6 text-center text-[13.5px] text-text-muted">
                             <UserPlus className="mx-auto mb-2 h-7 w-7 opacity-40" />
                             <p className="font-semibold text-text-primary">
                                 Belum ada data akun affiliate masuk
@@ -1784,22 +1784,23 @@ export default function AffiliatesIndex() {
                             </p>
                         </div>
                     ) : (
-                        submissions.data.map((sub) => (
+                        <div className="divide-y divide-border-subtle">
+                        {submissions.data.map((sub) => (
                             <div
                                 key={sub.id}
-                                className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs"
+                                className="p-4"
                             >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                        <p className="text-sm font-semibold text-text-primary">
+                                <div className="flex items-start justify-between gap-2.5">
+                                    <div className="min-w-0">
+                                        <p className="break-words text-[15px] leading-snug font-semibold text-text-primary">
                                             {sub.full_name}
                                         </p>
                                         {sub.reference_code && (
-                                            <p className="font-mono text-[10.5px] font-semibold tracking-wider text-navy">
+                                            <p className="font-mono text-[11.5px] font-semibold tracking-wider text-navy">
                                                 {sub.reference_code}
                                             </p>
                                         )}
-                                        <p className="text-[11px] text-text-muted">
+                                        <p className="mt-0.5 text-[12px] text-text-muted">
                                             {sub.age !== null
                                                 ? `Umur ${sub.age} thn`
                                                 : "Umur —"}{" "}
@@ -1807,7 +1808,7 @@ export default function AffiliatesIndex() {
                                         </p>
                                     </div>
                                     <span
-                                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                             STATUS_BADGE[sub.status] ??
                                             "border-border-subtle bg-surface-muted"
                                         }`}
@@ -1816,7 +1817,7 @@ export default function AffiliatesIndex() {
                                     </span>
                                 </div>
 
-                                <div className="mt-2.5 space-y-1 rounded-xl bg-surface-muted/60 p-2.5 text-xs">
+                                <div className="mt-2.5 space-y-1 rounded-lg border border-border-subtle/70 bg-surface-muted/45 p-3 text-[13px]">
                                     <p>
                                         <span className="text-text-muted">
                                             WA:
@@ -1922,15 +1923,15 @@ export default function AffiliatesIndex() {
                                     )}
                                 </div>
 
-                                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
                                     {sub.wa_url && (
                                         <a
                                             href={sub.wa_url}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white"
+                                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[13px] font-semibold text-white"
                                         >
-                                            <MessageCircle className="h-3.5 w-3.5" />
+                                            <MessageCircle className="h-4 w-4" />
                                             Chat WA
                                         </a>
                                     )}
@@ -1939,14 +1940,14 @@ export default function AffiliatesIndex() {
                                             href={sub.tiktok_url}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-navy"
+                                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-border-subtle px-3 text-[13px] font-semibold text-navy"
                                         >
-                                            <ExternalLink className="h-3 w-3" />
+                                            <ExternalLink className="h-3.5 w-3.5" />
                                             TikTok
                                         </a>
                                     )}
                                     {canEdit && (
-                                        <div className="ml-auto flex items-center gap-1.5">
+                                        <div className="ml-auto flex flex-wrap items-center gap-1.5">
                                             {canManage &&
                                                 sub.tiktok_username && (
                                                     <button
@@ -1958,7 +1959,7 @@ export default function AffiliatesIndex() {
                                                             verifyingId ===
                                                             sub.id
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
+                                                        className="inline-flex min-h-[42px] items-center gap-1 rounded-lg border border-border-subtle px-3 text-[12.5px] font-semibold text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
                                                         title="Cek ulang akun, followers dan viewers TikTok"
                                                         aria-label="Verifikasi TikTok"
                                                     >
@@ -1971,9 +1972,9 @@ export default function AffiliatesIndex() {
                                                 onClick={() =>
                                                     setEditingSubmission(sub)
                                                 }
-                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-primary"
+                                                className="inline-flex min-h-[42px] items-center gap-1 rounded-lg border border-border-subtle px-3 text-[12.5px] font-semibold text-text-primary"
                                             >
-                                                <Pencil className="h-3 w-3" />
+                                                <Pencil className="h-3.5 w-3.5" />
                                                 Edit
                                             </button>
                                             {canManage && (
@@ -1982,18 +1983,19 @@ export default function AffiliatesIndex() {
                                                     onClick={() =>
                                                         deleteSubmission(sub)
                                                     }
-                                                    className="inline-flex items-center justify-center rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-300 hover:text-rose-600"
+                                                    className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:border-rose-300 hover:text-rose-600"
                                                     title="Hapus data affiliate"
                                                     aria-label="Hapus data affiliate"
                                                 >
-                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                    <Trash2 className="h-4 w-4" />
                                                 </button>
                                             )}
                                         </div>
                                     )}
                                 </div>
                             </div>
-                        ))
+                        ))}
+                        </div>
                     )}
                 </div>
 
@@ -2014,7 +2016,7 @@ export default function AffiliatesIndex() {
                                         onClick={() =>
                                             l.url && router.visit(l.url)
                                         }
-                                        className={`rounded-lg border px-2.5 py-1 text-xs ${
+                                        className={`inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border px-3 text-[13px] sm:min-h-0 sm:min-w-0 sm:px-2.5 sm:py-1 sm:text-xs ${
                                             l.active
                                                 ? "border-navy bg-navy text-white"
                                                 : "border-border-subtle bg-surface hover:bg-surface-muted"

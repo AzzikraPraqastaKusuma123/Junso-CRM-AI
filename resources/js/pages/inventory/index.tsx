@@ -1015,50 +1015,51 @@ export default function InventoryIndex() {
                     </table>
                 </div>
 
-                {/* Kartu Mobile (< md) */}
-                <div className="space-y-3 md:hidden">
+                {/* Daftar Mobile (< md): satu bidang putih, nama & SKU rata kiri, stok & status rata kanan */}
+                <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface md:hidden">
                     {skus.length === 0 ? (
-                        <div className="rounded-[10px] border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="p-8 text-center text-[14px] text-text-muted">
                             Belum ada data produk untuk filter ini.
                         </div>
                     ) : (
-                        skus.map((sku) => (
+                        <div className="divide-y divide-border-subtle">
+                        {skus.map((sku) => (
                             <div
                                 key={sku.id}
-                                className="rounded-xl border border-border-subtle bg-surface p-4 shadow-xs"
+                                className="p-4"
                             >
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-[13px] leading-snug font-semibold text-text-primary">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="break-words text-[15px] leading-snug font-semibold text-text-primary">
                                             {sku.name}
                                         </p>
                                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                            <span className="font-mono text-xs text-text-muted">
+                                            <span className="break-all font-mono text-[13px] font-medium text-text-muted">
                                                 {sku.sku}
                                             </span>
                                             {sku.accurate_code && (
-                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
                                                     Kode: {sku.accurate_code}
                                                 </span>
                                             )}
                                             {sku.is_bundle && (
-                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
+                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-navy">
                                                     Paket
                                                 </span>
                                             )}
                                             {sku.is_sellable === false && (
-                                                <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                                <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
                                                     Gudang Internal
                                                 </span>
                                             )}
                                             {!sku.is_active && (
-                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11.5px] font-semibold text-text-muted">
                                                     Nonaktif
                                                 </span>
                                             )}
                                         </div>
                                         {(sku.category_name || sku.unit) && (
-                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                            <p className="mt-1 text-[12.5px] text-text-muted">
                                                 {[
                                                     sku.category_name,
                                                     sku.unit,
@@ -1068,13 +1069,13 @@ export default function InventoryIndex() {
                                             </p>
                                         )}
                                         {sku.price !== null && (
-                                            <p className="tabular-nums mt-0.5 text-xs text-text-muted">
+                                            <p className="tabular-nums mt-0.5 text-[13.5px] font-medium text-text-secondary">
                                                 {formatRupiah(sku.price)}
                                             </p>
                                         )}
                                         {sku.is_bundle &&
                                             sku.bundle_items.length > 0 && (
-                                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                                <p className="mt-1 text-[12px] text-text-muted">
                                                     Isi:{" "}
                                                     {sku.bundle_items
                                                         .map(
@@ -1087,18 +1088,18 @@ export default function InventoryIndex() {
                                     </div>
                                     <div className="tabular-nums shrink-0 text-right">
                                         <p
-                                            className={`text-lg leading-none font-semibold ${sku.is_low ? "text-danger" : "text-text-primary"}`}
+                                            className={`text-[20px] leading-none font-semibold ${sku.is_low ? "text-danger" : "text-text-primary"}`}
                                         >
                                             {sku.effective_stock}
-                                            <span className="ml-0.5 text-xs font-normal text-text-muted">
+                                            <span className="ml-1 text-[12.5px] font-normal text-text-muted">
                                                 pcs
                                             </span>
                                         </p>
-                                        <p className="mt-1 text-[11px] text-text-muted">
+                                        <p className="mt-1 text-[12px] text-text-muted">
                                             {sku.available_stock} bisa dijual
                                         </p>
                                         {(sku.event_stock ?? 0) > 0 && (
-                                            <p className="text-[11px] font-medium text-violet-700">
+                                            <p className="text-[12px] font-medium text-navy">
                                                 Acara Event: {sku.event_stock}
                                             </p>
                                         )}
@@ -1108,15 +1109,15 @@ export default function InventoryIndex() {
                                                 sku.forecast.urgency ===
                                                     "critical") && (
                                                 <span
-                                                    className={`mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                    className={`mt-1.5 inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                         sku.forecast.urgency ===
                                                         "critical"
-                                                            ? "border-rose-200 bg-rose-50 text-rose-700"
+                                                            ? "border-rose-200 bg-rose-50 text-danger"
                                                             : sku.forecast
                                                                     .urgency ===
                                                                 "warning"
-                                                              ? "border-amber-200 bg-amber-50 text-amber-800"
-                                                              : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                              ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
+                                                              : "border-emerald-200 bg-emerald-50 text-success"
                                                     }`}
                                                 >
                                                     {sku.forecast
@@ -1202,18 +1203,18 @@ export default function InventoryIndex() {
                                             <button
                                                 type="button"
                                                 onClick={() => openEdit(sku)}
-                                                aria-label="Edit produk"
+                                                aria-label={`Edit produk ${sku.sku}`}
                                                 title="Edit produk"
-                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted"
+                                                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-muted hover:text-navy"
                                             >
                                                 <Pencil className="h-4 w-4" />
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => openLink(sku)}
-                                                aria-label="Tautan toko"
+                                                aria-label={`Tautan toko ${sku.sku}`}
                                                 title="Tautan toko"
-                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted"
+                                                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-muted hover:text-navy"
                                             >
                                                 <Link2 className="h-4 w-4" />
                                             </button>
@@ -1223,7 +1224,7 @@ export default function InventoryIndex() {
                                         <button
                                             type="button"
                                             onClick={() => openAdjust(sku)}
-                                            className={`${btn.secondary} flex-1 px-2`}
+                                            className={`${btn.secondary} flex-1 px-2.5`}
                                         >
                                             Ubah stok
                                         </button>
@@ -1232,7 +1233,7 @@ export default function InventoryIndex() {
                                         type="button"
                                         disabled={pushingSkuId === sku.id}
                                         onClick={() => handlePushStock(sku.id)}
-                                        className={`${btn.primary} flex-1 px-2`}
+                                        className={`${btn.primary} flex-1 px-2.5`}
                                     >
                                         <RefreshCw
                                             className={
@@ -1247,7 +1248,8 @@ export default function InventoryIndex() {
                                     </button>
                                 </div>
                             </div>
-                        ))
+                        ))}
+                        </div>
                     )}
                 </div>
 

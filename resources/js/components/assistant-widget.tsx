@@ -68,12 +68,22 @@ type AdminReply = {
     resolved_at: string | null;
 };
 
+type LiveContentFeedItem = {
+    id: number;
+    kind: string;
+    label: string;
+    title: string;
+    body: string;
+    created_at: string | null;
+    time_label: string | null;
+};
+
 type Message =
     | { id: string; role: "user"; text: string; files?: FileBlock[] }
     | ({
           id: string;
           role: "assistant";
-          kind?: "briefing" | "admin_reply";
+          kind?: "briefing" | "admin_reply" | "live_content_update";
           dateLabel?: string;
           updatedAt?: string | null;
       } & AssistantReply)
@@ -204,6 +214,7 @@ export function AssistantWidget({
     const capabilities = capabilitiesForRole(userRole);
     const storageKey = `junso.assistant.v1.${userId}`;
     const seenKey = `junso.assistant.briefing.${userId}`;
+    const feedSeenKey = `junso.assistant.feed.${userId}`;
     const expandKey = `junso.assistant.fullscreen.${userId}`;
     const [open, setOpen] = useState(false);
     // HP: tombol asisten bersembunyi saat halaman digulir ke bawah agar tidak menutupi isi,
@@ -232,6 +243,9 @@ export function AssistantWidget({
     const [briefingLoaded, setBriefingLoaded] = useState(false);
     const [briefing, setBriefing] = useState<Briefing | null>(null);
     const [briefingHistory, setBriefingHistory] = useState<Briefing[]>([]);
+    const [liveContentFeed, setLiveContentFeed] = useState<
+        LiveContentFeedItem[]
+    >([]);
     const [refreshingBriefing, setRefreshingBriefing] = useState(false);
     const [briefingSeen, setBriefingSeen] = useState(true);
     const [attachments, setAttachments] = useState<FileBlock[]>([]);
@@ -281,6 +295,7 @@ export function AssistantWidget({
                         d: {
                             briefing: Briefing | null;
                             history?: Briefing[];
+                            live_content_feed?: LiveContentFeedItem[];
                             admin_replies?: AdminReply[];
                         } | null,
                     ) => {
@@ -288,6 +303,71 @@ export function AssistantWidget({
                         if (!active || !d) return;
                         if (d.history && Array.isArray(d.history)) {
                             setBriefingHistory(d.history);
+                        }
+                        if (
+                            d.live_content_feed &&
+                            Array.isArray(d.live_content_feed)
+                        ) {
+                            const feed = d.live_content_feed;
+                            setLiveContentFeed(feed);
+                            if (feed.length > 0) {
+                                const maxId = Math.max(
+                                    ...feed.map((item) => item.id),
+                                );
+                                const savedRaw =
+                                    window.localStorage.getItem(feedSeenKey);
+                                const lastSeen = savedRaw
+                                    ? Number(savedRaw)
+                                    : null;
+                                if (lastSeen !== null && Number.isFinite(lastSeen)) {
+                                    const fresh = [...feed]
+                                        .filter((item) => item.id > lastSeen)
+                                        .sort((a, b) => a.id - b.id);
+                                    if (fresh.length > 0) {
+                                        setMessages((prev) => {
+                                            const existingIds = new Set(
+                                                prev.map((p) => p.id),
+                                            );
+                                            const toAdd = fresh
+                                                .filter(
+                                                    (item) =>
+                                                        !existingIds.has(
+                                                            `feed-${item.id}`,
+                                                        ),
+                                                )
+                                                .map(
+                                                    (item): Message => ({
+                                                        id: `feed-${item.id}`,
+                                                        role: "assistant",
+                                                        kind: "live_content_update",
+                                                        dateLabel:
+                                                            item.time_label ??
+                                                            item.label,
+                                                        reply: item.body,
+                                                        blocks: [],
+                                                        suggestions: [
+                                                            "Analisis performa konten semua platform (TikTok, IG, FB)",
+                                                            "Analisis performa LIVE 30 hari",
+                                                        ],
+                                                        link: {
+                                                            label: "Buka LIVE dan Konten",
+                                                            href: "/live",
+                                                        },
+                                                        context: {},
+                                                    }),
+                                                );
+                                            return toAdd.length > 0
+                                                ? [...prev, ...toAdd]
+                                                : prev;
+                                        });
+                                        setUnreadAdmin(true);
+                                    }
+                                }
+                                window.localStorage.setItem(
+                                    feedSeenKey,
+                                    String(maxId),
+                                );
+                            }
                         }
                         if (d.admin_replies?.length) {
                             setMessages((m) => [
@@ -338,7 +418,7 @@ export function AssistantWidget({
             window.clearInterval(intervalId);
             document.removeEventListener("visibilitychange", onVis);
         };
-    }, [seenKey]);
+    }, [seenKey, feedSeenKey]);
 
     useEffect(() => {
         if (open) setUnreadAdmin(false);
@@ -797,6 +877,7 @@ export function AssistantWidget({
             {open && (
                 <div
                     role="dialog"
+                    aria-modal="true"
                     aria-label={assistantName}
                     className={`animate-fade-up fixed z-[60] flex flex-col bg-surface transition-[width,height] duration-150 ${
                         expanded
@@ -869,7 +950,7 @@ export function AssistantWidget({
                                 title="Hubungi Admin bila asisten bermasalah"
                                 aria-label="Hubungi Admin"
                                 aria-pressed={reportDraft !== null}
-                                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8 ${reportDraft !== null ? "bg-white/18 text-white" : "text-white/80"}`}
+                                className={`inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8 ${reportDraft !== null ? "bg-white/18 text-white" : "text-white/80"}`}
                             >
                                 <LifeBuoy className="h-4 w-4" />
                             </button>
@@ -879,7 +960,7 @@ export function AssistantWidget({
                                     onClick={reset}
                                     title="Mulai percakapan baru"
                                     aria-label="Mulai percakapan baru"
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8"
+                                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8"
                                 >
                                     <RotateCcw className="h-4 w-4" />
                                 </button>
@@ -889,7 +970,7 @@ export function AssistantWidget({
                                 onClick={() => setOpen(false)}
                                 title="Tutup (Esc)"
                                 aria-label="Tutup asisten"
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/16 hover:text-white md:h-8 md:w-8"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/16 hover:text-white md:h-8 md:w-8"
                             >
                                 <X className="h-[19px] w-[19px]" />
                             </button>
@@ -1069,7 +1150,7 @@ export function AssistantWidget({
                                             <button
                                                 type="button"
                                                 onClick={showBriefing}
-                                                className="inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-4 text-[13px] font-semibold text-white shadow-xs transition-all hover:bg-navy-hover active:scale-[0.98]"
+                                                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-4 text-[14px] font-semibold text-white shadow-xs transition-all hover:bg-navy-hover active:scale-[0.98] sm:min-h-0 sm:h-9.5 sm:text-[13px]"
                                             >
                                                 Buka Laporan Lengkap
                                                 <ArrowRight className="h-4 w-4" />
@@ -1082,7 +1163,7 @@ export function AssistantWidget({
                                                 }
                                                 title="Perbarui laporan dan strategi hari ini dengan data terbaru"
                                                 aria-label="Perbarui laporan hari ini"
-                                                className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[12.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
+                                                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50 sm:min-h-0 sm:h-9.5 sm:text-[12.5px]"
                                             >
                                                 <RotateCcw
                                                     className={`h-3.5 w-3.5 text-text-muted ${refreshingBriefing ? "animate-spin" : ""}`}
@@ -1121,6 +1202,83 @@ export function AssistantWidget({
                                                     ))}
                                             </div>
                                         )}
+                                    </div>
+                                )}
+
+                                {/* Feed Pembaruan LIVE dan Konten Lintas Platform (TikTok, IG, FB, Meta) */}
+                                {liveContentFeed.length > 0 && (
+                                    <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
+                                        <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
+                                            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-text-primary">
+                                                <Radio className="h-3.5 w-3.5 text-accent" />
+                                                Pembaruan LIVE dan Konten (TikTok, IG, FB)
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    void ask(
+                                                        "Analisis performa konten semua platform (TikTok, Instagram, Facebook, Threads) dan LIVE terbaru",
+                                                    )
+                                                }
+                                                className="text-[11.5px] font-medium text-navy hover:underline"
+                                            >
+                                                Bedah semua →
+                                            </button>
+                                        </div>
+                                        <div className="divide-y divide-border-subtle">
+                                            {liveContentFeed
+                                                .slice(0, 3)
+                                                .map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setMessages(
+                                                                (prev) => [
+                                                                    ...prev,
+                                                                    {
+                                                                        id: `feed-open-${item.id}-${Date.now()}`,
+                                                                        role: "assistant",
+                                                                        kind: "live_content_update",
+                                                                        dateLabel:
+                                                                            item.time_label ??
+                                                                            item.label,
+                                                                        reply: item.body,
+                                                                        blocks: [],
+                                                                        suggestions:
+                                                                            [
+                                                                                "Analisis performa konten semua platform (TikTok, IG, FB)",
+                                                                                "Analisis performa LIVE 30 hari",
+                                                                            ],
+                                                                        link: {
+                                                                            label: "Buka LIVE dan Konten",
+                                                                            href: "/live",
+                                                                        },
+                                                                        context:
+                                                                            {},
+                                                                    },
+                                                                ],
+                                                            )
+                                                        }
+                                                        className="flex w-full items-start justify-between gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-surface-muted/60"
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-[12.5px] font-semibold text-text-primary">
+                                                                {item.title}
+                                                            </p>
+                                                            <p className="mt-0.5 line-clamp-2 text-[11.5px] text-text-muted">
+                                                                {item.body
+                                                                    .split("\n")
+                                                                    .slice(1)
+                                                                    .join(" · ")}
+                                                            </p>
+                                                        </div>
+                                                        <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">
+                                                            {item.time_label}
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                        </div>
                                     </div>
                                 )}
 
@@ -1372,9 +1530,9 @@ export function AssistantWidget({
                                     }
                                     title="Lampirkan foto atau dokumen, maksimal 10 MB"
                                     aria-label="Lampirkan file"
-                                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface hover:text-navy disabled:opacity-35"
+                                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface hover:text-navy disabled:opacity-35 sm:h-9 sm:w-9"
                                 >
-                                    <Paperclip className="h-4 w-4" />
+                                    <Paperclip className="h-4.5 w-4.5 sm:h-4 sm:w-4" />
                                 </button>
                                 <VoiceInputButton
                                     disabled={busy}
@@ -1405,7 +1563,7 @@ export function AssistantWidget({
                                     }}
                                     placeholder="Tanya data, strategi, stok, atau Excel…"
                                     aria-label="Pertanyaan untuk asisten"
-                                    className="max-h-32 min-h-[38px] flex-1 resize-none bg-transparent py-2 text-[14px] leading-[22px] text-text-primary outline-none placeholder:truncate placeholder:text-text-muted/80 focus-visible:shadow-none"
+                                    className="max-h-32 min-h-[44px] flex-1 resize-none bg-transparent py-2.5 text-[16px] leading-[22px] text-text-primary outline-none placeholder:truncate placeholder:text-text-muted/80 focus-visible:shadow-none sm:min-h-[38px] sm:py-2 sm:text-[14px]"
                                 />
                                 <button
                                     type="submit"
@@ -1416,7 +1574,7 @@ export function AssistantWidget({
                                             attachments.length === 0)
                                     }
                                     aria-label="Kirim"
-                                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-navy text-white shadow-xs transition-all hover:bg-navy-hover active:scale-95 disabled:opacity-35"
+                                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy text-white shadow-xs transition-all hover:bg-navy-hover active:scale-95 disabled:opacity-35 sm:h-9 sm:w-9"
                                 >
                                     <ArrowUp className="h-4.5 w-4.5" />
                                 </button>
@@ -1566,6 +1724,14 @@ function MessageView({
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                         <ShieldCheck className="h-3.5 w-3.5" />
                         Balasan Administrator
+                    </span>
+                )}
+
+                {message.kind === "live_content_update" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+                        <Radio className="h-3 w-3 text-accent" />
+                        Pembaruan LIVE dan Konten
+                        {message.dateLabel ? ` · ${message.dateLabel}` : ""}
                     </span>
                 )}
 
@@ -1904,12 +2070,12 @@ function ActionCard({
             </dl>
 
             {pending ? (
-                <div className="flex items-center justify-end gap-1.5 border-t border-border-subtle px-3.5 py-2.5">
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-3.5 py-2.5">
                     <button
                         type="button"
                         onClick={() => void run("cancel")}
                         disabled={busy !== null}
-                        className="h-8.5 rounded-lg px-3 text-[12px] font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-40"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[13px] font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-40 sm:min-h-0 sm:h-8.5 sm:px-3 sm:text-[12px]"
                     >
                         {busy === "cancel" ? "Membatalkan…" : "Batal"}
                     </button>
@@ -1917,7 +2083,7 @@ function ActionCard({
                         type="button"
                         onClick={() => void run("approve")}
                         disabled={busy !== null}
-                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50 sm:min-h-0 sm:h-8.5 sm:px-3.5 sm:text-[12px]"
                     >
                         {busy === "approve" ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />

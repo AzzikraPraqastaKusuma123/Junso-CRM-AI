@@ -329,7 +329,7 @@ export function AssistantRichText({
                         className={`mt-1 h-4 w-4 shrink-0 ${callout.badgeCls}`}
                     />
                     <p
-                        className={`junso-prose min-w-0 flex-1 ${compact ? "text-[13px]" : "text-[14px]"} leading-[1.6] text-text-primary`}
+                        className={`junso-prose min-w-0 flex-1 ${compact ? "text-[14px] sm:text-[13px]" : "text-[15.5px] sm:text-[14px]"} leading-[1.6] text-text-primary`}
                     >
                         {renderInline(callout.text)}
                     </p>
@@ -352,7 +352,7 @@ export function AssistantRichText({
             nodes.push(
                 <ul
                     key={`ul-${i}`}
-                    className="junso-prose space-y-1.5 pl-0.5 text-[14px] leading-[1.6] text-text-secondary"
+                    className="junso-prose space-y-1.5 pl-0.5 text-[15.5px] leading-[1.6] text-text-secondary sm:text-[14px]"
                 >
                     {items.map((item, idx) => (
                         <li
@@ -383,7 +383,7 @@ export function AssistantRichText({
             nodes.push(
                 <ol
                     key={`ol-${i}`}
-                    className="junso-prose space-y-2 text-[14px] leading-[1.6] text-text-secondary"
+                    className="junso-prose space-y-2 text-[15.5px] leading-[1.6] text-text-secondary sm:text-[14px]"
                 >
                     {items.map((item, idx) => (
                         <li key={idx} className="flex items-baseline gap-2.5">
@@ -417,7 +417,7 @@ export function AssistantRichText({
         nodes.push(
             <p
                 key={`p-${i}`}
-                className={`junso-prose ${compact ? "text-[13px]" : "text-[14px]"} leading-[1.6] text-text-secondary`}
+                className={`junso-prose ${compact ? "text-[14px] sm:text-[13px]" : "text-[15.5px] sm:text-[14px]"} leading-[1.6] text-text-secondary`}
             >
                 {paraLines.map((line, idx) => (
                     <Fragment key={idx}>
@@ -620,7 +620,12 @@ export function AssistantBlockView({
                     title={block.title}
                     badge={`${block.rows.length} ${isLiveTable ? "sesi" : "baris"}`}
                 >
-                    <div className="-mx-4 -my-1 overflow-x-auto px-4">
+                    <div
+                        role="region"
+                        aria-label={block.title || "Tabel data laporan"}
+                        tabIndex={0}
+                        className="-mx-4 -my-1 overflow-x-auto px-4 focus-visible:outline-none"
+                    >
                         <table className="w-full text-[13px] tabular-nums">
                             <thead>
                                 <tr className="border-b border-border-subtle text-left text-[12px] font-medium text-text-muted">
@@ -1161,7 +1166,11 @@ function AssistantLineChart({
                                         }}
                                         onMouseEnter={() => setActiveIdx(i)}
                                         onFocus={() => setActiveIdx(i)}
-                                        onClick={() => setActiveIdx(i)}
+                                        onClick={() =>
+                                            setActiveIdx((prev) =>
+                                                prev === i ? null : i,
+                                            )
+                                        }
                                     />
                                 </Fragment>
                             );

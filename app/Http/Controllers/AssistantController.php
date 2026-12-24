@@ -178,9 +178,14 @@ class AssistantController extends Controller
             ->get();
         AssistantReport::query()->whereIn('id', $replies->pluck('id'))->update(['user_seen_at' => now()]);
 
+        $liveContentFeed = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
+            ? app(\App\Services\Not\NotReportService::class)->recentLiveContentFeed(6)
+            : [];
+
         return response()->json([
             'briefing' => $b ? $briefings->present($b) : null,
             'history' => $briefings->historyForUser($user, 7),
+            'live_content_feed' => $liveContentFeed,
             'admin_replies' => $replies->map(fn (AssistantReport $r) => [
                 'id' => $r->id,
                 'message' => $r->message,

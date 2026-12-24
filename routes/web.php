@@ -661,6 +661,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::middleware('role:owner,karyawan')->group(function (): void {
         Route::get('/tasks', [DailyTaskController::class, 'index'])->name('tasks.index');
         Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
+        Route::post('/tasks/direct', [DailyTaskController::class, 'openDirect'])->middleware('throttle:60,1')->name('tasks.direct.open');
+        Route::post('/tasks/{dailyTask}/bot-report', [DailyTaskController::class, 'triggerBotReport'])->middleware('throttle:30,1')->name('tasks.bot-report');
         Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
         Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
         Route::post('/tasks/{dailyTask}/read', [DailyTaskController::class, 'markRead'])->name('tasks.read');

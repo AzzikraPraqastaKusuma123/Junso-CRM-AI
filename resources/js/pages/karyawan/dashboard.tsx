@@ -321,9 +321,6 @@ export default function KaryawanDashboard() {
 
                 {workspaceTab === "work" && (
                     <div className="space-y-4 sm:space-y-6">
-                        <DailyBriefingCard role="karyawan" />
-                        <DataReminders />
-
                         {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
                         {channelOpsSummary.length > 0 && (
                             <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -331,10 +328,10 @@ export default function KaryawanDashboard() {
                                     <Link
                                         key={ch.code}
                                         href={`/orders?channel=${ch.code}`}
-                                        className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-muted/60 sm:px-5"
+                                        className="flex min-h-[64px] items-center justify-between gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-muted/60 sm:px-5"
                                     >
                                         <div className="min-w-0">
-                                            <p className="flex items-center gap-2 text-[14px] font-medium text-text-primary">
+                                            <p className="flex items-center gap-2 text-[14.5px] font-medium text-text-primary sm:text-[14px]">
                                                 <span
                                                     className="h-2 w-2 shrink-0 rounded-full"
                                                     style={{
@@ -346,7 +343,7 @@ export default function KaryawanDashboard() {
                                                 />
                                                 {ch.label}
                                             </p>
-                                            <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
+                                            <p className="mt-0.5 text-[12.5px] text-text-muted tabular-nums sm:text-[12px]">
                                                 {ch.orders_count} pesanan ·{" "}
                                                 {ch.units_count} pcs
                                             </p>
@@ -357,7 +354,7 @@ export default function KaryawanDashboard() {
                                             >
                                                 {ch.ready_count}
                                             </p>
-                                            <p className="mt-1 text-[11px] text-text-muted">
+                                            <p className="mt-1 text-[11.5px] text-text-muted">
                                                 siap kemas
                                             </p>
                                         </div>
@@ -366,7 +363,8 @@ export default function KaryawanDashboard() {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
+                        {/* Pekerjaan mendesak selalu di atas agar langsung terbaca di HP tanpa menggulir laporan panjang */}
+                        <div className="junso-fold-book grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <SectionCard
                         title="Tugas dari Owner"
                         className="lg:col-span-6"
@@ -441,7 +439,7 @@ export default function KaryawanDashboard() {
                                             </div>
                                         </div>
 
-                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                        <div className="mt-3 flex flex-wrap gap-2">
                                             {t.status !== "in_progress" &&
                                                 t.status !== "completed" && (
                                                     <button
@@ -454,7 +452,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                                        className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                     >
                                                         Kerjakan
                                                     </button>
@@ -471,7 +469,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="inline-flex h-9 items-center rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-8"
+                                                        className="inline-flex min-h-[44px] items-center rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                     >
                                                         Selesai
                                                     </button>
@@ -483,14 +481,14 @@ export default function KaryawanDashboard() {
                                                 t.source_label && (
                                                     <Link
                                                         href={t.source_path}
-                                                        className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                                        className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                     >
                                                         {t.source_label}
                                                     </Link>
                                                 )}
                                             <Link
                                                 href={`/tasks?task=${t.id}`}
-                                                className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                                className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                             >
                                                 Balas
                                             </Link>
@@ -564,7 +562,7 @@ export default function KaryawanDashboard() {
                                                         }
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                     >
                                                         <ExternalLink className="h-3.5 w-3.5" />
                                                         Kirim di Web
@@ -572,7 +570,7 @@ export default function KaryawanDashboard() {
                                                 ) : (
                                                     <Link
                                                         href={`/orders/${order.id}`}
-                                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                                                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                     >
                                                         Rincian
                                                     </Link>
@@ -589,7 +587,7 @@ export default function KaryawanDashboard() {
                                                             order.id,
                                                         )
                                                     }
-                                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-8"
+                                                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                                 >
                                                     <Truck className="h-3.5 w-3.5" />
                                                     {shippingOrderId ===
@@ -628,11 +626,16 @@ export default function KaryawanDashboard() {
                                 {lowStockItems.map((item) => (
                                     <div
                                         key={item.id}
-                                        className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0"
+                                        className="flex items-start justify-between gap-3 py-3 text-[14px] first:pt-0 last:pb-0 sm:py-2.5 sm:text-[13px]"
                                     >
-                                        <span className="truncate font-medium text-text-primary">
-                                            {item.sku} — {item.name}
-                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="line-clamp-2 font-medium text-text-primary">
+                                                {item.name}
+                                            </p>
+                                            <p className="mt-0.5 font-mono text-[12px] text-text-muted">
+                                                {item.sku}
+                                            </p>
+                                        </div>
                                         <span className="shrink-0 font-semibold whitespace-nowrap text-danger tabular-nums">
                                             Sisa {item.effective_stock} pcs
                                         </span>
@@ -661,11 +664,16 @@ export default function KaryawanDashboard() {
                                 {topUnitMovers.map((m) => (
                                     <div
                                         key={m.sku}
-                                        className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0"
+                                        className="flex items-start justify-between gap-3 py-3 text-[14px] first:pt-0 last:pb-0 sm:py-2.5 sm:text-[13px]"
                                     >
-                                        <span className="truncate font-medium text-text-primary">
-                                            {m.product_name} ({m.sku})
-                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="line-clamp-2 font-medium text-text-primary">
+                                                {m.product_name}
+                                            </p>
+                                            <p className="mt-0.5 font-mono text-[12px] text-text-muted">
+                                                {m.sku}
+                                            </p>
+                                        </div>
                                         <span className="shrink-0 font-semibold whitespace-nowrap text-navy tabular-nums">
                                             {m.qty} pcs keluar
                                         </span>
@@ -675,6 +683,9 @@ export default function KaryawanDashboard() {
                         )}
                     </SectionCard>
                 </div>
+
+                        <DailyBriefingCard role="karyawan" />
+                        <DataReminders />
 
                         {webOpsOverview && (
                             <SectionCard

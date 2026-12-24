@@ -292,7 +292,7 @@ export default function WarehouseErpIndex() {
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={() => runWebSync("push")}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-8"
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${busyId === "web-push" ? "animate-spin" : ""}`}
@@ -320,7 +320,7 @@ export default function WarehouseErpIndex() {
                         <button
                             type="button"
                             onClick={() => setActiveTab("batches")}
-                            className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                            className="inline-flex min-h-[44px] items-center rounded-lg bg-amber-600 px-3.5 text-[13px] font-semibold text-white hover:bg-amber-700 sm:min-h-0 sm:h-8 sm:px-3 sm:text-[11.5px]"
                         >
                             Lihat Batch
                         </button>
@@ -360,10 +360,10 @@ export default function WarehouseErpIndex() {
                                                         : "Di bawah buffer"}
                                                 </span>
                                             </div>
-                                            <p className="mt-1 line-clamp-1 font-semibold text-text-primary">
+                                            <p className="mt-1 line-clamp-2 text-[14px] font-semibold text-text-primary sm:text-[13px]">
                                                 {r.name}
                                             </p>
-                                            <p className="mt-1 text-[11px] text-text-muted tabular-nums">
+                                            <p className="mt-1 text-[12.5px] text-text-muted tabular-nums sm:text-[11.5px]">
                                                 Stok:{" "}
                                                 <strong className="text-text-primary">
                                                     {r.effective_stock} pcs
@@ -396,7 +396,7 @@ export default function WarehouseErpIndex() {
                                                                 true,
                                                             );
                                                         }}
-                                                        className="rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                                                        className="inline-flex min-h-[40px] items-center rounded-lg bg-navy px-3 text-[12.5px] font-semibold text-white hover:bg-navy-hover sm:min-h-0 sm:h-8 sm:px-2.5 sm:text-[11.5px]"
                                                     >
                                                         Isi Form PO
                                                     </button>

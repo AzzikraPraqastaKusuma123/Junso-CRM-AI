@@ -6,6 +6,7 @@ use App\Enums\ChannelCode;
 use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\ChannelListing;
+use App\Models\ContentPost;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
 use App\Models\LiveSession;
@@ -54,7 +55,34 @@ class NotAssistantCommandService
             '/ringkasan', '/status' => $this->replySummary(),
             '/restock', '/stokkritis' => $this->replyRestock(),
             '/paket', '/antrean' => $this->replyPackages(),
+            '/konten', '/analisiskonten' => $this->replyContentAnalysis(),
+            '/live', '/analisislive' => $this->replyLiveAnalysis(),
             '/bantuan', '/help' => $this->replyHelp(),
+            default => null,
+        };
+
+        if ($reply === null) {
+            return null;
+        }
+
+        return $this->groups->post($room, $reply);
+    }
+
+    /**
+     * Kirim langsung kartu notifikasi bot (tanpa bubble pesan pengguna) untuk tombol cepat saluran bot.
+     */
+    public function postBotReport(DailyTask $room, string $topic): ?DailyTaskMessage
+    {
+        if (! $this->groups->isNotificationOnlyRoom($room)) {
+            return null;
+        }
+
+        $reply = match ($topic) {
+            'content' => $this->replyContentAnalysis(),
+            'live' => $this->replyLiveAnalysis(),
+            'summary' => $this->replySummary(),
+            'restock' => $this->replyRestock(),
+            'packages' => $this->replyPackages(),
             default => null,
         };
 
@@ -274,15 +302,89 @@ class NotAssistantCommandService
         return implode("\n", $lines);
     }
 
+    private function replyContentAnalysis(): string
+    {
+        $snap = app(NotReportService::class)->assistantContentLiveSnapshot();
+        $c = $snap['content'];
+        $nowWib = CarbonImmutable::now(self::TZ);
+
+        $lines = [
+            'Analisis Konten JUNSO · 7 dan 30 Hari Terakhir ('.$nowWib->format('H.i').' WIB)',
+            '',
+            '1. Produksi dan jangkauan: '.$c['posts_7d'].' konten di 7 hari terakhir ('.number_format((int) $c['total_views_7d'], 0, ',', '.').' view) · '.$c['posts_30d'].' konten di 30 hari (rata-rata '.number_format((int) $c['avg_views_30d'], 0, ',', '.').' view/video).',
+            '2. Interaksi 7 hari: '.number_format((int) $c['total_likes_7d'], 0, ',', '.').' like · '.number_format((int) $c['total_comments_7d'], 0, ',', '.').' komentar · '.number_format((int) $c['total_shares_7d'], 0, ',', '.').' share (ER 30 hari: '.number_format((float) $c['engagement_rate_pct'], 1, ',', '.').'%).',
+            '3. Konversi konten 7 hari: '.number_format((int) $c['orders_7d'], 0, ',', '.').' pesanan ('.number_format((int) $c['units_7d'], 0, ',', '.').' pcs).'
+                .($c['best_pillar'] ? " Pilar terkuat: {$c['best_pillar']}." : ''),
+        ];
+
+        if (! empty($c['top_post'])) {
+            $top = $c['top_post'];
+            $lines[] = '4. Konten performa tertinggi: "'.$top['title'].'" ('.$top['platform'].') — '.number_format((int) $top['views'], 0, ',', '.').' view, ER '.number_format((float) $top['er_pct'], 1, ',', '.').'%'.(! empty($top['url']) ? ' '.$top['url'] : '');
+        }
+
+        if (! empty($c['recent_posts'])) {
+            $lines[] = '';
+            $lines[] = 'Konten Terbaru:';
+            foreach ($c['recent_posts'] as $p) {
+                $lines[] = '• "'.$p['title'].'" ('.$p['pillar'].') — '.number_format((int) $p['views'], 0, ',', '.').' view, '.number_format((int) $p['likes'], 0, ',', '.').' like, ER '.number_format((float) $p['er_pct'], 1, ',', '.').'%';
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Kesimpulan Analisis: '.$c['analysis_note'];
+
+        return implode("\n", $lines);
+    }
+
+    private function replyLiveAnalysis(): string
+    {
+        $snap = app(NotReportService::class)->assistantContentLiveSnapshot();
+        $l = $snap['live'];
+        $liveNow = $snap['live_now'];
+        $nowWib = CarbonImmutable::now(self::TZ);
+
+        $lines = [
+            'Analisis LIVE JUNSO · Status dan Performa 30 Hari ('.$nowWib->format('H.i').' WIB)',
+            '',
+        ];
+
+        if ($liveNow !== []) {
+            foreach ($liveNow as $active) {
+                $lines[] = 'SEDANG LIVE · '.$active['platform'].' — Host '.$active['host_name'].($active['title'] ? ' ("'.Str::limit((string) $active['title'], 80).'")' : '').' · '.number_format((int) $active['current_viewers'], 0, ',', '.').' penonton aktif, '.number_format((int) $active['orders_count'], 0, ',', '.').' pesanan'.(! empty($active['live_url']) ? ' '.$active['live_url'] : '');
+            }
+            $lines[] = '';
+        }
+
+        $lines[] = '1. Volume LIVE: '.$l['sessions_7d'].' sesi di 7 hari terakhir ('.number_format((int) $l['total_views_7d'], 0, ',', '.').' view) · '.$l['sessions_30d'].' sesi di 30 hari (rata-rata '.number_format((int) $l['avg_views_30d'], 0, ',', '.').' view/sesi, puncak tertinggi '.number_format((int) $l['peak_max_30d'], 0, ',', '.').').';
+        $lines[] = '2. Konversi LIVE 7 hari: '.number_format((int) $l['orders_7d'], 0, ',', '.').' pesanan ('.number_format((int) $l['units_7d'], 0, ',', '.').' pcs).'
+            .($l['orders_per_1000'] !== null ? ' Rasio 30 hari: '.number_format((float) $l['orders_per_1000'], 1, ',', '.').' order per 1.000 view.' : '');
+        if ($l['best_host'] || $l['best_hour']) {
+            $lines[] = '3. Pola terkuat 30 hari: '
+                .($l['best_host'] ? "Host {$l['best_host']}" : '')
+                .($l['best_host'] && $l['best_hour'] ? ' · ' : '')
+                .($l['best_hour'] ? "Jam ramai {$l['best_hour']}" : '').'.';
+        }
+        if (! empty($l['latest_session'])) {
+            $lat = $l['latest_session'];
+            $lines[] = '4. Sesi LIVE terakhir: '.$lat['host_name'].' ('.$lat['platform'].', '.$lat['date_label'].') — '.$lat['duration_label'].', '.number_format((int) $lat['views'], 0, ',', '.').' view, '.number_format((int) $lat['orders'], 0, ',', '.').' pesanan'.(! empty($lat['live_url']) ? ' '.$lat['live_url'] : '');
+        }
+
+        $lines[] = '';
+        $lines[] = 'Kesimpulan Analisis: '.$l['analysis_note'];
+
+        return implode("\n", $lines);
+    }
+
     private function replyHelp(): string
     {
         return implode("\n", [
-            'Perintah Cepat Asisten Junso:',
-            '• /cekstok [kata] — Cek perbandingan stok gudang vs Website, TikTok, dan Shopee.',
+            'Pembaruan Otomatis Asisten Junso:',
+            '• /konten — Data dan analisis performa konten 7 & 30 hari terakhir.',
+            '• /live — Status LIVE saat ini, konversi, host & jam terbaik 30 hari.',
             '• /ringkasan — Ringkasan pesanan, packing, LIVE, stok, dan tugas hari ini.',
+            '• /cekstok [kata] — Cek perbandingan stok gudang vs Website, TikTok, dan Shopee.',
             '• /restock — Daftar SKU habis dan hampir habis yang perlu restock.',
             '• /paket — Antrean paket siap dikemas dan paket macet > 3 hari.',
-            '• /bantuan — Menampilkan daftar perintah ini.',
         ]);
     }
 }

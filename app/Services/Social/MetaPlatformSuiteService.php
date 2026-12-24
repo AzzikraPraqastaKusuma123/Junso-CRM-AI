@@ -164,7 +164,7 @@ class MetaPlatformSuiteService
         if ($page !== null && ! empty($page['ig_id'])) {
             try {
                 $res = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($page['ig_id'].'/media'), [
-                    'fields' => 'id,caption,media_type,permalink,timestamp,like_count,comments_count',
+                    'fields' => 'id,caption,media_type,media_product_type,permalink,thumbnail_url,timestamp,like_count,comments_count',
                     'limit' => 25,
                     'access_token' => $page['token'],
                 ]));
@@ -173,30 +173,58 @@ class MetaPlatformSuiteService
                         continue;
                     }
                     $mediaId = (string) $item['id'];
+                    $mediaType = strtoupper((string) ($item['media_product_type'] ?? $item['media_type'] ?? ''));
                     $views = 0;
+                    $shares = 0;
                     try {
                         $ins = $this->meta->json(Http::timeout(10)->get($this->meta->graphUrl($mediaId.'/insights'), [
-                            'metric' => 'views,reach',
+                            'metric' => 'views,reach,shares',
                             'access_token' => $page['token'],
                         ]));
                         foreach ((array) ($ins['data'] ?? []) as $m) {
+                            $mName = strtolower((string) ($m['name'] ?? ''));
                             $val = (int) ($m['values'][0]['value'] ?? 0);
-                            $views = max($views, $val);
+                            if ($mName === 'shares') {
+                                $shares = max($shares, $val);
+                            } else {
+                                $views = max($views, $val);
+                            }
                         }
                     } catch (Throwable) {
-                        // Biarkan views 0 bila insight belum tersedia.
+                        // Fallback untuk media yang belum mendukung metrik shares.
+                        try {
+                            $ins = $this->meta->json(Http::timeout(10)->get($this->meta->graphUrl($mediaId.'/insights'), [
+                                'metric' => 'views,reach',
+                                'access_token' => $page['token'],
+                            ]));
+                            foreach ((array) ($ins['data'] ?? []) as $m) {
+                                $val = (int) ($m['values'][0]['value'] ?? 0);
+                                $views = max($views, $val);
+                            }
+                        } catch (Throwable) {
+                            // Biarkan views 0 bila insight belum tersedia.
+                        }
                     }
+
+                    $fallbackTitle = match ($mediaType) {
+                        'REELS' => 'Reels Instagram JUNSO',
+                        'VIDEO' => 'Video Instagram JUNSO',
+                        default => 'Postingan Instagram JUNSO',
+                    };
+                    $rawCaption = trim((string) ($item['caption'] ?? ''));
 
                     ContentPost::query()->updateOrCreate(
                         ['platform' => 'instagram', 'external_id' => $mediaId],
                         [
                             'source' => 'api',
                             'account_type' => 'official',
-                            'title' => Str::limit(trim((string) ($item['caption'] ?? 'Postingan Instagram')), 180),
+                            'title' => Str::limit($rawCaption !== '' ? $rawCaption : $fallbackTitle, 180),
                             'url' => (string) ($item['permalink'] ?? ''),
+                            'cover_url' => ! empty($item['thumbnail_url']) ? (string) $item['thumbnail_url'] : null,
                             'views' => $views,
                             'likes' => max(0, (int) ($item['like_count'] ?? 0)),
                             'comments' => max(0, (int) ($item['comments_count'] ?? 0)),
+                            'shares' => $shares,
                             'posted_at' => ! empty($item['timestamp']) ? Carbon::parse((string) $item['timestamp']) : now(),
                         ],
                     );
@@ -207,7 +235,7 @@ class MetaPlatformSuiteService
             }
         }
 
-        // 2. Facebook Page Posts
+        // 2. Facebook Page Posts & Videos/Reels
         if ($page !== null) {
             try {
                 $res = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($page['id'].'/posts'), [
@@ -220,12 +248,13 @@ class MetaPlatformSuiteService
                         continue;
                     }
                     $postId = (string) $item['id'];
+                    $rawMsg = trim((string) ($item['message'] ?? ''));
                     ContentPost::query()->updateOrCreate(
                         ['platform' => 'facebook', 'external_id' => $postId],
                         [
                             'source' => 'api',
                             'account_type' => 'official',
-                            'title' => Str::limit(trim((string) ($item['message'] ?? 'Postingan Facebook Page')), 180),
+                            'title' => Str::limit($rawMsg !== '' ? $rawMsg : 'Postingan Facebook Page JUNSO', 180),
                             'url' => (string) ($item['permalink_url'] ?? ''),
                             'likes' => max(0, (int) ($item['likes']['summary']['total_count'] ?? 0)),
                             'comments' => max(0, (int) ($item['comments']['summary']['total_count'] ?? 0)),
@@ -236,7 +265,43 @@ class MetaPlatformSuiteService
                     $synced['facebook']++;
                 }
             } catch (Throwable $e) {
-                $errors[] = 'Facebook: '.$e->getMessage();
+                $errors[] = 'Facebook Posts: '.$e->getMessage();
+            }
+
+            try {
+                $vidRes = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($page['id'].'/videos'), [
+                    'fields' => 'id,title,description,permalink_url,created_time,length,views,likes.summary(true).limit(0),comments.summary(true).limit(0)',
+                    'limit' => 20,
+                    'access_token' => $page['token'],
+                ]));
+                foreach ((array) ($vidRes['data'] ?? []) as $vid) {
+                    if (! is_array($vid) || empty($vid['id'])) {
+                        continue;
+                    }
+                    $vidId = 'fbvid_'.(string) $vid['id'];
+                    $rawTitle = trim((string) ($vid['title'] ?? $vid['description'] ?? ''));
+                    $rawPerm = trim((string) ($vid['permalink_url'] ?? ''));
+                    $fullUrl = $rawPerm !== '' && str_starts_with($rawPerm, '/')
+                        ? 'https://www.facebook.com'.$rawPerm
+                        : $rawPerm;
+                    ContentPost::query()->updateOrCreate(
+                        ['platform' => 'facebook', 'external_id' => $vidId],
+                        [
+                            'source' => 'api',
+                            'account_type' => 'official',
+                            'title' => Str::limit($rawTitle !== '' ? $rawTitle : 'Video Facebook JUNSO', 180),
+                            'url' => $fullUrl,
+                            'duration_seconds' => max(0, (int) round((float) ($vid['length'] ?? 0))),
+                            'views' => max(0, (int) ($vid['views'] ?? 0)),
+                            'likes' => max(0, (int) ($vid['likes']['summary']['total_count'] ?? 0)),
+                            'comments' => max(0, (int) ($vid['comments']['summary']['total_count'] ?? 0)),
+                            'posted_at' => ! empty($vid['created_time']) ? Carbon::parse((string) $vid['created_time']) : now(),
+                        ],
+                    );
+                    $synced['facebook']++;
+                }
+            } catch (Throwable) {
+                // Endpoint /videos bersifat opsional bila page belum punya izin video terpisah.
             }
         }
 
@@ -287,6 +352,14 @@ class MetaPlatformSuiteService
                 'payload' => $synced,
                 'created_at' => now(),
             ]);
+        }
+
+        if ($totalSynced > 0) {
+            try {
+                app(\App\Services\Not\NotReportService::class)->dailyLiveFeed();
+            } catch (Throwable) {
+                // Jangan gagalkan sinkron Meta bila pengiriman notifikasi NOT sementara terkendala.
+            }
         }
 
         if ($totalSynced > 0 && $actor !== null) {

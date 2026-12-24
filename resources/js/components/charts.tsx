@@ -288,7 +288,12 @@ export function DualTrendAreaChart({
                 )}
             </div>
 
-            <div className="w-full max-w-full overflow-x-auto">
+            <div
+                role="region"
+                aria-label="Diagram tren omzet penjualan"
+                tabIndex={0}
+                className="w-full max-w-full overflow-x-auto focus-visible:outline-none"
+            >
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
                     className={
@@ -714,11 +719,16 @@ export function ChannelShareDonut({
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
             <div className="w-full min-w-0 flex-1 space-y-2">
                 {slices.map((s) => (
-                    <div
+                    <button
                         key={s.id}
+                        type="button"
                         onMouseEnter={() => setHoveredId(s.id)}
                         onMouseLeave={() => setHoveredId(null)}
-                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition-colors ${
+                        onClick={() =>
+                            setHoveredId((prev) => (prev === s.id ? null : s.id))
+                        }
+                        aria-pressed={hoveredId === s.id}
+                        className={`flex min-h-[40px] w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors sm:min-h-0 sm:py-1 sm:text-xs ${
                             hoveredId === s.id ? "bg-surface-muted" : ""
                         }`}
                     >
@@ -735,11 +745,11 @@ export function ChannelShareDonut({
                         </span>
                         <span className="shrink-0 tabular-nums font-semibold text-text-primary">
                             {formatRupiahCompact(s.gross_amount)}
-                            <span className="ml-1 text-[10.5px] font-medium text-text-muted">
+                            <span className="ml-1 text-[11px] font-medium text-text-muted sm:text-[10.5px]">
                                 ({s.pct}%)
                             </span>
                         </span>
-                    </div>
+                    </button>
                 ))}
             </div>
 
@@ -774,6 +784,13 @@ export function ChannelShareDonut({
                                             setHoveredId(slice.id)
                                         }
                                         onMouseLeave={() => setHoveredId(null)}
+                                        onClick={() =>
+                                            setHoveredId((prev) =>
+                                                prev === slice.id
+                                                    ? null
+                                                    : slice.id,
+                                            )
+                                        }
                                     />
                                 ),
                         )}

@@ -85,6 +85,11 @@ class HandleInertiaRequests extends Middleware
                     'can_view_reports' => $role?->canViewFinancialReports() ?? false,
                     'can_manage_users' => $role?->canManageUsers() ?? false,
                     'can_manage_settings' => $role?->canManageSettings() ?? false,
+                    // Pusat Panduan: akun baru dijelaskan sekali, versi baru dijelaskan sekali ke semua akun.
+                    'guide' => [
+                        'welcome' => $user->guide_welcome_at === null,
+                        'release_seen' => $user->guide_release_seen,
+                    ],
                     // Izin ubah data yang dimiliki + yang bisa diminta untuk peran ini.
                     'permissions' => $this->hasPermissionTables()
                         ? array_map(fn (Permission $p): string => $p->value, $user->grantedPermissions())

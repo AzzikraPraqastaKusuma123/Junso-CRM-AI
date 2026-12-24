@@ -1,8 +1,29 @@
-import { usePage } from "@inertiajs/react";
-import { ChevronLeft, ChevronRight, Compass, MousePointerClick, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { router, usePage } from "@inertiajs/react";
+import {
+    BookOpen,
+    ChevronLeft,
+    ChevronRight,
+    Compass,
+    MousePointerClick,
+    X,
+} from "lucide-react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import { createPortal } from "react-dom";
-import { commonSteps, findTour, type TourRole, type TourStep } from "@/lib/page-tours";
+import { GuideCenter, type GuideTab } from "@/components/guide-center";
+import {
+    commonSteps,
+    findTour,
+    type TourRole,
+    type TourStep,
+} from "@/lib/page-tours";
+import { LATEST_RELEASE, releaseItemsFor } from "@/lib/release-notes";
 import type { SharedProps } from "@/types";
 
 /**
@@ -18,6 +39,38 @@ type RunStep = TourStep & { el?: HTMLElement };
 const PAD = 8;
 const SEEN_PREFIX = "junso-tour-seen:";
 const COMMON_DONE = "junso-tour-common-done";
+/** Tur halaman yang diminta dari Pusat Panduan, dijalankan setelah halamannya terbuka. */
+const TOUR_AUTOSTART = "junso-tour-autostart";
+
+// Penjelasan otomatis dicek sekali per pemuatan halaman. Server mencatatnya, jadi login berikutnya tidak membuka lagi.
+let autoGuideChecked = false;
+
+function readXsrf(): string {
+    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+}
+
+function markGuideSeen(body: { welcome?: boolean; release?: string }): void {
+    void fetch("/guide/seen", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "X-XSRF-TOKEN": readXsrf(),
+        },
+        body: JSON.stringify(body),
+    }).catch(() => {});
+}
+
+function session(): Storage | null {
+    try {
+        return window.sessionStorage;
+    } catch {
+        return null;
+    }
+}
 
 function storage(): Storage | null {
     try {
@@ -28,7 +81,12 @@ function storage(): Storage | null {
 }
 
 function textOf(el: Element): string {
-    return (el.textContent ?? el.getAttribute("aria-label") ?? el.getAttribute("title") ?? "")
+    return (
+        el.textContent ??
+        el.getAttribute("aria-label") ??
+        el.getAttribute("title") ??
+        ""
+    )
         .replace(/\s+/g, " ")
         .trim();
 }
@@ -37,23 +95,38 @@ function isVisible(el: Element): boolean {
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
     const style = window.getComputedStyle(el);
-    return style.visibility !== "hidden" && style.display !== "none" && !el.closest('[aria-hidden="true"]');
+    return (
+        style.visibility !== "hidden" &&
+        style.display !== "none" &&
+        !el.closest('[aria-hidden="true"]')
+    );
 }
 
 function findTarget(step: RunStep): HTMLElement | null {
     if (step.el && step.el.isConnected && isVisible(step.el)) return step.el;
     const scopeEl = step.scope ? document.querySelector(step.scope) : null;
-    const scopes: ParentNode[] = scopeEl ? [scopeEl] : step.scope ? [] : [document];
+    const scopes: ParentNode[] = scopeEl
+        ? [scopeEl]
+        : step.scope
+          ? []
+          : [document];
     for (const scope of scopes) {
         if (step.selector) {
-            const hit = Array.from(scope.querySelectorAll<HTMLElement>(step.selector)).find(isVisible);
+            const hit = Array.from(
+                scope.querySelectorAll<HTMLElement>(step.selector),
+            ).find(isVisible);
             if (hit) return hit;
         }
         if (step.text) {
             const want = step.text.toLowerCase();
             const candidates = Array.from(
-                scope.querySelectorAll<HTMLElement>('button, a, [role="tab"], h1, h2, h3, label, summary'),
-            ).filter((el) => isVisible(el) && textOf(el).toLowerCase().includes(want));
+                scope.querySelectorAll<HTMLElement>(
+                    'button, a, [role="tab"], h1, h2, h3, label, summary',
+                ),
+            ).filter(
+                (el) =>
+                    isVisible(el) && textOf(el).toLowerCase().includes(want),
+            );
             candidates.sort((a, b) => {
                 const exactA = textOf(a).toLowerCase() === want ? 0 : 1;
                 const exactB = textOf(b).toLowerCase() === want ? 0 : 1;
@@ -70,8 +143,11 @@ function autoSteps(curated: RunStep[]): RunStep[] {
     const main = document.querySelector("main");
     if (!main) return [];
     const steps: RunStep[] = [];
-    const curatedEls = curated.map(findTarget).filter((el): el is HTMLElement => el !== null);
-    const covered = (el: Element) => curatedEls.some((c) => c === el || el.contains(c) || c.contains(el));
+    const curatedEls = curated
+        .map(findTarget)
+        .filter((el): el is HTMLElement => el !== null);
+    const covered = (el: Element) =>
+        curatedEls.some((c) => c === el || el.contains(c) || c.contains(el));
 
     const actions = main.querySelector<HTMLElement>(".junso-page-actions");
     if (actions && isVisible(actions) && !covered(actions)) {
@@ -90,7 +166,9 @@ function autoSteps(curated: RunStep[]): RunStep[] {
 
     const tablist = main.querySelector<HTMLElement>('[role="tablist"]');
     if (tablist && isVisible(tablist) && !covered(tablist)) {
-        const tabs = Array.from(tablist.querySelectorAll('[role="tab"]')).map(textOf).filter(Boolean);
+        const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'))
+            .map(textOf)
+            .filter(Boolean);
         if (tabs.length > 1) {
             steps.push({
                 el: tablist,
@@ -100,21 +178,32 @@ function autoSteps(curated: RunStep[]): RunStep[] {
         }
     }
 
-    const headings = Array.from(main.querySelectorAll<HTMLElement>("section h2, h2"));
+    const headings = Array.from(
+        main.querySelectorAll<HTMLElement>("section h2, h2"),
+    );
     const seen = new Set<Element>();
     for (const h2 of headings) {
         if (steps.length >= 10) break;
         const card = h2.closest<HTMLElement>("section") ?? h2.parentElement;
-        if (!card || seen.has(card) || !isVisible(card) || covered(card)) continue;
+        if (!card || seen.has(card) || !isVisible(card) || covered(card))
+            continue;
         seen.add(card);
         const title = textOf(h2);
         if (!title) continue;
-        const sub = h2.nextElementSibling?.tagName === "P" ? textOf(h2.nextElementSibling) : "";
+        const sub =
+            h2.nextElementSibling?.tagName === "P"
+                ? textOf(h2.nextElementSibling)
+                : "";
         // Kartu yang lebih tinggi dari layar: sorot bagian judulnya saja supaya tetap jelas.
-        const tall = card.getBoundingClientRect().height > window.innerHeight * 0.6;
+        const tall =
+            card.getBoundingClientRect().height > window.innerHeight * 0.6;
         const headerRow = h2.parentElement?.parentElement;
         steps.push({
-            el: tall ? (headerRow && card.contains(headerRow) && headerRow !== card ? headerRow : h2) : card,
+            el: tall
+                ? headerRow && card.contains(headerRow) && headerRow !== card
+                    ? headerRow
+                    : h2
+                : card,
             title,
             body:
                 sub ||
@@ -134,15 +223,28 @@ function pageIntro(role: TourRole, path: string): RunStep {
     const body =
         tour?.intro[role] ??
         tour?.intro.default ??
-        (description ? textOf(description) : "Panduan singkat bagian penting di halaman ini.");
+        (description
+            ? textOf(description)
+            : "Panduan singkat bagian penting di halaman ini.");
 
     return { title: `Panduan: ${name}`, body };
 }
 
 export function PageTourButton() {
     const { props, url } = usePage<SharedProps>();
-    const role = (props.auth?.user?.role ?? "karyawan") as TourRole;
+    const user = props.auth?.user;
+    const role = (user?.role ?? "karyawan") as TourRole;
     const path = url.split("?")[0];
+    const guide = user?.guide;
+    const [guideTab, setGuideTab] = useState<GuideTab | null>(null);
+    const [guideWelcome, setGuideWelcome] = useState(false);
+    const [releaseUnseen, setReleaseUnseen] = useState(
+        Boolean(
+            guide &&
+            LATEST_RELEASE &&
+            guide.release_seen !== LATEST_RELEASE.version,
+        ),
+    );
     const [menuOpen, setMenuOpen] = useState(false);
     const [steps, setSteps] = useState<RunStep[] | null>(null);
     const [seen, setSeen] = useState(true);
@@ -155,7 +257,8 @@ export function PageTourButton() {
     useEffect(() => {
         if (!menuOpen) return;
         const close = (e: MouseEvent) => {
-            if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+            if (!menuRef.current?.contains(e.target as Node))
+                setMenuOpen(false);
         };
         document.addEventListener("mousedown", close);
         return () => document.removeEventListener("mousedown", close);
@@ -188,6 +291,60 @@ export function PageTourButton() {
         [path, role],
     );
 
+    // Akun baru: penjelasan lengkap sekali. Akun lama: penjelasan versi baru sekali setelah diunggah ke hosting.
+    useEffect(() => {
+        if (autoGuideChecked || !guide) return;
+        autoGuideChecked = true;
+        if (session()?.getItem(TOUR_AUTOSTART)) return;
+        const latest = LATEST_RELEASE;
+        let tab: GuideTab | null = null;
+        if (guide.welcome) {
+            tab = "mulai";
+            setGuideWelcome(true);
+            markGuideSeen({ welcome: true, release: latest?.version });
+        } else if (
+            latest &&
+            guide.release_seen !== latest.version &&
+            releaseItemsFor(latest, role).length > 0
+        ) {
+            tab = "baru";
+            markGuideSeen({ release: latest.version });
+        }
+        if (tab === null) return;
+        setReleaseUnseen(false);
+        const timer = window.setTimeout(() => setGuideTab(tab), 700);
+        return () => window.clearTimeout(timer);
+    }, [guide, role]);
+
+    // Tur yang diminta dari kartu fitur berjalan setelah halaman tujuannya terbuka.
+    useEffect(() => {
+        const store = session();
+        if (store?.getItem(TOUR_AUTOSTART) !== path) return;
+        store.removeItem(TOUR_AUTOSTART);
+        const timer = window.setTimeout(() => start("page"), 800);
+        return () => window.clearTimeout(timer);
+    }, [path, start]);
+
+    const startPageTourAt = useCallback(
+        (href: string) => {
+            const target = href.split("?")[0];
+            if (target === path) {
+                window.setTimeout(() => start("page"), 250);
+                return;
+            }
+            session()?.setItem(TOUR_AUTOSTART, target);
+            router.visit(href);
+        },
+        [path, start],
+    );
+
+    const openGuide = useCallback((tab: GuideTab) => {
+        setMenuOpen(false);
+        setGuideWelcome(false);
+        setReleaseUnseen(false);
+        setGuideTab(tab);
+    }, []);
+
     const finish = useCallback(() => {
         const store = storage();
         store?.setItem(SEEN_PREFIX + path, "1");
@@ -217,23 +374,63 @@ export function PageTourButton() {
             >
                 <Compass className="h-4 w-4" />
                 <span className="hidden lg:inline">Panduan</span>
-                {!seen && (
+                {(!seen || releaseUnseen) && (
                     <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-surface" />
                 )}
             </button>
             {menuOpen && (
                 <div
                     role="menu"
-                    className="absolute right-0 z-50 mt-2 w-64 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg"
+                    className="absolute right-0 z-50 mt-2 w-72 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg"
                 >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => openGuide("fitur")}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-surface-muted"
+                    >
+                        <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                        <span className="flex flex-col">
+                            <span className="text-[13px] font-semibold text-text-primary">
+                                Pusat Panduan
+                            </span>
+                            <span className="text-[11px] text-text-muted">
+                                Penjelasan semua fitur untuk akun Anda
+                            </span>
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => openGuide("baru")}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-surface-muted"
+                    >
+                        <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent ring-4 ring-accent/20" />
+                        <span className="flex flex-col">
+                            <span className="text-[13px] font-semibold text-text-primary">
+                                Yang baru
+                                {LATEST_RELEASE
+                                    ? ` · versi ${LATEST_RELEASE.version}`
+                                    : ""}
+                            </span>
+                            <span className="text-[11px] text-text-muted">
+                                Fitur dan perbaikan di pembaruan terakhir
+                            </span>
+                        </span>
+                    </button>
+                    <div className="my-1 border-t border-border-subtle" />
                     <button
                         type="button"
                         role="menuitem"
                         onClick={() => start("page")}
                         className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-surface-muted"
                     >
-                        <span className="text-[13px] font-semibold text-text-primary">Panduan halaman ini</span>
-                        <span className="text-[11px] text-text-muted">Langkah demi langkah, menyorot fitur asli di layar</span>
+                        <span className="text-[13px] font-semibold text-text-primary">
+                            Panduan halaman ini
+                        </span>
+                        <span className="text-[11px] text-text-muted">
+                            Langkah demi langkah, menyorot fitur asli di layar
+                        </span>
                     </button>
                     <button
                         type="button"
@@ -241,22 +438,54 @@ export function PageTourButton() {
                         onClick={() => start("common")}
                         className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-surface-muted"
                     >
-                        <span className="text-[13px] font-semibold text-text-primary">Menu dan tombol umum</span>
-                        <span className="text-[11px] text-text-muted">Menu, pencarian, notifikasi, dan AI asisten</span>
+                        <span className="text-[13px] font-semibold text-text-primary">
+                            Menu dan tombol umum
+                        </span>
+                        <span className="text-[11px] text-text-muted">
+                            Menu, pencarian, notifikasi, dan AI asisten
+                        </span>
                     </button>
                 </div>
             )}
-            {steps && createPortal(<TourOverlay steps={steps} onClose={finish} />, document.body)}
+            {steps &&
+                createPortal(
+                    <TourOverlay steps={steps} onClose={finish} />,
+                    document.body,
+                )}
+            {guideTab && (
+                <GuideCenter
+                    tab={guideTab}
+                    role={role}
+                    roleLabel={user?.role_label ?? "Anda"}
+                    userName={user?.name ?? ""}
+                    welcome={guideWelcome}
+                    onClose={() => setGuideTab(null)}
+                    onStartCommonTour={() => {
+                        setGuideTab(null);
+                        window.setTimeout(() => start("common"), 200);
+                    }}
+                    onStartPageTour={startPageTourAt}
+                />
+            )}
         </div>
     );
 }
 
-function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void }) {
+function TourOverlay({
+    steps,
+    onClose,
+}: {
+    steps: RunStep[];
+    onClose: () => void;
+}) {
     const [index, setIndex] = useState(0);
     const [target, setTarget] = useState<HTMLElement | null>(null);
     const [rect, setRect] = useState<DOMRect | null>(null);
     const [searching, setSearching] = useState(true);
-    const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
+    const [viewport, setViewport] = useState({
+        w: window.innerWidth,
+        h: window.innerHeight,
+    });
     const [cardH, setCardH] = useState(200);
     const direction = useRef<1 | -1>(1);
     const cardRef = useRef<HTMLDivElement>(null);
@@ -302,7 +531,8 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                 return;
             }
             if (++tries > 10) {
-                if (index === 0 && direction.current === -1) setSearching(false);
+                if (index === 0 && direction.current === -1)
+                    setSearching(false);
                 else go(direction.current);
                 return;
             }
@@ -331,7 +561,8 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
     }, [target]);
 
     useEffect(() => {
-        const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+        const onResize = () =>
+            setViewport({ w: window.innerWidth, h: window.innerHeight });
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
@@ -378,23 +609,51 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
         if (!hole) {
             return mobile
                 ? { left: 12, right: 12, bottom: 12 }
-                : { width, left: (viewport.w - width) / 2, top: Math.max(24, (viewport.h - cardH) / 2) };
+                : {
+                      width,
+                      left: (viewport.w - width) / 2,
+                      top: Math.max(24, (viewport.h - cardH) / 2),
+                  };
         }
         if (mobile) {
             const lower = hole.y + hole.h / 2 > viewport.h * 0.5;
-            return lower ? { left: 12, right: 12, top: 12 } : { left: 12, right: 12, bottom: 12 };
+            return lower
+                ? { left: 12, right: 12, top: 12 }
+                : { left: 12, right: 12, bottom: 12 };
         }
-        const left = Math.min(Math.max(12, hole.x + hole.w / 2 - width / 2), viewport.w - width - 12);
-        if (hole.y + hole.h + 12 + cardH < viewport.h - 12) return { width, left, top: hole.y + hole.h + 12 };
-        if (hole.y - 12 - cardH > 12) return { width, left, top: hole.y - 12 - cardH };
+        const left = Math.min(
+            Math.max(12, hole.x + hole.w / 2 - width / 2),
+            viewport.w - width - 12,
+        );
+        if (hole.y + hole.h + 12 + cardH < viewport.h - 12)
+            return { width, left, top: hole.y + hole.h + 12 };
+        if (hole.y - 12 - cardH > 12)
+            return { width, left, top: hole.y - 12 - cardH };
         if (hole.x + hole.w + 12 + width < viewport.w - 12) {
-            return { width, left: hole.x + hole.w + 12, top: Math.max(12, Math.min(hole.y, viewport.h - cardH - 12)) };
+            return {
+                width,
+                left: hole.x + hole.w + 12,
+                top: Math.max(12, Math.min(hole.y, viewport.h - cardH - 12)),
+            };
         }
         if (hole.x - 12 - width > 12) {
-            return { width, left: hole.x - 12 - width, top: Math.max(12, Math.min(hole.y, viewport.h - cardH - 12)) };
+            return {
+                width,
+                left: hole.x - 12 - width,
+                top: Math.max(12, Math.min(hole.y, viewport.h - cardH - 12)),
+            };
         }
         return { width, left, bottom: 12 };
-    }, [hole?.x, hole?.y, hole?.w, hole?.h, viewport.w, viewport.h, cardH, mobile]);
+    }, [
+        hole?.x,
+        hole?.y,
+        hole?.w,
+        hole?.h,
+        viewport.w,
+        viewport.h,
+        cardH,
+        mobile,
+    ]);
 
     const isClick = step.action === "click" && target !== null;
     const last = index === steps.length - 1;
@@ -402,29 +661,95 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
 
     return (
         <div className="fixed inset-0 z-[1000]" aria-live="polite">
-            <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+            <svg
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                aria-hidden="true"
+            >
                 <defs>
                     <mask id="junso-tour-mask">
                         <rect width="100%" height="100%" fill="white" />
-                        {hole && <rect x={hole.x} y={hole.y} width={hole.w} height={hole.h} rx={12} fill="black" />}
+                        {hole && (
+                            <rect
+                                x={hole.x}
+                                y={hole.y}
+                                width={hole.w}
+                                height={hole.h}
+                                rx={12}
+                                fill="black"
+                            />
+                        )}
                     </mask>
                 </defs>
-                <rect width="100%" height="100%" fill="rgba(11,17,32,0.62)" mask="url(#junso-tour-mask)" />
+                <rect
+                    width="100%"
+                    height="100%"
+                    fill="rgba(11,17,32,0.62)"
+                    mask="url(#junso-tour-mask)"
+                />
             </svg>
 
             {/* Penahan klik di luar elemen yang disorot. */}
             {hole ? (
                 <>
-                    <div className={block} style={{ left: 0, top: 0, width: "100%", height: hole.y }} />
-                    <div className={block} style={{ left: 0, top: hole.y + hole.h, width: "100%", bottom: 0 }} />
-                    <div className={block} style={{ left: 0, top: hole.y, width: hole.x, height: hole.h }} />
-                    <div className={block} style={{ left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }} />
-                    {!isClick && <div className={block} style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />}
+                    <div
+                        className={block}
+                        style={{
+                            left: 0,
+                            top: 0,
+                            width: "100%",
+                            height: hole.y,
+                        }}
+                    />
+                    <div
+                        className={block}
+                        style={{
+                            left: 0,
+                            top: hole.y + hole.h,
+                            width: "100%",
+                            bottom: 0,
+                        }}
+                    />
+                    <div
+                        className={block}
+                        style={{
+                            left: 0,
+                            top: hole.y,
+                            width: hole.x,
+                            height: hole.h,
+                        }}
+                    />
+                    <div
+                        className={block}
+                        style={{
+                            left: hole.x + hole.w,
+                            top: hole.y,
+                            right: 0,
+                            height: hole.h,
+                        }}
+                    />
+                    {!isClick && (
+                        <div
+                            className={block}
+                            style={{
+                                left: hole.x,
+                                top: hole.y,
+                                width: hole.w,
+                                height: hole.h,
+                            }}
+                        />
+                    )}
                     <div
                         className={`pointer-events-none absolute rounded-xl ring-2 ring-offset-2 ring-offset-transparent transition-all duration-200 ${
-                            isClick ? "animate-pulse ring-amber-400" : "ring-white"
+                            isClick
+                                ? "animate-pulse ring-amber-400"
+                                : "ring-white"
                         }`}
-                        style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
+                        style={{
+                            left: hole.x,
+                            top: hole.y,
+                            width: hole.w,
+                            height: hole.h,
+                        }}
                     />
                 </>
             ) : (
@@ -455,18 +780,26 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                 <div className="mb-3 h-1 overflow-hidden rounded-full bg-surface-muted">
                     <div
                         className="h-full rounded-full bg-navy transition-all duration-300"
-                        style={{ width: `${((index + 1) / steps.length) * 100}%` }}
+                        style={{
+                            width: `${((index + 1) / steps.length) * 100}%`,
+                        }}
                     />
                 </div>
-                <h2 id="junso-tour-title" className="text-[15px] font-semibold text-text-primary">
+                <h2
+                    id="junso-tour-title"
+                    className="text-[15px] font-semibold text-text-primary"
+                >
                     {step.title}
                 </h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
-                    {searching && hasTarget ? "Mencari bagian ini di layar..." : step.body}
+                    {searching && hasTarget
+                        ? "Mencari bagian ini di layar..."
+                        : step.body}
                 </p>
                 {isClick && (
                     <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[12px] font-medium text-amber-800">
-                        <MousePointerClick className="h-3.5 w-3.5" /> Klik bagian yang disorot untuk lanjut
+                        <MousePointerClick className="h-3.5 w-3.5" /> Klik
+                        bagian yang disorot untuk lanjut
                     </p>
                 )}
                 <div className="mt-4 flex items-center justify-between gap-2">
@@ -484,8 +817,14 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                         onClick={() => go(1)}
                         className="inline-flex h-10 items-center gap-1 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9"
                     >
-                        {isClick ? "Lewati langkah ini" : last ? "Selesai" : "Lanjut"}
-                        {!last && !isClick && <ChevronRight className="h-4 w-4" />}
+                        {isClick
+                            ? "Lewati langkah ini"
+                            : last
+                              ? "Selesai"
+                              : "Lanjut"}
+                        {!last && !isClick && (
+                            <ChevronRight className="h-4 w-4" />
+                        )}
                     </button>
                 </div>
             </div>

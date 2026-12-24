@@ -104,7 +104,7 @@ export default function CustomersIndex() {
                             type="button"
                             disabled={recalculating}
                             onClick={handleRecalculateRfm}
-                            className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[14px] font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:h-9 sm:text-[13px]"
                         >
                             <RefreshCw
                                 className={`h-3.5 w-3.5 ${recalculating ? "animate-spin" : ""}`}
@@ -136,36 +136,36 @@ export default function CustomersIndex() {
                 ) : (
                     <>
                 {customerSummary && (
-                    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                    <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                        <div className="bg-surface px-3.5 py-3.5 sm:px-4">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Total Pelanggan CRM
                             </p>
-                            <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary">
+                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
                                 {customerSummary.total_customers} akun
                             </p>
                         </div>
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface px-3.5 py-3.5 sm:px-4">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Akun Website junso.id
                             </p>
-                            <p className="tabular-nums mt-1 text-xl font-semibold text-navy">
+                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-navy sm:text-xl">
                                 {customerSummary.web_customers} tersinkron
                             </p>
                         </div>
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface px-3.5 py-3.5 sm:px-4">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Member Skin Club Aktif
                             </p>
-                            <p className="tabular-nums mt-1 text-xl font-semibold text-emerald-700">
+                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-emerald-700 sm:text-xl">
                                 {customerSummary.active_members} member
                             </p>
                         </div>
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface px-3.5 py-3.5 sm:px-4">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Total Poin Pelanggan
                             </p>
-                            <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary">
+                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
                                 {customerSummary.points_total.toLocaleString(
                                     "id-ID",
                                 )}{" "}
@@ -234,7 +234,7 @@ export default function CustomersIndex() {
                                                 href={item.wa_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90"
+                                                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-success px-3 text-[13px] font-medium text-white transition-colors duration-150 hover:opacity-90 sm:min-h-0 sm:h-8 sm:px-2.5 sm:text-[12px]"
                                             >
                                                 <MessageCircle className="h-3.5 w-3.5" />
                                                 Chat WA
@@ -259,7 +259,7 @@ export default function CustomersIndex() {
                         <button
                             type="button"
                             onClick={() => navigate({ segment: "all" })}
-                            className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
+                            className={`inline-flex h-11 shrink-0 items-center rounded-lg border px-3.5 text-[13.5px] font-medium transition-colors duration-150 sm:h-8 sm:px-3 sm:text-[12.5px] ${
                                 filters.segment === "all"
                                     ? "border-navy bg-navy text-white"
                                     : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
@@ -270,7 +270,7 @@ export default function CustomersIndex() {
                         <button
                             type="button"
                             onClick={() => navigate({ segment: "repeat_due" })}
-                            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
+                            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-[13.5px] font-medium transition-colors duration-150 sm:h-8 sm:px-3 sm:text-[12.5px] ${
                                 filters.segment === "repeat_due"
                                     ? "border-success bg-success text-white"
                                     : "border-emerald-200 bg-emerald-50 text-success hover:border-success"
@@ -284,7 +284,7 @@ export default function CustomersIndex() {
                                 key={seg.value}
                                 type="button"
                                 onClick={() => navigate({ segment: seg.value })}
-                                className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 ${
+                                className={`inline-flex h-11 shrink-0 items-center rounded-lg border px-3.5 text-[13.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 sm:px-3 sm:text-[12.5px] ${
                                     filters.segment === seg.value
                                         ? "border-navy bg-navy text-white"
                                         : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
@@ -308,12 +308,12 @@ export default function CustomersIndex() {
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari nama, no. WA, email..."
-                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
+                                className="h-11 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[16px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="inline-flex h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
+                            className="inline-flex h-11 items-center justify-center rounded-lg border border-border-subtle bg-surface px-4 text-[14px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9 sm:px-3.5 sm:text-[13px]"
                         >
                             Cari
                         </button>
@@ -446,87 +446,89 @@ export default function CustomersIndex() {
                     </table>
                 </div>
 
-                {/* Kartu Mobile (< md) */}
-                <div className="space-y-3 md:hidden">
+                {/* Daftar Mobile terpadu (< md) */}
+                <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface md:hidden">
                     {customers.data.length === 0 ? (
-                        <div className="rounded-[10px] border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="p-8 text-center text-[14px] text-text-muted">
                             Belum ada data pembeli pada filter ini.
                         </div>
                     ) : (
-                        customers.data.map((c) => (
-                            <div
-                                key={c.id}
-                                className="rounded-[10px] border border-border-subtle bg-surface p-4"
-                            >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <Link
-                                            href={`/customers/${c.id}`}
-                                            className="text-sm font-semibold text-navy hover:underline"
-                                        >
-                                            {c.name}
-                                        </Link>
-                                        <p className="text-[11px] text-text-muted">
-                                            {c.phone_normalized || "—"} ·{" "}
-                                            {c.city || "—"}
-                                        </p>
-                                        {(c.member_no || c.skin_type) && (
-                                            <p className="mt-0.5 text-[11px] text-text-muted">
-                                                {c.member_no
-                                                    ? `VIP #${c.member_no} (${c.points_balance} poin)`
-                                                    : ""}
-                                                {c.member_no && c.skin_type
-                                                    ? " · "
-                                                    : ""}
-                                                {c.skin_type || ""}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <span
-                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${rfmBadgeClass(c.rfm_segment)}`}
-                                    >
-                                        {c.rfm_label}
-                                    </span>
-                                </div>
-                                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <div className="text-text-muted">
-                                        <span>{c.orders_count} pesanan</span>
-                                        {canViewReports &&
-                                        c.total_spent !== null ? (
-                                            <span className="font-semibold text-text-primary">
-                                                {" "}
-                                                · {formatRupiah(c.total_spent)}
-                                            </span>
-                                        ) : null}
-                                        {c.last_order_at ? (
-                                            <span className="block text-[11px] text-text-muted">
-                                                Terakhir:{" "}
-                                                {formatDateTime(c.last_order_at)}
-                                            </span>
-                                        ) : null}
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        {c.wa_url && (
-                                            <a
-                                                href={c.wa_url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                        <div className="divide-y divide-border-subtle">
+                            {customers.data.map((c) => (
+                                <div key={c.id} className="p-4">
+                                    <div className="flex items-start justify-between gap-2.5">
+                                        <div className="min-w-0">
+                                            <Link
+                                                href={`/customers/${c.id}`}
+                                                className="block break-words text-[15px] leading-snug font-semibold text-navy hover:underline"
                                             >
-                                                <MessageCircle className="h-3 w-3" />
-                                                Chat WA
-                                            </a>
-                                        )}
-                                        <Link
-                                            href={`/customers/${c.id}`}
-                                            className="font-semibold text-navy hover:underline"
+                                                {c.name}
+                                            </Link>
+                                            <p className="mt-0.5 text-[13px] text-text-secondary">
+                                                {c.phone_normalized || "—"} ·{" "}
+                                                {c.city || "—"}
+                                            </p>
+                                            {(c.member_no || c.skin_type) && (
+                                                <p className="mt-0.5 text-[12px] text-text-muted">
+                                                    {c.member_no
+                                                        ? `VIP #${c.member_no} (${c.points_balance} poin)`
+                                                        : ""}
+                                                    {c.member_no && c.skin_type
+                                                        ? " · "
+                                                        : ""}
+                                                    {c.skin_type || ""}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <span
+                                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[11.5px] font-semibold ${rfmBadgeClass(c.rfm_segment)}`}
                                         >
-                                            Lihat Profil →
-                                        </Link>
+                                            {c.rfm_label}
+                                        </span>
+                                    </div>
+                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 text-[13px]">
+                                        <div className="text-text-muted tabular-nums">
+                                            <span>{c.orders_count} pesanan</span>
+                                            {canViewReports &&
+                                            c.total_spent !== null ? (
+                                                <span className="font-semibold text-text-primary">
+                                                    {" "}
+                                                    ·{" "}
+                                                    {formatRupiah(c.total_spent)}
+                                                </span>
+                                            ) : null}
+                                            {c.last_order_at ? (
+                                                <span className="mt-0.5 block text-[12px] text-text-muted">
+                                                    Terakhir:{" "}
+                                                    {formatDateTime(
+                                                        c.last_order_at,
+                                                    )}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {c.wa_url && (
+                                                <a
+                                                    href={c.wa_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-[13px] font-semibold text-white"
+                                                >
+                                                    <MessageCircle className="h-4 w-4" />
+                                                    Chat WA
+                                                </a>
+                                            )}
+                                            <Link
+                                                href={`/customers/${c.id}`}
+                                                className="inline-flex min-h-[44px] items-center rounded-lg border border-border-subtle px-3.5 text-[13px] font-semibold text-navy hover:bg-surface-muted"
+                                            >
+                                                Lihat Profil →
+                                            </Link>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        ))
+                            ))}
+                        </div>
                     )}
                 </div>
 

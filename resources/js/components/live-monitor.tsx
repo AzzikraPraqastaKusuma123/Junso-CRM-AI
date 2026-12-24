@@ -290,7 +290,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                 <div className="flex items-center gap-2">
                     <Link
                         href="/live"
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-2.5 sm:text-xs"
                     >
                         Halaman LIVE
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -453,13 +453,13 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                     <h3 className="text-[13px] font-semibold text-text-primary">
                         Harian 14 hari
                     </h3>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-1">
                         {METRICS.map((m) => (
                             <button
                                 key={m.key}
                                 type="button"
                                 onClick={() => setMetric(m.key)}
-                                className={`h-6 rounded-md px-2 text-[11px] font-medium ${
+                                className={`min-h-[38px] rounded-md px-2.5 text-[12px] font-medium sm:min-h-0 sm:h-6 sm:px-2 sm:text-[11px] ${
                                     metric === m.key
                                         ? "bg-navy text-white"
                                         : "bg-surface-muted text-text-muted hover:text-text-primary"
@@ -472,7 +472,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                     <button
                         type="button"
                         onClick={() => setShowTable((v) => !v)}
-                        className="ml-auto inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                        className="ml-auto inline-flex min-h-[38px] items-center gap-1 rounded-md px-2.5 text-[12px] text-text-muted hover:bg-surface-muted hover:text-text-primary sm:min-h-0 sm:h-6 sm:px-2 sm:text-[11px]"
                     >
                         <Table2 className="h-3 w-3" />
                         {showTable ? "Grafik" : "Tabel"}
@@ -885,7 +885,7 @@ export function DailyTable({
 }
 
 export const inputCls =
-    "h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[13px] text-text-primary outline-none focus:border-navy";
+    "h-11 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[16px] text-text-primary outline-none focus:border-navy sm:h-8 sm:px-2 sm:text-[13px]";
 
 function errorText(errs: Record<string, string>, fallback: string): string {
     return Object.values(errs)[0] ?? fallback;
@@ -1002,7 +1002,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                 <button
                     type="submit"
                     disabled={busy || form.host_name.trim() === ""}
-                    className="h-8 w-full shrink-0 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:w-auto"
+                    className="h-11 w-full shrink-0 rounded-lg bg-navy px-4 text-[14px] font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:h-8 sm:w-auto sm:px-3 sm:text-xs"
                 >
                     {busy ? "Menyimpan..." : "Simpan jadwal"}
                 </button>
@@ -1054,7 +1054,8 @@ export function LiveNowPanel({
     ];
 
     return (
-        <div className="border-b border-rose-100 bg-rose-50/50 px-4 py-3">
+        <div className="junso-fold-tabletop border-b border-rose-100 bg-rose-50/50 px-4 py-3">
+            <div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white">
                     <span className="h-1.5 w-1.5 rounded-full bg-white" />
@@ -1076,9 +1077,9 @@ export function LiveNowPanel({
                         href={s.live_url}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="ml-auto inline-flex h-7 items-center gap-1 rounded-md bg-rose-600 px-2.5 text-xs font-medium text-white hover:bg-rose-700"
+                        className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-rose-600 px-3 text-[13px] font-medium text-white hover:bg-rose-700 sm:min-h-0 sm:h-7 sm:px-2.5 sm:text-xs"
                     >
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Tonton LIVE
                     </a>
                 )}
@@ -1090,7 +1091,9 @@ export function LiveNowPanel({
                         key={k.label}
                         className={`rounded-lg border px-2.5 py-1.5 ${k.strong ? "border-rose-200 bg-surface" : "border-border-subtle bg-surface/70"}`}
                     >
-                        <p className="text-[10px] text-text-muted">{k.label}</p>
+                        <p className="text-[11px] text-text-muted sm:text-[10px]">
+                            {k.label}
+                        </p>
                         <p
                             className={`font-semibold text-text-primary tabular-nums ${k.strong ? "text-lg" : "text-[15px]"}`}
                         >
@@ -1099,7 +1102,9 @@ export function LiveNowPanel({
                     </div>
                 ))}
             </div>
+            </div>
 
+            <div>
             <ViewerChart points={s.timeline} />
 
             <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
@@ -1113,6 +1118,7 @@ export function LiveNowPanel({
                     </span>
                 )}
             </p>
+            </div>
         </div>
     );
 }

@@ -229,7 +229,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         disabled={refreshing}
                         onClick={() => void handleRefresh()}
                         title="Hitung ulang ringkasan dari data terbaru"
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary disabled:opacity-50 sm:h-9"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary disabled:opacity-50 sm:min-h-0 sm:min-w-0 sm:h-9 sm:text-[13px]"
                     >
                         <RotateCcw
                             className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -246,7 +246,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 showBriefing: active,
                             })
                         }
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:h-9"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:min-h-0 sm:h-9 sm:px-3 sm:text-[13px]"
                     >
                         <MessageSquareText className="h-3.5 w-3.5" />
                         <span>Tanya</span>
@@ -260,7 +260,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 ? "Buka ringkasan harian"
                                 : "Tutup ringkasan harian"
                         }
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-surface-muted px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-border-subtle/70 sm:h-9"
+                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-lg bg-surface-muted px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-border-subtle/70 sm:min-h-0 sm:h-9 sm:px-3 sm:text-[13px]"
                     >
                         <span>{collapsed ? "Detail" : "Tutup"}</span>
                         {collapsed ? (
@@ -285,7 +285,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 key={item.id}
                                 type="button"
                                 onClick={() => setActiveId(item.id)}
-                                className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-[12px] font-medium transition-colors duration-150 sm:h-7 ${
+                                className={`inline-flex min-h-[40px] shrink-0 items-center rounded-md px-3 text-[12.5px] font-medium transition-colors duration-150 sm:min-h-0 sm:h-7 sm:px-2.5 sm:text-[12px] ${
                                     isSelected
                                         ? "bg-navy text-white"
                                         : "border border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
@@ -337,7 +337,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                     wide
                                 />
                             ))}
-                            <div className="rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6">
+                            <div className="rounded-[10px] border border-border-subtle bg-surface p-4 text-[16px] leading-[1.55] sm:p-5 sm:text-[14px] lg:p-6">
                                 <AssistantRichText text={active.reply} />
                             </div>
                         </div>
@@ -369,7 +369,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                             prompt: q,
                                         })
                                     }
-                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:h-8"
+                                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                 >
                                     <span>{q}</span>
                                     <ArrowRight className="h-3.5 w-3.5" />

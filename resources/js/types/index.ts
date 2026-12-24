@@ -278,6 +278,8 @@ export type SharedProps = {
             can_view_reports: boolean;
             can_manage_users: boolean;
             can_manage_settings: boolean;
+            /** Pusat Panduan: welcome true untuk akun baru; release_seen versi Yang baru terakhir yang sudah tampil. */
+            guide?: { welcome: boolean; release_seen: string | null };
             /** Izin ubah data yang dimiliki (diberikan Administrator). */
             permissions?: PermissionCode[];
             /** Izin yang bisa diminta untuk peran ini. */

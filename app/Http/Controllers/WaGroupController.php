@@ -220,6 +220,11 @@ class WaGroupController extends Controller
                 'cooldown_seconds' => WhatsAppGroupBotService::GROUP_COOLDOWN_SECONDS,
                 'hourly_limit' => WhatsAppGroupBotService::HOURLY_LIMIT,
             ],
+            // Langkah sambung di hosting dengan status yang terbaca sendiri.
+            'setup' => [
+                'steps' => app(\App\Services\WaGroupSetupService::class)->checklist(),
+                'last_webhook' => app(\App\Services\WaGroupSetupService::class)->lastWebhook(),
+            ],
         ];
     }
 

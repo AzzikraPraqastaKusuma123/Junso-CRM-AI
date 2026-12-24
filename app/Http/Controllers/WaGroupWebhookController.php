@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\CrmSettingsService;
 use App\Services\WaGateway\WaGatewayFactory;
+use App\Services\WaGroupSetupService;
 use App\Services\WhatsAppGroupBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,29 +23,45 @@ class WaGroupWebhookController extends Controller
         CrmSettingsService $settings,
         WaGatewayFactory $factory,
         WhatsAppGroupBotService $bot,
+        WaGroupSetupService $setup,
     ): JsonResponse {
+        // Catatan pesan terakhir dari gerbang untuk langkah sambung: hanya nama data, tanpa isi pesan.
+        $payload = $request->all();
+        $provider = $factory->activeProvider();
+
         $secret = trim((string) $settings->get('wa_group_webhook_secret'));
         if ($secret === '') {
+            $setup->recordWebhook('secret_missing', $payload, $provider);
+
             return response()->json(['ok' => false, 'message' => 'Kunci pengaman webhook belum diisi di CRM.'], 403);
         }
         $given = (string) ($request->header('X-Webhook-Secret') ?? $request->query('secret', ''));
         if (! hash_equals($secret, $given)) {
+            $setup->recordWebhook('secret_wrong', $payload, $provider);
+
             return response()->json(['ok' => false, 'message' => 'Secret tidak cocok.'], 401);
         }
 
         // Bot mati: terima tanpa proses agar gerbang tidak mengulang kirim.
         if (! $bot->isEnabled()) {
+            $setup->recordWebhook('disabled', $payload, $provider);
+
             return response()->json(['ok' => true, 'skipped' => 'disabled']);
         }
 
         try {
-            $parsed = $factory->parse($request->all());
+            $parsed = $factory->parse($payload);
             if ($parsed === null) {
+                $setup->recordWebhook('not_group', $payload, $provider);
+
                 return response()->json(['ok' => true, 'skipped' => 'not_group']);
             }
 
-            $received = $bot->receive($parsed, $factory->activeProvider());
+            $received = $bot->receive($parsed, $provider);
+            $setup->recordWebhook($received === null ? 'duplicate' : 'received', $payload, $provider);
         } catch (Throwable) {
+            $setup->recordWebhook('error', $payload, $provider);
+
             // Jangan balas error ke gerbang agar tidak memicu pengiriman ulang beruntun.
             return response()->json(['ok' => true, 'handled' => false]);
         }

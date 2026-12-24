@@ -269,6 +269,12 @@ class NotGroupService
         return in_array($this->specialKey($task), [self::DAILY, self::CONTENT, self::VIDEO], true);
     }
 
+    /** True bila ruang murni saluran bot notifikasi otomatis (tanpa kotak ketik pesan pengguna). */
+    public function isNotificationOnlyRoom(DailyTask $task): bool
+    {
+        return in_array($this->specialKey($task), [self::DAILY, self::CONTENT], true);
+    }
+
     /**
      * Daftar ID ruang grup asisten otomatis yang aktif di DB.
      *
@@ -584,8 +590,8 @@ class NotGroupService
         [$kind, $label] = match (true) {
             str_starts_with($lower, 'laporan harian') => ['daily_report', 'Laporan Harian'],
             str_starts_with($lower, 'rekap aktivitas') => ['evening_recap', 'Rekap Sore'],
-            str_starts_with($lower, 'live ') => ['live', 'LIVE'],
-            str_starts_with($lower, 'konten ') || str_starts_with($lower, 'draf konten') || str_contains($lower, 'baru tayang') => ['content', 'Konten'],
+            str_starts_with($lower, 'live ') || str_starts_with($lower, 'analisis live') => ['live', 'LIVE'],
+            str_starts_with($lower, 'konten ') || str_starts_with($lower, 'draf konten') || str_starts_with($lower, 'analisis konten') || str_contains($lower, 'baru tayang') => ['content', 'Konten'],
             str_contains($lower, 'stok') => ['stock', 'Stok'],
             str_contains($lower, 'affiliate') => ['affiliate', 'Affiliate'],
             str_contains($lower, 'qc') => ['qc', 'QC'],

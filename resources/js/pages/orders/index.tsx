@@ -827,65 +827,77 @@ export default function OrdersIndex() {
                     </table>
                 </div>
 
-                {/* Kartu Mobile (< md) */}
-                <div className="space-y-3 md:hidden">
+                {/* Daftar Mobile (< md): satu bidang putih dengan pemisah halus (Nomor & Status -> Detail -> Total & Waktu) */}
+                <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface md:hidden">
                     {orders.data.length === 0 ? (
-                        <div className="rounded-[10px] border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="p-8 text-center text-[14px] text-text-muted">
                             Belum ada pesanan pada filter ini.
                         </div>
                     ) : (
-                        orders.data.map((order) => (
+                        <div className="divide-y divide-border-subtle">
+                        {orders.data.map((order) => (
                             <div
                                 key={order.id}
-                                className="rounded-[10px] border border-border-subtle bg-surface p-4"
+                                className="p-4"
                             >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <Link
-                                            href={`/orders/${order.id}`}
-                                            className="break-all font-mono text-xs font-semibold text-navy hover:underline"
-                                        >
-                                            {order.order_number}
-                                        </Link>
-                                        <p className="mt-0.5 text-xs font-semibold text-text-primary">
-                                            {order.buyer_name} ·{" "}
-                                            {order.items_count} barang
-                                        </p>
-                                        {order.event_name && (
-                                            <p className="mt-0.5 text-[11px] font-medium text-violet-700">
-                                                Acara: {order.event_name}
-                                            </p>
-                                        )}
-                                    </div>
+                                {/* Baris 1: Nomor pesanan + Status */}
+                                <div className="flex items-start justify-between gap-2.5">
+                                    <Link
+                                        href={`/orders/${order.id}`}
+                                        className="min-w-0 flex-1 break-all font-mono text-[14px] font-semibold text-navy hover:underline"
+                                    >
+                                        {order.order_number}
+                                    </Link>
                                     <span
-                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[12px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                     >
                                         {order.status_label}
                                     </span>
                                 </div>
-                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
-                                    <span>
+
+                                {/* Baris 2: Pembeli, jumlah item, kanal, kota, event, dan resi */}
+                                <div className="mt-2 space-y-0.5">
+                                    <p className="text-[14.5px] font-medium text-text-primary">
+                                        {order.buyer_name} ·{" "}
+                                        <span className="tabular-nums text-text-secondary">
+                                            {order.items_count} barang
+                                        </span>
+                                    </p>
+                                    <p className="text-[13px] text-text-muted">
                                         {order.channel_name} ·{" "}
                                         {order.shipping_city || "—"}
+                                    </p>
+                                    {order.event_name && (
+                                        <p className="text-[12.5px] font-medium text-navy">
+                                            Acara: {order.event_name}
+                                        </p>
+                                    )}
+                                    {order.airwaybill_number && (
+                                        <p className="break-all font-mono text-[12px] text-text-muted">
+                                            Resi: {order.airwaybill_number}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Baris 3: Waktu dan Total */}
+                                <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2 text-[13px] tabular-nums">
+                                    <span className="text-text-muted">
                                         {order.ordered_at
-                                            ? ` · ${formatDateTime(order.ordered_at)}`
-                                            : ""}
+                                            ? formatDateTime(order.ordered_at)
+                                            : "—"}
                                     </span>
                                     {canViewReports &&
                                         order.gross_amount !== null && (
-                                            <span className="tabular-nums font-semibold text-text-primary">
+                                            <span className="text-[15px] font-semibold text-text-primary">
                                                 {formatRupiah(
                                                     order.gross_amount,
                                                 )}
                                             </span>
                                         )}
                                 </div>
-                                {order.airwaybill_number && (
-                                    <p className="mt-1 break-all font-mono text-[11px] text-text-muted">
-                                        Resi: {order.airwaybill_number}
-                                    </p>
-                                )}
-                                <div className="mt-3 flex flex-wrap gap-2">
+
+                                {/* Aksi sentuh nyaman >= 44px */}
+                                <div className="mt-3.5 flex flex-wrap gap-2">
                                     {order.status_unified ===
                                         "ready_to_ship" && (
                                         <>
@@ -894,9 +906,9 @@ export default function OrdersIndex() {
                                                 onClick={() =>
                                                     setVerifyingOrder(order)
                                                 }
-                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800"
+                                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] font-medium text-navy transition-colors hover:bg-surface-muted"
                                             >
-                                                <ScanBarcode className="h-3.5 w-3.5" />
+                                                <ScanBarcode className="h-4 w-4 shrink-0" />
                                                 Cek Packing
                                             </button>
                                             <button
@@ -907,9 +919,9 @@ export default function OrdersIndex() {
                                                 onClick={() =>
                                                     handleShip(order.id)
                                                 }
-                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13.5px] font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
                                             >
-                                                <Truck className="h-3.5 w-3.5" />
+                                                <Truck className="h-4 w-4 shrink-0" />
                                                 {shippingId === order.id
                                                     ? "Memproses..."
                                                     : "Buat Resi"}
@@ -923,30 +935,31 @@ export default function OrdersIndex() {
                                                 href={order.web_order_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-navy"
+                                                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] font-medium text-navy transition-colors hover:bg-surface-muted"
                                             >
-                                                <ExternalLink className="h-3.5 w-3.5" />
+                                                <ExternalLink className="h-4 w-4 shrink-0" />
                                                 Buka di Web
                                             </a>
                                         )}
                                     {order.can_edit && (
                                         <Link
                                             href={`/orders/${order.id}?edit=1`}
-                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-purple-200 bg-purple-50/70 px-3 py-1.5 text-xs font-semibold text-purple-800"
+                                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                                         >
-                                            <Pencil className="h-3.5 w-3.5" />
+                                            <Pencil className="h-4 w-4 shrink-0" />
                                             Edit Data
                                         </Link>
                                     )}
                                     <Link
                                         href={`/orders/${order.id}`}
-                                        className="inline-flex flex-1 items-center justify-center rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                                     >
                                         Lihat Rincian
                                     </Link>
                                 </div>
                             </div>
-                        ))
+                        ))}
+                        </div>
                     )}
                 </div>
 
@@ -1474,14 +1487,16 @@ function ManualOrderModal({
                                     form.setData("buyer_phone", e.target.value)
                                 }
                                 placeholder="0812..."
-                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                inputMode="tel"
+                                autoComplete="tel"
+                                className="min-h-[44px] w-full rounded-lg border border-border-subtle px-3 py-2 text-[16px] sm:min-h-0 sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            <label className="mb-1 block text-[13.5px] font-medium text-text-primary sm:text-xs sm:font-semibold">
                                 {isOfflineEvent
                                     ? "Lokasi / Kota Event"
                                     : "Kota Tujuan"}
@@ -1495,11 +1510,11 @@ function ManualOrderModal({
                                     )
                                 }
                                 placeholder="Jakarta Selatan"
-                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                className="min-h-[44px] w-full rounded-lg border border-border-subtle px-3 py-2 text-[16px] sm:min-h-0 sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            <label className="mb-1 block text-[13.5px] font-medium text-text-primary sm:text-xs sm:font-semibold">
                                 {isOfflineEvent
                                     ? "Catatan / Nama SPG (Opsional)"
                                     : "No. Resi (Opsional)"}
@@ -1511,7 +1526,7 @@ function ManualOrderModal({
                                         form.setData("notes", e.target.value)
                                     }
                                     placeholder="Booth A12 / Promo bundle"
-                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                    className="min-h-[44px] w-full rounded-lg border border-border-subtle px-3 py-2 text-[16px] sm:min-h-0 sm:text-[13px] outline-none focus:border-navy"
                                 />
                             ) : (
                                 <input
@@ -1523,24 +1538,24 @@ function ManualOrderModal({
                                         )
                                     }
                                     placeholder="SPX / J&T / Resi"
-                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                    className="min-h-[44px] w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[16px] sm:min-h-0 sm:text-[13px] outline-none focus:border-navy"
                                 />
                             )}
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-2 pt-2">
+                    <div className="flex flex-wrap justify-end gap-2 pt-3">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg border border-border-subtle px-4 text-[14.5px] font-medium text-text-secondary hover:bg-surface-muted hover:text-text-primary sm:min-h-0 sm:h-10 sm:flex-none sm:text-[13.5px]"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             disabled={form.processing}
-                            className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg bg-navy px-5 text-[14.5px] font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:min-h-0 sm:h-10 sm:flex-none sm:text-[13.5px]"
                         >
                             {form.processing ? "Menyimpan..." : "Simpan Order"}
                         </button>
