@@ -30,12 +30,12 @@ use Throwable;
 
 /**
  * Grup NOT khusus yang bekerja otomatis:
- * - "Laporan Harian Junso": ringkasan bisnis kemarin tiap pagi pukul 08.00 WIB.
- * - "Laporan Konten dan Live": link konten yang tayang dan LIVE yang mulai atau selesai, langsung saat terjadi.
- * - "Konten Video Baru": video yang dikirim di grup menjadi draf Content Planner.
+ * - "Asisten Junso": satu saluran terpadu notifikasi & laporan otomatis (LIVE mulai/selesai + analisis,
+ *   konten baru tayang lintas TikTok/IG/FB/Threads/Shopee + analisis, konten video baru / draf / gagal tayang,
+ *   aktivitas stok/QC/affiliate, serta Laporan Harian 08.00 WIB dan Rekap Sore 18.00 WIB).
  * - "Masalah Teknis": grup chat khusus antara Admin (Staf IT), Owner, dan Karyawan untuk melaporkan kendala teknis (tanpa pesan bot otomatis).
- * Grup memakai ruang grup NOT biasa, jadi anggota diatur Administrator lewat menu grup yang sudah ada.
- * Grup ini tidak bisa dihapus.
+ * Grup Laporan Konten dan Live serta Konten Video Baru sudah digabungkan ke Asisten Junso agar daftar grup tetap ringkas.
+ * Grup khusus tidak bisa dihapus.
  */
 class NotGroupService
 {
@@ -43,25 +43,19 @@ class NotGroupService
 
     public const DAILY = 'laporan_harian';
 
+    /** @deprecated Digabungkan ke self::DAILY (Asisten Junso). */
     public const CONTENT = 'konten_live';
 
+    /** @deprecated Digabungkan ke self::DAILY (Asisten Junso). */
     public const VIDEO = 'konten_video';
 
     public const IT = 'maintenance_it';
 
-    /** Urutan pembuatan: Laporan Harian Junso dibuat paling awal. */
+    /** Urutan pembuatan: Asisten Junso dibuat paling awal, diikuti Masalah Teknis. */
     public const GROUPS = [
         self::DAILY => [
             'title' => 'Asisten Junso',
-            'description' => 'Ruang Asisten Junso: kirim otomatis notifikasi & link LIVE dan konten video baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian pagi 08.00 WIB dan sore 18.00 WIB.',
-        ],
-        self::CONTENT => [
-            'title' => 'Laporan Konten dan Live',
-            'description' => 'Link konten yang baru tayang di TikTok, Instagram, Facebook, dan Threads, serta LIVE yang mulai dan ringkasan LIVE yang selesai, masuk otomatis ke sini.',
-        ],
-        self::VIDEO => [
-            'title' => 'Konten Video Baru',
-            'description' => 'Kirim video konten yang sudah jadi di sini. Tiap video otomatis menjadi draf di Content Planner, menunggu APPROVED, lalu bisa dijadwalkan lewat Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.',
+            'description' => 'Saluran terpadu Asisten Junso: notifikasi & link LIVE, konten baru tayang lintas TikTok, Instagram, Facebook, Threads, dan Shopee beserta analisisnya, kabar konten video baru dan gagal tayang, aktivitas penting (stok, QC, affiliate), serta laporan harian 08.00 WIB dan rekap sore 18.00 WIB.',
         ],
         self::IT => [
             'title' => 'Masalah Teknis',
@@ -101,6 +95,90 @@ class NotGroupService
         $this->migrateItRoomToMasalahTeknis();
         $this->ensureMasalahTeknisHumanOnly();
         $this->ensureDailyRenamedAsistenJunso();
+        $this->mergeLegacyContentAndVideoRoomsIntoAsistenJunso();
+    }
+
+    /**
+     * Gabungkan 1x ruang grup lama "Laporan Konten dan Live" dan "Konten Video Baru"
+     * ke dalam "Asisten Junso" agar seluruh notifikasi LIVE, konten, dan video berada di satu ruang.
+     * Pesan lama dan catatan impor video dipindahkan ke Asisten Junso sebelum ruang lama dihapus.
+     */
+    private function mergeLegacyContentAndVideoRoomsIntoAsistenJunso(): void
+    {
+        $daily = $this->room(self::DAILY);
+        if ($daily === null) {
+            return;
+        }
+
+        $legacyIds = array_values(array_filter(array_unique([
+            (int) CrmSetting::get($this->settingKey(self::CONTENT)),
+            (int) CrmSetting::get($this->settingKey(self::VIDEO)),
+        ]), fn (int $id): bool => $id > 0 && $id !== (int) $daily->id));
+
+        $legacyByTitle = DailyTask::query()
+            ->where('room_kind', DailyTask::KIND_GROUP)
+            ->where('id', '!=', $daily->id)
+            ->whereIn('title', ['Laporan Konten dan Live', 'Konten Video Baru'])
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $allLegacyIds = array_values(array_unique([...$legacyIds, ...$legacyByTitle]));
+        if ($allLegacyIds === [] && CrmSetting::get('not_group_merged_content_video_into_daily_v1') === '1') {
+            return;
+        }
+
+        $existingBodies = DailyTaskMessage::query()
+            ->where('daily_task_id', $daily->id)
+            ->pluck('message')
+            ->map(fn ($m): string => trim((string) $m))
+            ->flip()
+            ->all();
+
+        foreach ($allLegacyIds as $legacyId) {
+            $legacy = DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->find($legacyId);
+            if ($legacy === null) {
+                continue;
+            }
+
+            if (Schema::hasTable('not_video_imports')) {
+                NotVideoImport::query()
+                    ->where('daily_task_id', $legacy->id)
+                    ->update(['daily_task_id' => $daily->id]);
+            }
+
+            $messages = DailyTaskMessage::query()
+                ->where('daily_task_id', $legacy->id)
+                ->orderBy('id')
+                ->get();
+
+            foreach ($messages as $msg) {
+                $body = trim((string) $msg->message);
+                $hasAttachment = ! empty($msg->attachment_path);
+                if (! $hasAttachment && $body !== '' && isset($existingBodies[$body])) {
+                    $msg->delete();
+
+                    continue;
+                }
+
+                $msg->forceFill(['daily_task_id' => $daily->id])->save();
+                if ($body !== '') {
+                    $existingBodies[$body] = true;
+                }
+            }
+
+            $legacy->recipients()->detach();
+            $legacy->reads()->delete();
+            $legacy->delete();
+        }
+
+        $daily->forceFill([
+            'description' => self::GROUPS[self::DAILY]['description'],
+        ])->save();
+
+        CrmSetting::set($this->settingKey(self::CONTENT), null);
+        CrmSetting::set($this->settingKey(self::VIDEO), null);
+        CrmSetting::set('not_group_merged_content_video_into_daily_v1', '1');
     }
 
     /**
@@ -222,6 +300,10 @@ class NotGroupService
 
     public function room(string $key): ?DailyTask
     {
+        if (in_array($key, [self::CONTENT, self::VIDEO], true)) {
+            $key = self::DAILY;
+        }
+
         $id = (int) CrmSetting::get($this->settingKey($key));
 
         return $id > 0 ? DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->find($id) : null;
@@ -266,13 +348,13 @@ class NotGroupService
     /** True bila ruang adalah grup asisten otomatis (memakai kartu Asisten). */
     public function isAssistantRoom(DailyTask $task): bool
     {
-        return in_array($this->specialKey($task), [self::DAILY, self::CONTENT, self::VIDEO], true);
+        return $this->specialKey($task) === self::DAILY;
     }
 
     /** True bila ruang murni saluran bot notifikasi otomatis (tanpa kotak ketik pesan pengguna). */
     public function isNotificationOnlyRoom(DailyTask $task): bool
     {
-        return in_array($this->specialKey($task), [self::DAILY, self::CONTENT], true);
+        return $this->specialKey($task) === self::DAILY;
     }
 
     /**
@@ -282,15 +364,9 @@ class NotGroupService
      */
     public function assistantRoomIds(): array
     {
-        $ids = [];
-        foreach ([self::DAILY, self::CONTENT, self::VIDEO] as $key) {
-            $id = (int) CrmSetting::get($this->settingKey($key));
-            if ($id > 0) {
-                $ids[] = $id;
-            }
-        }
+        $id = (int) CrmSetting::get($this->settingKey(self::DAILY));
 
-        return array_values(array_unique($ids));
+        return $id > 0 ? [$id] : [];
     }
 
     /** Jenis ikon profil ruang grup untuk UI NOT & Chat Tim. */
@@ -303,8 +379,6 @@ class NotGroupService
         return match ($this->specialKey($task)) {
             self::DAILY => 'daily_assistant',
             self::IT => 'tech_support',
-            self::CONTENT => 'content_live',
-            self::VIDEO => 'content_video',
             default => 'custom_group',
         };
     }
@@ -314,8 +388,6 @@ class NotGroupService
     {
         return match ($this->specialKey($task)) {
             self::DAILY => 'Asisten Junso',
-            self::CONTENT => 'Asisten Konten & LIVE',
-            self::VIDEO => 'Asisten Konten Video',
             default => null,
         };
     }
@@ -326,10 +398,8 @@ class NotGroupService
         $owners = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Owner);
         $admins = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Administrator);
 
-        $contentTeam = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Karyawan && $u->hasPermission(Permission::ContentPlannerManage));
         [$creator, $members] = match ($key) {
             self::DAILY => [$owners->first() ?? $admins->first(), $users],
-            self::CONTENT, self::VIDEO => [$owners->first() ?? $admins->first(), $owners->merge($contentTeam)],
             default => [$admins->first() ?? $owners->first(), $users],
         };
         if ($creator === null) {
@@ -360,12 +430,12 @@ class NotGroupService
     }
 
     /**
-     * Jadikan video baru di grup "Konten Video Baru" sebagai draf Content Planner.
+     * Jadikan video baru di ruang Asisten Junso (jika ada lampiran video) sebagai draf Content Planner.
      * Draf menunggu APPROVED seperti konten lain; tidak ada yang otomatis dijadwalkan.
      */
     public function importVideos(): int
     {
-        $room = $this->room(self::VIDEO);
+        $room = $this->room(self::DAILY);
         if ($room === null) {
             return 0;
         }
@@ -455,7 +525,7 @@ class NotGroupService
         }
 
         $import->forceFill(['status' => NotVideoImport::IMPORTED, 'content_planner_item_id' => $item->id, 'error' => null])->save();
-        $posted = $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.");
+        $posted = $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang akan masuk langsung ke Asisten Junso.");
         app(ActivityService::class)->record(
             actor: null,
             module: 'NOT',
@@ -591,7 +661,7 @@ class NotGroupService
             str_starts_with($lower, 'laporan harian') => ['daily_report', 'Laporan Harian'],
             str_starts_with($lower, 'rekap aktivitas') => ['evening_recap', 'Rekap Sore'],
             str_starts_with($lower, 'live ') || str_starts_with($lower, 'analisis live') => ['live', 'LIVE'],
-            str_starts_with($lower, 'konten ') || str_starts_with($lower, 'draf konten') || str_starts_with($lower, 'analisis konten') || str_contains($lower, 'baru tayang') => ['content', 'Konten'],
+            str_starts_with($lower, 'konten ') || str_starts_with($lower, 'draf konten') || str_starts_with($lower, 'analisis konten') || str_starts_with($lower, 'gagal tayang') || str_starts_with($lower, 'video "') || str_contains($lower, 'baru tayang') => ['content', 'Konten'],
             str_contains($lower, 'stok') => ['stock', 'Stok'],
             str_contains($lower, 'affiliate') => ['affiliate', 'Affiliate'],
             str_contains($lower, 'qc') => ['qc', 'QC'],

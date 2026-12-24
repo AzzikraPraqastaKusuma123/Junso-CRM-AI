@@ -9,6 +9,7 @@ use App\Models\AffiliateScreening;
 use App\Models\AffiliateSubmission;
 use App\Models\Channel;
 use App\Models\ContentPlannerItem;
+use App\Models\ContentPlannerVideo;
 use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\DailyTask;
@@ -53,102 +54,16 @@ class NotReportService
     ) {}
 
     /* ---------------------------------------------------------------------
-     | Laporan Konten dan Live
+     | Laporan Konten dan Live (digabungkan ke ruang Asisten Junso)
      * ------------------------------------------------------------------- */
 
     /**
-     * Kirim link konten yang baru tayang dan kabar LIVE ke grup Laporan Konten dan Live.
-     * Hanya kejadian setelah grup dibuat, dan tiap kejadian hanya sekali.
+     * Seluruh kabar LIVE, konten baru tayang, draf TikTok, gagal tayang, dan konten video baru
+     * kini digabungkan langsung ke ruang Asisten Junso (DAILY) agar tidak terpecah menjadi banyak grup.
      */
     public function contentFeed(): int
     {
-        $room = $this->groups->room(NotGroupService::CONTENT);
-        if ($room === null) {
-            return 0;
-        }
-        $since = Carbon::parse($room->created_at)->max(now()->subDays(2));
-        $sent = 0;
-
-        // TikTok dari sinkron Konten TikTok: mencakup video yang diposting dari HP maupun dari Jadwal AI.
-        $tiktok = ContentPost::query()->where('platform', 'tiktok')->whereNotNull('url')
-            ->where('posted_at', '>=', $since)->orderBy('posted_at')->limit(self::FEED_BATCH)->get();
-        foreach ($tiktok as $c) {
-            if ($this->mark('k_tiktok', $c->id, 'tayang')) {
-                $this->groups->post($room, 'Konten baru tayang di TikTok'.$this->at($c->posted_at).': "'.Str::limit((string) $c->title, 120).'". '.$c->url);
-                $sent++;
-            }
-        }
-
-        // Instagram, Facebook, dan Threads dari mesin posting. TikTok dilewati karena sudah masuk dari sinkron di atas.
-        $posts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::PUBLISHED)
-            ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
-        foreach ($posts as $p) {
-            if ($this->mark('k_video', $p->id, 'tayang')) {
-                $fromGroup = NotVideoImport::query()->where('content_planner_item_id', $p->content_planner_item_id)->exists() ? ' Video dari grup Konten Video Baru.' : '';
-                $this->groups->post($room, "Konten baru tayang di {$p->label()}".$this->at($p->published_at).': "'.Str::limit((string) ($p->item?->title ?? 'Konten'), 120).'".'.($p->post_url ? ' '.$p->post_url : '').$fromGroup);
-                $sent++;
-            }
-        }
-        $broadcasts = SocialBroadcast::query()->where('status', SocialBroadcast::PUBLISHED)->where('kind', SocialBroadcast::KIND_CONTENT)
-            ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
-        foreach ($broadcasts as $b) {
-            if ($this->mark('k_siaran', $b->id, 'tayang')) {
-                $this->groups->post($room, ucfirst($b->format)." baru tayang di {$b->label()}".$this->at($b->published_at).': "'.Str::limit((string) $b->title, 120).'".'.($b->post_url ? ' '.$b->post_url : ''));
-                $sent++;
-            }
-        }
-
-        // Draf dari Upload Konten yang sudah masuk kotak draf aplikasi TikTok: host yang memposting.
-        $drafts = SocialBroadcast::query()->where('status', SocialBroadcast::PUBLISHED)->where('platform', SocialPost::TIKTOK)
-            ->where('format', SocialBroadcast::DRAF)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
-        foreach ($drafts as $b) {
-            if ($this->mark('k_siaran', $b->id, 'draf')) {
-                $this->groups->post($room, 'Draf baru masuk kotak draf TikTok'.$this->at($b->published_at).': "'.Str::limit((string) ($b->title ?: 'Konten'), 120).'". Host tinggal menambah musik lalu memposting dari aplikasi TikTok.');
-                $sent++;
-            }
-        }
-
-        // Upload yang gagal tayang. Tiap percobaan yang gagal dikabarkan sekali.
-        $failedPosts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::FAILED)
-            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
-        foreach ($failedPosts as $p) {
-            if ($this->mark('k_video', $p->id, 'gagal-'.(int) $p->attempts)) {
-                $this->groups->post($room, $this->failedText($p->label(), (string) ($p->item?->title ?? 'Konten'), $p->last_error));
-                $sent++;
-            }
-        }
-        $failedBroadcasts = SocialBroadcast::query()->where('status', SocialBroadcast::FAILED)->where('kind', SocialBroadcast::KIND_CONTENT)
-            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
-        foreach ($failedBroadcasts as $b) {
-            if ($this->mark('k_siaran', $b->id, 'gagal-'.(int) $b->attempts)) {
-                $this->groups->post($room, $this->failedText($b->label(), (string) ($b->title ?: 'Konten'), $b->last_error));
-                $sent++;
-            }
-        }
-
-        // LIVE yang sedang berjalan.
-        $started = LiveSession::query()->where('is_live', true)->where('started_at', '>=', $since)->orderBy('started_at')->limit(self::FEED_BATCH)->get();
-        foreach ($started as $l) {
-            if ($this->mark('k_live', $l->id, 'mulai')) {
-                $this->groups->post($room, "LIVE dimulai di {$this->platform($l->platform)}".$this->at($l->started_at).": {$l->host_name}".($l->title ? ', "'.Str::limit((string) $l->title, 100).'"' : '').'.'.($l->live_url ? ' '.$l->live_url : ''));
-                $sent++;
-            }
-        }
-
-        // LIVE yang sudah selesai: ringkasan angka.
-        $ended = LiveSession::query()->where('is_live', false)->whereNotNull('ended_at')->where('ended_at', '>=', $since)
-            ->orderBy('ended_at')->limit(self::FEED_BATCH)->get();
-        foreach ($ended as $l) {
-            if ($this->mark('k_live', $l->id, 'selesai')) {
-                $minutes = max(0, (int) round($l->started_at->diffInMinutes($l->ended_at)));
-                $this->groups->post($room, "LIVE selesai di {$this->platform($l->platform)}: {$l->host_name}".($l->title ? ', "'.Str::limit((string) $l->title, 100).'"' : '').'. '
-                    .'Durasi '.$this->duration($minutes).', penonton '.$this->num((int) $l->viewers_total).((int) $l->peak_viewers > 0 ? ', puncak '.$this->num((int) $l->peak_viewers) : '')
-                    .', like '.$this->num((int) $l->likes_count).', follower baru '.$this->num((int) $l->new_followers).'.'.($l->live_url ? ' '.$l->live_url : ''));
-                $sent++;
-            }
-        }
-
-        return $sent;
+        return $this->dailyLiveFeed();
     }
 
     /* ---------------------------------------------------------------------
@@ -315,9 +230,12 @@ class NotReportService
             }
             if ($this->mark('h_video', $p->id, 'tayang')) {
                 $title = Str::limit((string) ($p->item?->title ?? 'Konten JUNSO'), 120);
+                $fromDraft = NotVideoImport::query()->where('content_planner_item_id', $p->content_planner_item_id)->exists()
+                    ? ' (video dari draf NOT)'
+                    : '';
                 $lines = [
                     "Konten Baru Tayang · {$p->label()}".$this->at($p->published_at),
-                    '"'.$title.'"',
+                    '"'.$title.'"'.$fromDraft,
                     "Analisis Konten: Konten baru tayang di {$p->label()} — pantau jangkauan, komentar awal, dan klik profil dalam 2 jam pertama.",
                 ];
                 if ($p->post_url) {
@@ -375,6 +293,75 @@ class NotReportService
                     "Draf video siap posting di TikTok: \"".Str::limit($title, 90).'"',
                 );
                 $sent++;
+            }
+        }
+
+        // 4b. Upload / jadwal konten gagal tayang (digabungkan dari Laporan Konten dan Live).
+        $failedPosts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::FAILED)
+            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($failedPosts as $p) {
+            if ($this->mark('h_video_fail', $p->id, 'gagal-'.(int) $p->attempts)) {
+                $title = (string) ($p->item?->title ?? 'Konten');
+                $msg = $this->groups->post($room, $this->failedText($p->label(), $title, $p->last_error));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    "Gagal tayang di {$p->label()}: \"".Str::limit($title, 80).'"',
+                );
+                $sent++;
+            }
+        }
+        $failedBroadcasts = SocialBroadcast::query()->where('status', SocialBroadcast::FAILED)->where('kind', SocialBroadcast::KIND_CONTENT)
+            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($failedBroadcasts as $b) {
+            if ($this->mark('h_siaran_fail', $b->id, 'gagal-'.(int) $b->attempts)) {
+                $title = (string) ($b->title ?: 'Konten');
+                $msg = $this->groups->post($room, $this->failedText($b->label(), $title, $b->last_error));
+                $this->notifyAssistant(
+                    $room,
+                    $msg,
+                    'not.assistant.content',
+                    "Gagal tayang di {$b->label()}: \"".Str::limit($title, 80).'"',
+                );
+                $sent++;
+            }
+        }
+
+        // 4c. Konten video baru yang diunggah di Content Planner / Upload Konten (digabungkan dari Konten Video Baru).
+        if (Schema::hasTable('content_planner_videos')) {
+            $importedItemIds = Schema::hasTable('not_video_imports')
+                ? NotVideoImport::query()->whereNotNull('content_planner_item_id')->pluck('content_planner_item_id')->all()
+                : [];
+            $newVideos = ContentPlannerVideo::query()
+                ->with('item:id,title,creator_name')
+                ->where('created_at', '>=', $since)
+                ->when($importedItemIds !== [], fn ($q) => $q->whereNotIn('content_planner_item_id', $importedItemIds))
+                ->orderBy('created_at')
+                ->limit(self::FEED_BATCH)
+                ->get();
+            foreach ($newVideos as $vid) {
+                if ($this->mark('h_planner_video', $vid->id, 'baru')) {
+                    $title = Str::limit((string) ($vid->item?->title ?: $vid->original_name ?: 'Konten Video Baru'), 120);
+                    $uploader = $vid->uploaded_by
+                        ? (string) (User::query()->whereKey($vid->uploaded_by)->value('name') ?: $vid->item?->creator_name ?: 'Tim')
+                        : (string) ($vid->item?->creator_name ?: 'Tim');
+                    $fileName = Str::limit((string) ($vid->original_name ?: basename((string) $vid->path)), 80);
+                    $lines = [
+                        'Konten Video Baru · Content Planner'.$this->at($vid->created_at),
+                        '"'.$title.'"',
+                        "File: {$fileName} (diunggah oleh {$uploader})",
+                        'Status: Draf video baru siap dicek dan dijadwalkan di menu Jadwal Konten atau Upload Konten.',
+                    ];
+                    $msg = $this->groups->post($room, implode("\n", $lines));
+                    $this->notifyAssistant(
+                        $room,
+                        $msg,
+                        'not.assistant.content',
+                        "Konten video baru diunggah ({$uploader}): \"".Str::limit($title, 80).'"',
+                    );
+                    $sent++;
+                }
             }
         }
 

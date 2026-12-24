@@ -87,6 +87,10 @@ class CrmSettingsService
         'wa_group_reply_mode' => ['services.wa_group.reply_mode', 'string'], // mention_or_question | all
         'wa_group_trigger_word' => ['services.wa_group.trigger_word', 'string'],
         'wa_group_webhook_secret' => ['services.wa_group.webhook_secret', 'string'],
+        // Sakelar mesin posting otomatis. Sengaja tidak memakai .env sebagai nilai awal; lihat App\Support\RuntimeSettings.
+        'social_publish_enabled' => ['services.social_publish.switch', 'bool'],
+        // Domain khusus formulir affiliate, misalnya form.junso.id.
+        'public_form_host' => ['services.public_forms.host', 'string'],
     ];
 
     public function get(string $key): mixed
@@ -103,7 +107,7 @@ class CrmSettingsService
 
         if ($cast === 'bool') {
             if ($val === null) {
-                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled', 'wa_group_enabled', 'meta_capi_enabled'], true);
+                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled', 'wa_group_enabled', 'meta_capi_enabled', 'social_publish_enabled'], true);
             }
 
             return filter_var($val, FILTER_VALIDATE_BOOL);

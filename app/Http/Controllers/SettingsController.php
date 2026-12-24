@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
 use App\Models\Channel;
+use App\Models\CrmSetting;
 use App\Services\AccurateApiService;
 use App\Services\ApiConnectionMonitorService;
 use App\Services\Channels\ShopeeAdapter;
@@ -12,12 +13,15 @@ use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\Social\MetaConnectionService;
+use App\Services\Social\SocialPublishService;
 use App\Services\Social\ThreadsConnectionService;
 use App\Services\TikTokContentService;
+use App\Support\RuntimeSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -49,6 +53,13 @@ class SettingsController extends Controller
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
             'accurateApi' => $accurateApi->status(),
+            'socialPublish' => [
+                'active' => SocialPublishService::enabledHere(),
+                'from_env' => (bool) config('services.social_publish.enabled_from_env'),
+                'production' => app()->isProduction(),
+                'app_host' => RuntimeSettings::appHost(),
+                'locked_host' => (string) (CrmSetting::get(RuntimeSettings::PUBLISH_HOST) ?? ''),
+            ],
             'marketplaceWarehouse' => [
                 'tiktok' => [
                     'shop_connected' => $tiktokChannel !== null && (string) $tiktokChannel->access_token !== '' && (string) $tiktokChannel->external_shop_id !== '',
@@ -145,6 +156,8 @@ class SettingsController extends Controller
             'accurate_host' => ['nullable', 'url', 'max:255'],
             'accurate_db_id' => ['nullable', 'string', 'max:80'],
             'accurate_db_name' => ['nullable', 'string', 'max:120'],
+            'social_publish_enabled' => ['nullable', 'boolean'],
+            'public_form_host' => ['nullable', 'string', 'max:190', 'regex:/^(https?:\/\/)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\/?$/i'],
             'clear_secrets' => ['nullable', 'array'],
             'clear_secrets.*' => ['string', 'in:'.implode(',', CrmSettingsService::SECRET_KEYS)],
         ]);
@@ -165,7 +178,15 @@ class SettingsController extends Controller
         unset($validated['assistant_avatar_path']);
         $validated['shopee_env'] = 'production';
         $validated['tiktok_env'] = 'production';
+
+        $this->guardPublicFormHost($request, $validated);
+        $publishHost = $this->guardSocialPublish($settings, $validated);
+
+        $request->attributes->set('activity_message', $this->describeChanges($settings, $validated, $toClear));
         $settings->update($validated);
+        if ($publishHost !== false) {
+            CrmSetting::set(RuntimeSettings::PUBLISH_HOST, $publishHost);
+        }
 
         try {
             app(ApiConnectionMonitorService::class)->syncAlerts(notifyUsers: false);
@@ -188,6 +209,105 @@ class SettingsController extends Controller
         }
 
         return back()->with('success', 'Pengaturan Hub Omnichannel dan AI berhasil disimpan. Kanal yang sudah terhubung disegarkan otomatis di latar belakang.');
+    }
+
+    /**
+     * Domain formulir affiliate disimpan tanpa http dan garis miring. Alamat CRM sendiri ditolak,
+     * karena di domain formulir semua halaman selain formulir ditutup 404, termasuk halaman ini.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function guardPublicFormHost(Request $request, array &$validated): void
+    {
+        if (! array_key_exists('public_form_host', $validated)) {
+            return;
+        }
+
+        $host = RuntimeSettings::normalizeHost((string) ($validated['public_form_host'] ?? ''));
+        if ($host !== '' && RuntimeSettings::isOwnHost($host, $request->getHost())) {
+            throw ValidationException::withMessages([
+                'public_form_host' => 'Domain formulir tidak boleh sama dengan alamat CRM. Pakai domain lain, misalnya form.junso.id.',
+            ]);
+        }
+
+        $validated['public_form_host'] = $host === '' ? null : $host;
+    }
+
+    /**
+     * Sakelar posting otomatis hanya bisa dinyalakan di server hosting, lalu dikunci ke alamat server itu.
+     * Salinan database di laptop tidak ikut memposting walau sakelarnya tercatat menyala.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return string|null|false alamat server untuk dikunci, null untuk melepas kunci, false bila tidak berubah
+     */
+    private function guardSocialPublish(CrmSettingsService $settings, array $validated): string|null|false
+    {
+        if (! array_key_exists('social_publish_enabled', $validated)) {
+            return false;
+        }
+
+        $before = (bool) $settings->get('social_publish_enabled');
+        $after = (bool) $validated['social_publish_enabled'];
+
+        if (! $after) {
+            return null;
+        }
+
+        $host = RuntimeSettings::appHost();
+        if (! app()->isProduction() || $host === '') {
+            if (! $before) {
+                throw ValidationException::withMessages([
+                    'social_publish_enabled' => 'Posting otomatis hanya bisa dinyalakan di server hosting, supaya CRM di laptop tidak ikut memposting.',
+                ]);
+            }
+
+            return false;
+        }
+
+        return $host;
+    }
+
+    /**
+     * Catatan Riwayat Aktivitas: nama pengaturan yang berubah saja, tanpa nilainya.
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  list<string>  $cleared
+     */
+    private function describeChanges(CrmSettingsService $settings, array $validated, array $cleared): string
+    {
+        $before = $settings->all();
+        $names = [];
+
+        foreach ($validated as $key => $value) {
+            if (! array_key_exists($key, $before)) {
+                continue;
+            }
+
+            if (in_array($key, CrmSettingsService::SECRET_KEYS, true)) {
+                $names[] = $key.(in_array($key, $cleared, true) ? ' dihapus' : ' diganti');
+
+                continue;
+            }
+
+            $old = is_bool($before[$key]) ? ($before[$key] ? '1' : '0') : trim((string) $before[$key]);
+            $new = is_bool($value) ? ($value ? '1' : '0') : trim((string) ($value ?? ''));
+            if (is_bool($before[$key])) {
+                $new = filter_var($value, FILTER_VALIDATE_BOOL) ? '1' : '0';
+            }
+
+            if ($old !== $new) {
+                $names[] = $key;
+            }
+        }
+
+        if ($names === []) {
+            return 'Menyimpan Setelan API tanpa perubahan.';
+        }
+
+        $shown = array_slice($names, 0, 12);
+        $rest = count($names) - count($shown);
+
+        return 'Memperbarui Setelan API: '.implode(', ', $shown).($rest > 0 ? " dan {$rest} lainnya" : '').'.';
     }
 
     /** Cek koneksi & tarik daftar gudang resmi TikTok Shop (`GET /logistics/202309/warehouses`). */

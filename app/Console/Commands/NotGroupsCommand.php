@@ -49,8 +49,7 @@ class NotGroupsCommand extends Command
         }
 
         $this->info('Video masuk Content Planner: '.$groups->importVideos());
-        $this->info('Kabar konten dan LIVE terkirim: '.$reports->contentFeed());
-        $this->info('Asisten Harian (LIVE, konten & aktivitas) terkirim: '.$reports->dailyLiveFeed());
+        $this->info('Asisten Junso (LIVE, konten, video baru & aktivitas) terkirim: '.$reports->dailyLiveFeed());
 
         return self::SUCCESS;
     }

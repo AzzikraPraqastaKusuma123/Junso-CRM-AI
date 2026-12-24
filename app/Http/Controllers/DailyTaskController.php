@@ -668,6 +668,7 @@ class DailyTaskController extends Controller
         abort_if($room === null, 404);
 
         $room->load($relations);
+        app(NotGroupService::class)->syncExistingGroupNames();
         $this->markTaskReadForUser($room, $user->id);
 
         $customGroups = DailyTask::query()

@@ -68,6 +68,8 @@ class NotAppAndroidNotificationTest extends TestCase
         $this->assertSame('Tolong cek stok hari ini', $forBudi['items'][0]['body']);
         $this->assertSame('/tasks?app=not&task='.$room->id, $forBudi['items'][0]['url']);
         $this->assertSame($room->id, $forBudi['items'][0]['room_id']);
+        $this->assertTrue((bool) $forBudi['items'][0]['can_reply']);
+        $this->assertFalse((bool) $forBudi['items'][0]['is_bot']);
 
         // Pengirim tidak menerima pesannya sendiri, dan orang di luar chat tidak melihat apa pun.
         $this->assertSame([], $this->poll($this->owner, $start)['items']);
@@ -104,6 +106,23 @@ class NotAppAndroidNotificationTest extends TestCase
         // Administrator tidak memakai aplikasi NOT.
         $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
         $this->actingAs($admin)->getJson('/not-app/notifications')->assertForbidden();
+    }
+
+    public function test_asisten_junso_notifications_are_marked_read_only_and_bot(): void
+    {
+        $groups = app(\App\Services\Not\NotGroupService::class);
+        $groups->ensure();
+        $daily = $groups->room(\App\Services\Not\NotGroupService::DAILY);
+        $this->assertNotNull($daily);
+
+        $start = $this->poll($this->budi);
+        $groups->post($daily, "LIVE Dimulai · TikTok\nHost: Neneng");
+
+        $forBudi = $this->poll($this->budi, $start);
+        $this->assertCount(1, $forBudi['items']);
+        $this->assertSame('Asisten Junso', $forBudi['items'][0]['title']);
+        $this->assertFalse((bool) $forBudi['items'][0]['can_reply']);
+        $this->assertTrue((bool) $forBudi['items'][0]['is_bot']);
     }
 
     public function test_guest_is_rejected(): void

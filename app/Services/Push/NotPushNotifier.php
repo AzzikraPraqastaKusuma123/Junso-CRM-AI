@@ -296,6 +296,8 @@ class NotPushNotifier
                     },
                     'sender' => $sender,
                     'id' => 'msg-'.$first->id,
+                    'can_reply' => ! $groups->isNotificationOnlyRoom($task),
+                    'is_bot' => $isBotBucket,
                 ],
             ];
         }

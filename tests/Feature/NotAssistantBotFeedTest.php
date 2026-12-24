@@ -60,10 +60,10 @@ class NotAssistantBotFeedTest extends TestCase
         $groups->ensure();
         $daily = $groups->room(NotGroupService::DAILY);
         $tech = $groups->room(NotGroupService::IT);
-        $video = $groups->room(NotGroupService::VIDEO);
         $this->assertNotNull($daily);
         $this->assertNotNull($tech);
-        $this->assertNotNull($video);
+        $this->assertSame($daily->id, $groups->room(NotGroupService::CONTENT)->id);
+        $this->assertSame($daily->id, $groups->room(NotGroupService::VIDEO)->id);
 
         LiveSession::query()->create([
             'platform' => 'tiktok',
@@ -109,7 +109,6 @@ class NotAssistantBotFeedTest extends TestCase
         $this->assertFalse((bool) $dailyPayload['can_chat']);
         $this->assertFalse((bool) $techPayload['is_notification_only']);
         $this->assertTrue((bool) $techPayload['can_chat']);
-        $this->assertFalse($groups->isNotificationOnlyRoom($video));
 
         $insights = $page['assistantInsights'];
         $this->assertSame(1, $insights['live']['sessions_7d']);

@@ -101,13 +101,7 @@ if (
 createInertiaApp({
     title: (title) => {
         if (title && title.includes("JUNSO Official")) return title;
-        if (
-            isNotAppMode() &&
-            /^\/(tasks|account)/.test(window.location.pathname)
-        ) {
-            return title ? `${title} — NOT Junso` : "NOT Junso";
-        }
-        return title ? `${title} — CRM Junso` : "CRM Junso";
+        return "CRM Junso";
     },
     layout: (name) => {
         if (name.startsWith("auth/") || name.startsWith("public/")) {
