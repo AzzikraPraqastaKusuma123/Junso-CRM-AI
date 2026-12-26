@@ -103,9 +103,51 @@ class NotAppAndroidNotificationTest extends TestCase
         $this->assertSame('Siapkan bahan live', $items[1]['title']);
         $this->assertSame('Budi: Siap, saya kerjakan', $items[1]['body']);
 
-        // Administrator tidak memakai aplikasi NOT.
+        $this->assertSame('NOT baru', $items[0]['section']);
+        $this->assertSame('NOT · Tugas', $items[1]['section']);
+        $this->assertSame('/tasks/'.$task->id, $items[1]['room_path']);
+
+        // Administrator tidak menerima NOT tugas, karena halaman NOT bukan untuk Administrator.
         $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
-        $this->actingAs($admin)->getJson('/not-app/notifications')->assertForbidden();
+        $this->assertSame([], $this->poll($admin, $start)['items']);
+    }
+
+    public function test_administrator_gets_everyone_chat_and_own_groups_with_update_tim_links(): void
+    {
+        $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
+        $global = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($global);
+        $group = DailyTask::query()->create([
+            'created_by' => $admin->id, 'title' => 'Tim Gudang', 'category' => 'operasional', 'priority' => 'normal',
+            'status' => TaskStatus::Pending, 'task_date' => now()->toDateString(),
+            'room_kind' => DailyTask::KIND_GROUP, 'is_private' => true,
+        ]);
+        $group->recipients()->attach([$this->budi->id]);
+        $direct = DailyTask::findOrCreateDirectRoom($this->owner, $this->budi);
+
+        $start = $this->poll($admin);
+        $this->message($global, $this->owner, 'Rapat jam 3');
+        $this->message($group, $this->budi, 'Barang sudah datang');
+        $this->message($direct, $this->owner, 'Rahasia berdua');
+
+        $items = $this->poll($admin, $start)['items'];
+        $this->assertCount(2, $items);
+        $this->assertSame('Owner: Rapat jam 3', $items[0]['body']);
+        $this->assertSame('/update-tim', $items[0]['url']);
+        $this->assertSame('Update Tim · Semua Orang', $items[0]['section']);
+        $this->assertSame('/update-tim/rooms/'.$global->id, $items[0]['room_path']);
+        $this->assertSame('Budi: Barang sudah datang', $items[1]['body']);
+        $this->assertSame('/update-tim?room='.$group->id, $items[1]['url']);
+        $this->assertSame('Update Tim · Grup', $items[1]['section']);
+
+        // Owner dan Karyawan tetap membuka halaman NOT untuk pesan yang sama.
+        $forBudi = $this->poll($this->budi, $start)['items'];
+        $this->assertSame('/tasks?app=not&task='.$global->id, $forBudi[0]['url']);
+        $this->assertSame('NOT · Semua Orang', $forBudi[0]['section']);
+
+        // Balasan Administrator dari notifikasi lewat alamat ruang Update Tim diterima server.
+        $this->actingAs($admin)->post('/update-tim/rooms/'.$group->id.'/messages', ['message' => 'Oke, terima kasih'])->assertRedirect();
+        $this->assertDatabaseHas('daily_task_messages', ['daily_task_id' => $group->id, 'user_id' => $admin->id, 'message' => 'Oke, terima kasih']);
     }
 
     public function test_asisten_junso_notifications_are_marked_read_only_and_bot(): void

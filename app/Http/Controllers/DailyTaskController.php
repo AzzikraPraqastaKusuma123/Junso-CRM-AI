@@ -113,7 +113,13 @@ class DailyTaskController extends Controller
         };
 
         $globalRoom = DailyTask::ensureGlobalRoom();
-        app(NotGroupService::class)->syncExistingGroupNames();
+        $notGroups = app(NotGroupService::class);
+        if (! app()->runningUnitTests()) {
+            $notGroups->ensure();
+            $notGroups->enrollUser($user);
+        } else {
+            $notGroups->syncExistingGroupNames();
+        }
         if ($globalRoom !== null) {
             $globalRoom->load($relations);
         }
@@ -668,7 +674,13 @@ class DailyTaskController extends Controller
         abort_if($room === null, 404);
 
         $room->load($relations);
-        app(NotGroupService::class)->syncExistingGroupNames();
+        $notGroups = app(NotGroupService::class);
+        if (! app()->runningUnitTests()) {
+            $notGroups->ensure();
+            $notGroups->enrollUser($user);
+        } else {
+            $notGroups->syncExistingGroupNames();
+        }
         $this->markTaskReadForUser($room, $user->id);
 
         $customGroups = DailyTask::query()

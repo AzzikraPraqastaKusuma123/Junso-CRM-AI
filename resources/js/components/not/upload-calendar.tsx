@@ -565,7 +565,7 @@ function WeekView({ days, today, byDay, canUpload, isPast, onOpen, onCreate, onD
     return (
         <>
             {/* Layar lebar: 7 kolom */}
-            <section className="hidden overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs md:grid md:grid-cols-7">
+            <section className="hidden overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs lg:grid lg:grid-cols-7">
                 {days.map((d, i) => {
                     const list = byDay.get(d) ?? [];
                     const isToday = d === today;
@@ -607,8 +607,8 @@ function WeekView({ days, today, byDay, canUpload, isPast, onOpen, onCreate, onD
                 })}
             </section>
 
-            {/* HP: daftar per hari */}
-            <section className="space-y-2 md:hidden">
+            {/* HP dan Tablet: daftar per hari */}
+            <section className="space-y-2 lg:hidden">
                 {days.map((d) => {
                     const list = byDay.get(d) ?? [];
                     const isToday = d === today;

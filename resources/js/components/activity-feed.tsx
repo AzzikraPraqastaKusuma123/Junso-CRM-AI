@@ -1,4 +1,5 @@
 import { Link, router, usePage } from "@inertiajs/react";
+import { PULSE_ACTIVITY_EVENT } from "@/hooks/use-realtime-pulse";
 import {
     Boxes,
     ClipboardCheck,
@@ -128,7 +129,7 @@ export function AccessRequestDialog() {
             aria-label="Minta akses"
             onClick={(e) => e.target === e.currentTarget && setPermission(null)}
         >
-            <div className="w-full max-w-md rounded-[12px] border border-border-subtle bg-surface p-5 shadow-xl">
+            <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-xl">
                 <div className="flex items-start gap-3">
                     <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-navy" />
                     <div className="min-w-0 flex-1">
@@ -249,8 +250,13 @@ export function useActivityFeed(initial: ActivityFeedData | undefined) {
                 .then((d: ActivityFeedData | null) => d && apply(d))
                 .catch(() => undefined);
         };
+        const onPulse = () => tick();
+        window.addEventListener(PULSE_ACTIVITY_EVENT, onPulse);
         const id = window.setInterval(tick, POLL_MS);
-        return () => window.clearInterval(id);
+        return () => {
+            window.removeEventListener(PULSE_ACTIVITY_EVENT, onPulse);
+            window.clearInterval(id);
+        };
     }, [apply]);
 
     const markRead = useCallback(() => {

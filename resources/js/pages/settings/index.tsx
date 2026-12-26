@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import { AndroidAppReleaseCard } from "@/components/android-app-release-card";
 import {
     PlatformSetupWizardBar,
     type PlatformWizardItem,
@@ -61,6 +62,8 @@ type SettingsProps = SharedProps & {
         alert_telegram_chat_id: string;
         alert_email_enabled: boolean;
         alert_email_recipients: string;
+        social_publish_enabled?: boolean;
+        public_form_host?: string;
         ai_provider: "local" | "gemini" | "openai";
         ai_api_key: string;
         ai_model: string;
@@ -157,6 +160,13 @@ type SettingsProps = SharedProps & {
         tiktok: string;
         accurate?: string;
     };
+    socialPublish?: {
+        active: boolean;
+        from_env: boolean;
+        production: boolean;
+        app_host: string;
+        locked_host: string;
+    };
     accurateApi?: {
         client_configured: boolean;
         connected: boolean;
@@ -200,6 +210,7 @@ export default function SettingsIndex() {
         shopeeLive,
         marketplaceWarehouse,
         accurateApi,
+        socialPublish,
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -247,6 +258,8 @@ export default function SettingsIndex() {
         alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
         alert_email_enabled: settings.alert_email_enabled ?? false,
         alert_email_recipients: settings.alert_email_recipients ?? "",
+        social_publish_enabled: settings.social_publish_enabled ?? false,
+        public_form_host: settings.public_form_host ?? "",
         ai_daily_token_limit: Number(settings.ai_daily_token_limit ?? 0),
         ai_monthly_token_limit: Number(settings.ai_monthly_token_limit ?? 0),
         ai_heavy_model: settings.ai_heavy_model ?? "",
@@ -450,7 +463,7 @@ export default function SettingsIndex() {
             ],
             portalUrl: "https://developers.facebook.com/apps/",
             portalLabel: "Buka Meta for Developers (Threads)",
-            connectUrl: "/settings/threads/connect",
+            connectUrl: "/agen/jadwal/threads/connect",
             connectLabel: "Sambungkan Akun Threads",
             missingKeys: [
                 ...(!form.data.threads_app_id ? ["Threads App ID"] : []),
@@ -611,6 +624,13 @@ export default function SettingsIndex() {
                                         {webhookUrls.tiktok}
                                     </span>
                                 </p>
+                                <TikTokWebhookManager
+                                    shopConnected={Boolean(
+                                        marketplaceWarehouse?.tiktok
+                                            .shop_connected,
+                                    )}
+                                    webhookUrl={webhookUrls.tiktok}
+                                />
                             </div>
                         </SectionCard>
                         </div>
@@ -1009,7 +1029,7 @@ export default function SettingsIndex() {
                                             {threadsConnection.configured && (
                                                 <div className="flex flex-wrap gap-2 pt-1">
                                                     <a
-                                                        href="/jadwal/threads/connect"
+                                                        href="/agen/jadwal/threads/connect"
                                                         className={
                                                             threadsConnection.connected
                                                                 ? btn.secondary
@@ -1027,7 +1047,7 @@ export default function SettingsIndex() {
                                                             className={btn.ghost}
                                                             onClick={() =>
                                                                 router.delete(
-                                                                    "/jadwal/threads",
+                                                                    "/agen/jadwal/threads",
                                                                     {
                                                                         preserveScroll: true,
                                                                     },
@@ -1584,6 +1604,81 @@ export default function SettingsIndex() {
                         </div>
                     </SectionCard>
 
+                    <div id="sec-posting-otomatis" className="scroll-mt-20">
+                    <SectionCard title="Posting Otomatis dan Domain Formulir">
+                        <div className="space-y-4">
+                            <label className="flex items-start gap-2 rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(form.data.social_publish_enabled)}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "social_publish_enabled",
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="mt-0.5 accent-navy"
+                                />
+                                <span>
+                                    <b>
+                                        Nyalakan mesin posting otomatis di
+                                        server ini
+                                    </b>
+                                    <span className="mt-0.5 block text-[11px] text-text-muted">
+                                        Jadwal posting Instagram, Facebook,
+                                        Threads, dan TikTok dikirim otomatis
+                                        tepat jam. Hanya bisa dinyalakan di
+                                        server hosting, lalu terkunci ke
+                                        alamat server itu. CRM di laptop
+                                        tidak ikut memposting walau datanya
+                                        disalin dari hosting.
+                                    </span>
+                                    {form.errors.social_publish_enabled && (
+                                        <span className="mt-1 block text-[11px] font-semibold text-danger">
+                                            {form.errors.social_publish_enabled}
+                                        </span>
+                                    )}
+                                </span>
+                            </label>
+                            {socialPublish && (
+                                <p
+                                    className={`rounded-lg px-3 py-2 text-[11px] ${socialPublish.active ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
+                                >
+                                    {socialPublish.active
+                                        ? socialPublish.from_env
+                                            ? "Aktif di server ini, dinyalakan dari file .env server."
+                                            : `Aktif di server ini, terkunci ke ${socialPublish.locked_host}.`
+                                        : !socialPublish.production
+                                          ? "Tidak aktif. Server ini bukan hosting, jadi posting otomatis memang dimatikan."
+                                          : socialPublish.locked_host &&
+                                              socialPublish.locked_host !==
+                                                  socialPublish.app_host
+                                            ? `Tidak aktif. Sakelar dinyalakan di ${socialPublish.locked_host}, bukan di server ini. Matikan, simpan, lalu nyalakan lagi di sini.`
+                                            : "Tidak aktif. Centang kotak di atas lalu simpan untuk menyalakan."}
+                                </p>
+                            )}
+                            <div>
+                                <Field
+                                    label="Domain khusus formulir affiliate, boleh kosong"
+                                    value={form.data.public_form_host ?? ""}
+                                    onChange={(v) =>
+                                        form.setData("public_form_host", v)
+                                    }
+                                    placeholder="form.junso.id"
+                                    error={form.errors.public_form_host}
+                                />
+                                <p className="mt-1 text-[11px] text-text-muted">
+                                    Di domain ini hanya formulir affiliate
+                                    yang bisa dibuka; login dan halaman CRM
+                                    ditutup. Arahkan dulu domainnya ke
+                                    hosting di hPanel. Alamat CRM sendiri
+                                    ditolak supaya CRM tidak terkunci.
+                                </p>
+                            </div>
+                        </div>
+                    </SectionCard>
+                    </div>
+
                     <SectionCard title="Pengaturan Sinkronisasi">
                         <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                             <input
@@ -1741,16 +1836,20 @@ export default function SettingsIndex() {
                         )}
                     </SectionCard>
 
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className="rounded-xl bg-navy px-6 py-2.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
-                    >
-                        {form.processing
-                            ? "Sedang menyimpan..."
-                            : "Simpan Pengaturan"}
-                    </button>
+                    <div className="sticky bottom-[4.35rem] z-20 flex items-center justify-end rounded-[10px] border border-border-subtle bg-surface p-3 shadow-sm md:bottom-4">
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-navy px-6 text-[13.5px] font-semibold text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-10 sm:w-auto"
+                        >
+                            {form.processing
+                                ? "Sedang menyimpan..."
+                                : "Simpan Pengaturan"}
+                        </button>
+                    </div>
                 </form>
+
+                <AndroidAppReleaseCard />
             </div>
         </>
     );
@@ -2210,7 +2309,7 @@ function MetaStatus({
             >
                 {status.publish_enabled_here
                     ? "Mesin posting otomatis aktif di server ini."
-                    : "Mesin posting otomatis tidak aktif di server ini. Aktifkan hanya di server hosting dengan SOCIAL_PUBLISH_ENABLED=true agar video tidak terposting dua kali."}
+                    : "Mesin posting otomatis tidak aktif di server ini. Nyalakan di kartu Posting Otomatis pada halaman ini, dari server hosting, supaya video tidak terposting dua kali."}
             </p>
             <div className="flex flex-wrap gap-2">
                 <a
@@ -2479,6 +2578,196 @@ function MarketplaceWarehouseTester({
                                     </li>
                                 );
                             })}
+                        </ul>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function TikTokWebhookManager({
+    shopConnected,
+    webhookUrl,
+}: {
+    shopConnected: boolean;
+    webhookUrl: string;
+}) {
+    const [busy, setBusy] = useState<"check" | "register" | null>(null);
+    const [result, setResult] = useState<{
+        ok: boolean;
+        message: string;
+        registered_count: number;
+        expected_count: number;
+        missing: string[];
+        webhooks: Array<{ event_type: string; address: string }>;
+        cs_scope_granted?: boolean;
+        cs_webhook_registered?: boolean;
+    } | null>(null);
+
+    const callEndpoint = async (mode: "check" | "register") => {
+        setBusy(mode);
+        setResult(null);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const url =
+                mode === "check"
+                    ? "/settings/tiktok-webhooks/check"
+                    : "/settings/tiktok-webhooks/register";
+            const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
+                },
+            });
+            const data = (await res.json()) as {
+                ok?: boolean;
+                message?: string;
+                registered_count?: number;
+                expected_topics?: string[];
+                missing?: string[];
+                webhooks?: Array<{ event_type: string; address: string }>;
+                cs_scope_granted?: boolean;
+                cs_webhook_registered?: boolean;
+            };
+            const expectedCount = Array.isArray(data.expected_topics)
+                ? data.expected_topics.length
+                : 10;
+            setResult({
+                ok: Boolean(data.ok),
+                message:
+                    data.message ??
+                    (res.ok
+                        ? "Pemeriksaan webhook selesai."
+                        : `Gagal memproses webhook (kode ${res.status}).`),
+                registered_count: Number(data.registered_count ?? 0),
+                expected_count: expectedCount,
+                missing: Array.isArray(data.missing) ? data.missing : [],
+                webhooks: Array.isArray(data.webhooks) ? data.webhooks : [],
+                cs_scope_granted: Boolean(data.cs_scope_granted),
+                cs_webhook_registered: Boolean(data.cs_webhook_registered),
+            });
+        } catch {
+            setResult({
+                ok: false,
+                message: "Koneksi terputus saat menghubungi server.",
+                registered_count: 0,
+                expected_count: 10,
+                missing: [],
+                webhooks: [],
+            });
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    const isLocalHost =
+        webhookUrl.startsWith("http://") ||
+        webhookUrl.includes("localhost") ||
+        webhookUrl.includes("127.0.0.1");
+
+    return (
+        <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-text-primary">
+                    Webhook Real-Time TikTok Shop (Tanpa SSH)
+                </p>
+                {result && (
+                    <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            result.missing.length === 0 && result.ok
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : "border-amber-200 bg-amber-50 text-amber-800"
+                        }`}
+                    >
+                        {result.registered_count}/{result.expected_count}{" "}
+                        terdaftar
+                    </span>
+                )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    disabled={busy !== null || !shopConnected}
+                    onClick={() => void callEndpoint("check")}
+                    className={btn.secondary}
+                >
+                    <RefreshCw
+                        className={`h-3.5 w-3.5 ${busy === "check" ? "animate-spin" : ""}`}
+                    />
+                    {busy === "check"
+                        ? "Memeriksa…"
+                        : "Cek Status Webhook"}
+                </button>
+                <button
+                    type="button"
+                    disabled={busy !== null || !shopConnected || isLocalHost}
+                    onClick={() => void callEndpoint("register")}
+                    className={btn.primary}
+                    title={
+                        isLocalHost
+                            ? "Pendaftaran webhook hanya bisa dijalankan di domain HTTPS produksi (crm.junso.id)"
+                            : "Daftarkan seluruh topik webhook TikTok Shop otomatis"
+                    }
+                >
+                    <PlugZap className="h-3.5 w-3.5" />
+                    {busy === "register"
+                        ? "Mendaftarkan…"
+                        : "Daftarkan Webhook TikTok"}
+                </button>
+            </div>
+
+            {!shopConnected ? (
+                <p className="text-[11px] text-text-muted">
+                    Sambungkan toko TikTok Shop di menu Toko Online terlebih
+                    dahulu untuk mengecek atau mendaftarkan webhook.
+                </p>
+            ) : isLocalHost ? (
+                <p className="text-[11px] text-text-muted">
+                    Tombol pendaftaran aktif otomatis saat CRM dibuka di domain
+                    HTTPS hosting (misalnya{" "}
+                    <span className="font-mono text-navy">
+                        https://crm.junso.id
+                    </span>
+                    ).
+                </p>
+            ) : null}
+
+            {result && (
+                <div
+                    className={`space-y-2 rounded-lg border px-3 py-2 text-[11px] ${
+                        result.ok && result.missing.length === 0
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                >
+                    <p className="font-semibold">{result.message}</p>
+                    {result.missing.length > 0 && (
+                        <p className="text-[10.5px] leading-relaxed">
+                            Belum terdaftar:{" "}
+                            <span className="font-mono">
+                                {result.missing.join(", ")}
+                            </span>
+                        </p>
+                    )}
+                    {result.webhooks.length > 0 && (
+                        <ul className="max-h-36 space-y-1 overflow-y-auto pt-0.5">
+                            {result.webhooks.map((hook, idx) => (
+                                <li
+                                    key={`${hook.event_type}-${idx}`}
+                                    className="flex flex-wrap items-center justify-between gap-1 rounded border border-border-subtle/70 bg-white px-2 py-1 text-[10.5px] text-text-primary"
+                                >
+                                    <span className="font-mono font-semibold text-navy">
+                                        {hook.event_type}
+                                    </span>
+                                    <span className="truncate font-mono text-[10px] text-text-muted">
+                                        {hook.address}
+                                    </span>
+                                </li>
+                            ))}
                         </ul>
                     )}
                 </div>

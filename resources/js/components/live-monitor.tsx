@@ -771,11 +771,19 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
                 </p>
             ) : data ? (
                 <>
-                    <p
-                        className={`text-[13px] leading-relaxed text-text-secondary ${compact ? "line-clamp-4 sm:line-clamp-none" : ""}`}
+                    <div
+                        className={`max-w-[72ch] space-y-2 text-[13px] leading-relaxed text-text-secondary ${compact ? "line-clamp-4 sm:line-clamp-none" : ""}`}
                     >
-                        <BoldText text={data.summary} />
-                    </p>
+                        {data.summary
+                            .split(/\n{2,}/)
+                            .map((p) => p.trim())
+                            .filter(Boolean)
+                            .map((para, idx) => (
+                                <p key={idx}>
+                                    <BoldText text={para.replace(/\n/g, " ")} />
+                                </p>
+                            ))}
+                    </div>
                     {data.highlights.length > 0 && (
                         <div
                             className={`mt-3 grid gap-2 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4"}`}
@@ -1085,7 +1093,7 @@ export function LiveNowPanel({
                 )}
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {stats.map((k) => (
                     <div
                         key={k.label}

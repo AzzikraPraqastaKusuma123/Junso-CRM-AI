@@ -954,16 +954,157 @@ class TikTokAffiliatePlatformService
     }
 
     /**
+     * Daftar percakapan Inbox Kreator TikTok (memuat lintas halaman hingga 300 kreator)
+     * plus penggabungan cache pratinjau pesan terakhir agar chat yang pernah dikirim/diterima
+     * langsung terlihat tanpa menampilkan "Belum ada pesan" secara keliru.
+     *
      * @return array<string, mixed>
      */
-    public function listConversations(string $status = 'ALL'): array
+    public function listConversations(string $status = 'ALL', ?string $search = null, bool $fresh = false): array
     {
         $channel = $this->activeChannel();
         if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
-            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'conversations' => []];
+            return [
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'TikTok Shop belum terhubung ke Live API.',
+                'conversations' => [],
+                'total_count' => 0,
+                'hydrated_count' => 0,
+                'unhydrated_ids' => [],
+            ];
         }
 
-        return $this->tiktok->fetchAffiliateConversations($channel, $status);
+        $statusNorm = strtoupper(trim($status));
+        if (! in_array($statusNorm, ['ALL', 'UNREAD', 'UNREPLIED'], true)) {
+            $statusNorm = 'ALL';
+        }
+
+        $listCacheKey = "junso.tiktok_aff_convs.v2.{$channel->id}.{$statusNorm}";
+        $res = null;
+        if (! $fresh && ! app()->runningUnitTests()) {
+            $cached = Cache::get($listCacheKey);
+            if (is_array($cached) && ($cached['ok'] ?? false)) {
+                $res = $cached;
+            }
+        }
+
+        if ($res === null) {
+            $res = $this->tiktok->fetchAffiliateConversations($channel, $statusNorm, 50, 6);
+            if (($res['ok'] ?? false) && ! app()->runningUnitTests()) {
+                Cache::put($listCacheKey, $res, now()->addSeconds(90));
+            }
+        }
+
+        $conversations = (array) ($res['conversations'] ?? []);
+        if ($conversations !== []) {
+            // Simpan peta conversation_id => creator_im_id agar pemuatan pesan selalu mengenali SELLER vs CREATOR.
+            $imMapKey = $this->imCreatorMapKey($channel);
+            $imMap = is_array(Cache::get($imMapKey)) ? Cache::get($imMapKey) : [];
+            $imChanged = false;
+            foreach ($conversations as $c) {
+                $cid = (string) ($c['conversation_id'] ?? '');
+                $cim = trim((string) ($c['creator_im_id'] ?? ''));
+                if ($cid !== '' && $cim !== '' && (($imMap[$cid] ?? '') !== $cim)) {
+                    $imMap[$cid] = $cim;
+                    $imChanged = true;
+                }
+            }
+            if ($imChanged) {
+                Cache::put($imMapKey, $imMap, now()->addHours(24));
+            }
+        }
+
+        // Gabungkan pratinjau pesan terakhir dari cache lokal bila tersedia.
+        $hydratedCount = 0;
+        $unhydratedIds = [];
+        foreach ($conversations as &$conv) {
+            $cid = (string) ($conv['conversation_id'] ?? '');
+            $cachedPreview = $cid !== '' ? Cache::get($this->previewCacheKey($channel, $cid)) : null;
+            if (is_array($cachedPreview)) {
+                $conv['last_message_preview'] = (string) ($cachedPreview['last_message_preview'] ?? $conv['last_message_preview'] ?? '');
+                $conv['last_message_at'] = $cachedPreview['last_message_at'] ?? $conv['last_message_at'] ?? null;
+                $conv['last_sender_role'] = $cachedPreview['last_sender_role'] ?? $conv['last_sender_role'] ?? null;
+                $conv['has_real_messages'] = (bool) ($cachedPreview['has_real_messages'] ?? $conv['has_real_messages'] ?? false);
+                $conv['creator_replied'] = (bool) ($cachedPreview['creator_replied'] ?? false);
+                $conv['message_count'] = (int) ($cachedPreview['message_count'] ?? 0);
+                $conv['preview_hydrated'] = true;
+                $hydratedCount++;
+            } elseif (! empty($conv['preview_hydrated'])) {
+                $hydratedCount++;
+            } elseif ($cid !== '') {
+                $unhydratedIds[] = $cid;
+            }
+        }
+        unset($conv);
+
+        $kw = mb_strtolower(trim((string) ($search ?? '')));
+        if ($kw !== '') {
+            $conversations = array_values(array_filter($conversations, static function (array $c) use ($kw): bool {
+                $hay = mb_strtolower(
+                    ($c['creator_username'] ?? '').' '.
+                    ($c['creator_nickname'] ?? '').' '.
+                    ($c['last_message_preview'] ?? '')
+                );
+
+                return str_contains($hay, $kw);
+            }));
+        }
+
+        $res['conversations'] = array_values($conversations);
+        $res['total_count'] = count($conversations);
+        $res['hydrated_count'] = $hydratedCount;
+        $res['unhydrated_ids'] = array_values($unhydratedIds);
+
+        return $res;
+    }
+
+    /**
+     * Muat pratinjau pesan terakhir untuk sekelompok percakapan kreator (maks 20 per batch)
+     * lalu simpan di cache agar daftar Inbox menampilkan isi chat terakhir dan filter "Ada Isi Chat" akurat.
+     *
+     * @param  list<string>  $conversationIds
+     * @return array<string, mixed>
+     */
+    public function hydrateConversationPreviews(array $conversationIds, bool $force = false): array
+    {
+        $channel = $this->activeChannel();
+        if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
+            return ['ok' => false, 'previews' => []];
+        }
+
+        $imMap = is_array(Cache::get($this->imCreatorMapKey($channel))) ? Cache::get($this->imCreatorMapKey($channel)) : [];
+        $ids = array_values(array_unique(array_filter(array_map('trim', $conversationIds))));
+        $ids = array_slice($ids, 0, 20);
+        $previews = [];
+
+        foreach ($ids as $cid) {
+            if (! preg_match('/^[0-9A-Za-z_\-]{1,120}$/', $cid)) {
+                continue;
+            }
+            $cacheKey = $this->previewCacheKey($channel, $cid);
+            if (! $force) {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached)) {
+                    $previews[$cid] = $cached;
+
+                    continue;
+                }
+            }
+
+            $creatorImId = isset($imMap[$cid]) ? (string) $imMap[$cid] : null;
+            $res = $this->tiktok->fetchAffiliateConversationMessages($channel, $cid, 10, null, $creatorImId);
+            if (($res['ok'] ?? false) && is_array($res['summary'] ?? null)) {
+                $summary = $res['summary'];
+                Cache::put($cacheKey, $summary, now()->addMinutes(30));
+                $previews[$cid] = $summary;
+            }
+        }
+
+        return [
+            'ok' => true,
+            'previews' => $previews,
+        ];
     }
 
     /**
@@ -997,14 +1138,59 @@ class TikTokAffiliatePlatformService
     /**
      * @return array<string, mixed>
      */
-    public function listConversationMessages(string $conversationId): array
-    {
+    public function listConversationMessages(
+        string $conversationId,
+        ?string $pageToken = null,
+        ?string $creatorImId = null,
+    ): array {
         $channel = $this->activeChannel();
         if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
-            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'messages' => []];
+            return [
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'TikTok Shop belum terhubung ke Live API.',
+                'messages' => [],
+                'has_more' => false,
+                'next_page_token' => null,
+                'summary' => null,
+            ];
         }
 
-        return $this->tiktok->fetchAffiliateConversationMessages($channel, $conversationId);
+        $resolvedImId = trim((string) ($creatorImId ?? ''));
+        if ($resolvedImId === '') {
+            $imMap = is_array(Cache::get($this->imCreatorMapKey($channel))) ? Cache::get($this->imCreatorMapKey($channel)) : [];
+            $resolvedImId = trim((string) ($imMap[$conversationId] ?? ''));
+        }
+
+        $res = $this->tiktok->fetchAffiliateConversationMessages(
+            channel: $channel,
+            conversationId: $conversationId,
+            pageSize: 20,
+            pageToken: $pageToken,
+            creatorImId: $resolvedImId !== '' ? $resolvedImId : null,
+        );
+
+        if ($res['ok'] && ! empty($res['messages'])) {
+            $skuMap = $this->listingProductSkuMap($channel);
+            $res['messages'] = array_map(static function (array $m) use ($skuMap): array {
+                if (is_array($m['card'] ?? null) && ($m['card']['kind'] ?? '') === 'product') {
+                    $pid = (string) ($m['card']['product_id'] ?? '');
+                    if ($pid !== '' && isset($skuMap[$pid])) {
+                        $m['card']['title'] = $skuMap[$pid]['title'];
+                        $m['card']['sku'] = $skuMap[$pid]['sku'];
+                        $m['content'] = 'Kartu Produk: '.$skuMap[$pid]['title'];
+                    }
+                }
+
+                return $m;
+            }, $res['messages']);
+        }
+
+        if ($res['ok'] && ($pageToken === null || trim($pageToken) === '') && is_array($res['summary'] ?? null)) {
+            Cache::put($this->previewCacheKey($channel, $conversationId), $res['summary'], now()->addMinutes(30));
+        }
+
+        return $res;
     }
 
     /**
@@ -1026,7 +1212,33 @@ class TikTokAffiliatePlatformService
         $res = $this->tiktok->sendAffiliateMessage($channel, $conversationId, $content, $type, $cardData);
 
         if ($res['ok']) {
-            $label = match (strtoupper($type)) {
+            // Bila manusia (actor !== null) membalas manual di Inbox Kreator, jeda AI Auto-Reply sementara agar tidak tumpang tindih.
+            if ($actor !== null) {
+                try {
+                    app(AffiliateAutoChatService::class)->recordHumanReplyPause($conversationId);
+                } catch (\Throwable) {
+                }
+            }
+
+            $typeNorm = strtoupper($type);
+            $previewSnippet = match ($typeNorm) {
+                'PRODUCT_CARD' => 'Anda: [Kartu Produk]',
+                'TARGET_COLLABORATION', 'TARGET_COLLABORATION_CARD' => 'Anda: [Undangan Target Collab]',
+                default => 'Anda: '.mb_strimwidth(preg_replace('/\s+/', ' ', trim($content)) ?? '', 0, 90, '…'),
+            };
+            $existing = Cache::get($this->previewCacheKey($channel, $conversationId));
+            $prevCount = is_array($existing) ? (int) ($existing['message_count'] ?? 0) : 0;
+            Cache::put($this->previewCacheKey($channel, $conversationId), [
+                'last_message_preview' => $previewSnippet,
+                'last_message_at' => now()->toIso8601String(),
+                'last_sender_role' => 'SELLER',
+                'has_real_messages' => true,
+                'creator_replied' => is_array($existing) ? (bool) ($existing['creator_replied'] ?? false) : false,
+                'message_count' => $prevCount + 1,
+                'preview_hydrated' => true,
+            ], now()->addMinutes(30));
+
+            $label = match ($typeNorm) {
                 'PRODUCT_CARD' => 'Mengirim Kartu Produk JUNSO ke kreator di Inbox TikTok Affiliate',
                 'TARGET_COLLABORATION', 'TARGET_COLLABORATION_CARD' => 'Mengirim Kartu Undangan Target Collaboration ke kreator di Inbox TikTok Affiliate',
                 default => 'Mengirim pesan balasan ke kreator di Inbox TikTok Affiliate',
@@ -1042,6 +1254,16 @@ class TikTokAffiliatePlatformService
         }
 
         return $res;
+    }
+
+    private function imCreatorMapKey(Channel $channel): string
+    {
+        return 'junso.tiktok_aff_im_creator_map.v1.'.$channel->id;
+    }
+
+    private function previewCacheKey(Channel $channel, string $conversationId): string
+    {
+        return 'junso.tiktok_aff_im_prev.v1.'.$channel->id.'.'.$conversationId;
     }
 
     /**

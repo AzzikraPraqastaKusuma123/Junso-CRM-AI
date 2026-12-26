@@ -1,5 +1,7 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
+    BellRing,
+    CheckCircle2,
     ExternalLink,
     MessagesSquare,
     Power,
@@ -43,6 +45,11 @@ type WaMessage = {
     delivered: boolean;
     skipped: string | null;
     link?: boolean;
+    media_type?: string | null;
+    hidden_number?: boolean;
+    queued?: boolean;
+    needs_admin?: "open" | "handled" | null;
+    needs_admin_reason?: string | null;
     member?: {
         name: string;
         member_no: string | null;
@@ -52,10 +59,23 @@ type WaMessage = {
     created_at: string | null;
 };
 
+type WaNeedsAdmin = {
+    id: number;
+    session_id: number;
+    group: string;
+    sender: string;
+    body: string;
+    reason: string | null;
+    since: string | null;
+    reminded: number;
+};
+
 type WaGroupsPageProps = SharedProps & {
     sessions: WaSession[];
     selectedSession: WaSession | null;
     messages: WaMessage[];
+    needsAdmin: WaNeedsAdmin[];
+    access: { can_manage: boolean; is_cs: boolean };
     config: {
         enabled: boolean;
         provider: string;
@@ -69,11 +89,17 @@ type WaGroupsPageProps = SharedProps & {
         can_configure: boolean;
         cooldown_seconds: number;
         hourly_limit: number;
+        listen_only: boolean;
+        daily_limit: number;
+        sent_today: number;
+        admin_idle_minutes: number;
+        cs_user_ids: number[];
+        cs_options: Array<{ id: number; name: string }>;
     };
     /** Langkah sambung di hosting dengan status otomatis. */
-    setup?: WaSetup;
+    setup?: WaSetup | null;
     summary?: WaSummary;
-    announcements?: WaAnnouncement[];
+    announcements?: WaAnnouncement[] | null;
     approvedGroups?: Array<{ id: number; name: string }>;
     commands: Record<string, string>;
 };
@@ -92,6 +118,17 @@ const SKIP_LABEL: Record<string, string> = {
     sender_cooldown: "Tidak dijawab bot: anggota ini baru saja dijawab.",
     hourly_limit: "Tidak dijawab bot: batas balasan per jam tercapai.",
     link_flagged: "Ditandai: pesan berisi tautan, cek apakah spam.",
+    queued: "Diantre: bot menjawab setelah jeda balasan selesai.",
+    listen_only: "Tidak dijawab bot: mode uji, bot hanya merekam.",
+    media_repeat: "Tidak dijawab bot: lampiran dari anggota ini sudah dibalas.",
+};
+
+const NEEDS_ADMIN_REASON: Record<string, string> = {
+    bot_asked: "Bot tidak bisa menjawab",
+    media: "Foto atau voice note",
+    queue_expired: "Antrean terlalu lama",
+    hourly_limit: "Batas balasan per jam",
+    daily_limit: "Batas kirim harian",
 };
 
 const SENDER_STYLE: Record<WaMessage["sender_type"], string> = {
@@ -102,14 +139,14 @@ const SENDER_STYLE: Record<WaMessage["sender_type"], string> = {
 };
 
 export default function WaGroupsPage() {
-    const { sessions, selectedSession, messages, config, setup, summary, announcements, approvedGroups, commands } =
+    const { sessions, selectedSession, messages, needsAdmin, access, config, setup, summary, announcements, approvedGroups, commands } =
         usePage<WaGroupsPageProps>().props;
 
     // Segarkan daftar dan percakapan berkala tanpa pindah halaman.
     useEffect(() => {
         const id = window.setInterval(() => {
             if (document.visibilityState !== "visible") return;
-            router.reload({ only: ["sessions", "selectedSession", "messages"] });
+            router.reload({ only: ["sessions", "selectedSession", "messages", "needsAdmin"] });
         }, 12_000);
         return () => window.clearInterval(id);
     }, []);
@@ -157,10 +194,14 @@ export default function WaGroupsPage() {
 
                 {summary && <WaGroupSummaryCard summary={summary} />}
 
-                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
-                    <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
-                    <WaGroupCommandsCard commands={commands} />
-                </div>
+                {access.can_manage && (
+                    <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
+                        <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
+                        <WaGroupCommandsCard commands={commands} />
+                    </div>
+                )}
+
+                <NeedsAdminCard items={needsAdmin} onOpen={openSession} />
 
                 <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[320px_1fr] lg:gap-6">
                     <SectionCard title="Grup" className="lg:max-h-[70vh] lg:overflow-y-auto">
@@ -182,7 +223,7 @@ export default function WaGroupsPage() {
                                                         : "border-border-subtle hover:bg-surface-muted/60"
                                                 }`}
                                             >
-                                                <div className="flex items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
                                                     <span className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-text-primary">
                                                         <Users className="h-3.5 w-3.5 shrink-0 text-text-muted" />
                                                         {s.group_name}
@@ -220,6 +261,8 @@ export default function WaGroupsPage() {
                             messages={messages}
                             onSetMode={setMode}
                             onToggleAllowed={toggleAllowed}
+                            canManage={access.can_manage}
+                            idleMinutes={config.admin_idle_minutes}
                         />
                     ) : (
                         <SectionCard title="Percakapan">
@@ -245,7 +288,18 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
         wa_group_webhook_secret: "",
         clear_token: false,
         clear_webhook_secret: false,
+        wa_group_listen_only: config.listen_only,
+        wa_group_daily_limit: config.daily_limit,
+        wa_group_cs_user_ids: config.cs_user_ids,
     });
+
+    const toggleCs = (id: number, on: boolean) =>
+        form.setData(
+            "wa_group_cs_user_ids",
+            on
+                ? [...form.data.wa_group_cs_user_ids, id]
+                : form.data.wa_group_cs_user_ids.filter((x) => x !== id),
+        );
 
     const save = (e: React.FormEvent) => {
         e.preventDefault();
@@ -283,6 +337,25 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                     />
                     <span className="text-[13px] font-semibold text-text-primary">
                         Nyalakan bot grup WhatsApp
+                    </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-surface-muted/40 px-3 py-2.5">
+                    <input
+                        type="checkbox"
+                        checked={form.data.wa_group_listen_only}
+                        onChange={(e) =>
+                            form.setData("wa_group_listen_only", e.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 rounded border-border-subtle text-navy"
+                    />
+                    <span>
+                        <span className="block text-[13px] font-semibold text-text-primary">
+                            Mode uji: rekam saja, jangan membalas
+                        </span>
+                        <span className="block text-[11px] text-text-muted">
+                            Nyalakan saat pertama tersambung. Bot merekam pesan grup tanpa membalas, supaya format pesan dari gerbang bisa dicek dulu di catatan pesan terakhir.
+                        </span>
                     </span>
                 </label>
 
@@ -335,6 +408,24 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                             className={field}
                         />
                     </div>
+                    <div>
+                        <span className={label}>
+                            Batas kirim harian, terkirim hari ini {config.sent_today}
+                        </span>
+                        <input
+                            type="number"
+                            min={20}
+                            max={2000}
+                            value={form.data.wa_group_daily_limit}
+                            onChange={(e) =>
+                                form.setData(
+                                    "wa_group_daily_limit",
+                                    Number(e.target.value),
+                                )
+                            }
+                            className={field}
+                        />
+                    </div>
                     {form.data.wa_group_provider === "wablas" && (
                         <div>
                             <span className={label}>Domain server Wablas</span>
@@ -350,6 +441,37 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                                 placeholder="https://solo.wablas.com"
                                 className={field}
                             />
+                        </div>
+                    )}
+                </div>
+
+                <div>
+                    <span className={label}>
+                        Karyawan CS grup: boleh melihat percakapan, membalas, dan menandai selesai
+                    </span>
+                    {config.cs_options.length === 0 ? (
+                        <p className="text-[12px] text-text-muted">
+                            Belum ada akun Karyawan aktif.
+                        </p>
+                    ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                            {config.cs_options.map((u) => {
+                                const on = form.data.wa_group_cs_user_ids.includes(u.id);
+                                return (
+                                    <label
+                                        key={u.id}
+                                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] ${on ? "border-navy/40 bg-navy/[0.05] font-semibold text-navy" : "border-border-subtle text-text-muted"}`}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={on}
+                                            onChange={(e) => toggleCs(u.id, e.target.checked)}
+                                            className="h-3.5 w-3.5 rounded border-border-subtle text-navy"
+                                        />
+                                        {u.name}
+                                    </label>
+                                );
+                            })}
                         </div>
                     )}
                 </div>
@@ -395,10 +517,10 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                     </p>
                 )}
                 <p className="text-[11px] text-text-muted">
-                    Grup baru menunggu persetujuan dulu. Bot memberi jeda {config.cooldown_seconds} detik antar balasan di satu grup dan paling banyak {config.hourly_limit} balasan per jam, supaya nomor bot lebih aman dari blokir.
+                    Grup baru menunggu persetujuan dulu. Bot memberi jeda {config.cooldown_seconds} detik antar balasan di satu grup dan paling banyak {config.hourly_limit} balasan per jam. Pertanyaan yang kena jeda diantre lalu dijawab, dan pengumuman ke banyak grup dikirim dengan jeda acak supaya nomor bot lebih aman dari blokir.
                 </p>
 
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
                         href="/channels"
                         className="inline-flex items-center gap-1 text-[12px] text-text-muted hover:text-navy"
@@ -466,7 +588,7 @@ function ConfigInfo({ config }: { config: WaGroupsPageProps["config"] }) {
                 <span
                     className={`rounded-md px-2 py-1 font-semibold ${config.enabled ? "bg-emerald-50 text-emerald-800" : "bg-surface-muted text-text-muted"}`}
                 >
-                    {config.enabled ? "Bot menyala" : "Bot mati"}
+                    {config.enabled ? (config.listen_only ? "Bot menyala, mode uji" : "Bot menyala") : "Bot mati"}
                 </span>
                 <span
                     className={`rounded-md px-2 py-1 font-semibold ${config.gateway_ready && config.webhook_set ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
@@ -534,11 +656,15 @@ function Conversation({
     messages,
     onSetMode,
     onToggleAllowed,
+    canManage,
+    idleMinutes,
 }: {
     session: WaSession;
     messages: WaMessage[];
     onSetMode: (sid: number, mode: WaSession["mode"]) => void;
     onToggleAllowed: (s: WaSession) => void;
+    canManage: boolean;
+    idleMinutes: number;
 }) {
     const form = useForm({ body: "" });
     const endRef = useRef<HTMLDivElement | null>(null);
@@ -578,6 +704,7 @@ function Conversation({
             action={
                 <button
                     type="button"
+                    disabled={!canManage}
                     onClick={() => onToggleAllowed(session)}
                     className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium ${
                         session.is_allowed
@@ -590,7 +717,7 @@ function Conversation({
                 </button>
             }
         >
-            {!session.is_allowed && (
+            {!session.is_allowed && canManage && (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
                     <span>
                         Grup ini belum disetujui. Bot tidak akan menjawab di sini sampai Anda menyetujuinya.
@@ -606,11 +733,17 @@ function Conversation({
                 </div>
             )}
 
-            <div className="mb-3 flex flex-wrap gap-1.5">
-                {modeBtn("bot", "Asisten", Sparkles)}
-                {modeBtn("admin", "Admin", UserCog)}
-                {modeBtn("off", "Mati", Power)}
-            </div>
+            {canManage ? (
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                    {modeBtn("bot", "Asisten", Sparkles)}
+                    {modeBtn("admin", "Admin", UserCog)}
+                    {modeBtn("off", "Mati", Power)}
+                </div>
+            ) : (
+                <p className="mb-3 text-[12px] text-text-muted">
+                    Mode grup: {MODE_LABEL[session.mode]}
+                </p>
+            )}
 
             <div className="max-h-[48vh] space-y-2 overflow-y-auto rounded-lg border border-border-subtle bg-surface-muted/30 p-2.5">
                 {messages.length === 0 ? (
@@ -630,6 +763,19 @@ function Conversation({
                                         : m.sender_type === "admin"
                                           ? m.sender_name ?? "Admin"
                                           : m.sender_name ?? "Anggota"}
+                                    {m.hidden_number && !m.member && (
+                                        <span
+                                            className="ml-1.5 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-medium text-text-muted"
+                                            title="WhatsApp menyembunyikan nomor anggota di grup ini, jadi penanda member dan #cekpesanan di grup tidak bisa dipakai."
+                                        >
+                                            Nomor tersembunyi
+                                        </span>
+                                    )}
+                                    {m.needs_admin === "open" && (
+                                        <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+                                            Butuh Admin
+                                        </span>
+                                    )}
                                     {m.member && (
                                         <span
                                             className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-medium text-emerald-700"
@@ -684,8 +830,81 @@ function Conversation({
             </form>
             <p className="mt-1.5 flex items-center gap-1 text-[11px] text-text-muted">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Membalas manual otomatis mengalihkan grup ke mode Admin.
+                Membalas manual mengalihkan grup ke mode Admin. Bila Admin tidak membalas lagi selama {idleMinutes} menit, grup kembali ke mode bot.
             </p>
+        </SectionCard>
+    );
+}
+
+function NeedsAdminCard({
+    items,
+    onOpen,
+}: {
+    items: WaNeedsAdmin[];
+    onOpen: (sid: number) => void;
+}) {
+    const [busy, setBusy] = useState<number | null>(null);
+
+    const done = (id: number) => {
+        setBusy(id);
+        router.post(
+            `/admin/wa-groups/messages/${id}/handled`,
+            {},
+            { preserveScroll: true, preserveState: true, onFinish: () => setBusy(null) },
+        );
+    };
+
+    return (
+        <SectionCard
+            title={`Butuh Admin (${items.length})`}
+            subtitle="Pertanyaan anggota yang belum bisa dijawab bot. Tim diingatkan lagi setelah 10 dan 30 menit. Membalas di grup otomatis menandainya selesai."
+        >
+            {items.length === 0 ? (
+                <p className="flex items-center gap-1.5 py-2 text-[13px] text-text-muted">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    Semua pertanyaan sudah ditangani.
+                </p>
+            ) : (
+                <ul className="divide-y divide-border-subtle">
+                    {items.map((n) => (
+                        <li key={n.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="min-w-0">
+                                <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-muted">
+                                    <span className="font-semibold text-text-primary">{n.group}</span>
+                                    <span>{n.sender}</span>
+                                    <span>{formatDateTime(n.since)}</span>
+                                    {n.reason && (
+                                        <span className="rounded-md bg-amber-50 px-1.5 py-px font-medium text-amber-800">
+                                            {NEEDS_ADMIN_REASON[n.reason] ?? n.reason}
+                                        </span>
+                                    )}
+                                    {n.reminded > 0 && (
+                                        <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-50 px-1.5 py-px font-medium text-rose-700">
+                                            <BellRing className="h-3 w-3" />
+                                            Diingatkan {n.reminded} kali
+                                        </span>
+                                    )}
+                                </p>
+                                <p className="mt-0.5 text-[13px] text-text-primary">{n.body}</p>
+                            </div>
+                            <div className="flex shrink-0 gap-1.5">
+                                <button type="button" onClick={() => onOpen(n.session_id)} className={btn.secondary}>
+                                    Buka grup
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy === n.id}
+                                    onClick={() => done(n.id)}
+                                    className={btn.primary}
+                                >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Tandai selesai
+                                </button>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </SectionCard>
     );
 }

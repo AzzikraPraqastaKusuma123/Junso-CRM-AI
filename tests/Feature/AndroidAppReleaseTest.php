@@ -115,4 +115,29 @@ class AndroidAppReleaseTest extends TestCase
 
         $this->actingAs($admin)->getJson('/app/android/latest')->assertJson(['version_code' => 12]);
     }
+
+    public function test_bundled_apk_syncs_when_empty_and_never_downgrades_newer_release(): void
+    {
+        Storage::fake('local');
+
+        $service = app(\App\Services\AndroidApp\AndroidAppReleaseService::class);
+        $this->assertTrue($service->syncBundledRelease());
+
+        $latest = $service->latest('id.junso.notapp');
+        $this->assertNotNull($latest);
+        $this->assertGreaterThanOrEqual(16, (int) $latest['version_code']);
+        $this->assertSame('CRM Junso', $latest['label']);
+
+        // Calling sync again on the same version must be a no-op.
+        $this->assertFalse($service->syncBundledRelease());
+
+        // Uploading a newer version must never be downgraded by bundled sync.
+        $admin = $this->user(UserRole::Administrator, 'admin-apk3@junso.id');
+        $this->actingAs($admin)
+            ->post('/app/android', ['apk' => $this->fakeApk('id.junso.notapp', 99, '2.0.0')])
+            ->assertSessionHas('success');
+
+        $this->assertFalse($service->syncBundledRelease());
+        $this->assertSame(99, (int) ($service->latest('id.junso.notapp')['version_code'] ?? 0));
+    }
 }

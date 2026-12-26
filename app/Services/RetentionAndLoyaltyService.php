@@ -255,13 +255,13 @@ class RetentionAndLoyaltyService
         }
 
         $order = OmnichannelOrder::query()
-            ->with('channel:id,code,name')
+            ->with(['channel:id,code,name', 'customer:id,phone_normalized'])
             ->where('order_number', $cleanOrder)
             ->orWhere('external_order_id', $cleanOrder)
             ->first();
 
         if ($order === null) {
-            return ['ok' => false, 'message' => 'Nomor pesanan tidak ditemukan di sistem JUNSO. Pastikan nomor pesanan dari Shopee/TikTok/Website sudah benar.', 'claim' => null];
+            return ['ok' => false, 'message' => 'Pesanan tidak ditemukan atau tidak memenuhi syarat klaim. Pastikan nomor pesanan dari Shopee/TikTok/Website sudah benar.', 'claim' => null];
         }
 
         if (in_array($order->status_unified, [UnifiedOrderStatus::Unpaid, UnifiedOrderStatus::Cancelled], true)) {
@@ -272,7 +272,17 @@ class RetentionAndLoyaltyService
         if ($existing !== null) {
             return [
                 'ok' => false,
-                'message' => "Pesanan #{$order->order_number} sudah pernah diklaim sebelumnya (Kode Klaim {$existing->claim_code}).",
+                'message' => 'Pesanan ini sudah pernah diklaim sebelumnya.',
+                'claim' => null,
+            ];
+        }
+
+        // Verifikasi kepemilikan pesanan agar nomor pesanan yang ditebak tidak bisa diklaim orang lain.
+        $ownershipError = $this->verifyOrderOwnership($order, $phoneNorm, $buyerName);
+        if ($ownershipError !== null) {
+            return [
+                'ok' => false,
+                'message' => $ownershipError,
                 'claim' => null,
             ];
         }
@@ -337,5 +347,93 @@ class RetentionAndLoyaltyService
                 ],
             ];
         });
+    }
+
+    /**
+     * Cocokkan kepemilikan pesanan lewat 4 digit terakhir nomor HP (bila tidak disensor marketplace)
+     * atau kecocokan kata nama penerima (bila nomor HP disensor/kosong di data marketplace).
+     */
+    private function verifyOrderOwnership(OmnichannelOrder $order, string $claimPhoneNorm, ?string $claimBuyerName): ?string
+    {
+        $rawOrderPhone = trim((string) ($order->buyer_phone ?: $order->customer?->phone_normalized ?: ''));
+        $phoneHasMask = str_contains($rawOrderPhone, '*');
+
+        if ($rawOrderPhone !== '' && ! $phoneHasMask) {
+            $orderPhoneDigits = preg_replace('/\D+/', '', $rawOrderPhone) ?? '';
+            $claimPhoneDigits = preg_replace('/\D+/', '', $claimPhoneNorm) ?? '';
+            if (strlen($orderPhoneDigits) >= 4 && strlen($claimPhoneDigits) >= 4) {
+                if (substr($orderPhoneDigits, -4) !== substr($claimPhoneDigits, -4)) {
+                    return 'Nomor WhatsApp tidak cocok dengan data pesanan. Gunakan nomor HP yang terdaftar pada pesanan Anda.';
+                }
+
+                return null;
+            }
+        }
+
+        $orderBuyer = trim((string) ($order->buyer_name ?? ''));
+        $givenName = strtolower(trim((string) ($claimBuyerName ?? '')));
+
+        if ($orderBuyer !== '' && ! str_contains($orderBuyer, '*')) {
+            $orderTokens = array_values(array_filter(
+                preg_split('/[^a-z0-9]+/i', strtolower($orderBuyer)) ?: [],
+                static fn (string $t): bool => strlen($t) >= 3,
+            ));
+
+            if ($orderTokens !== []) {
+                if ($givenName === '') {
+                    return 'Masukkan Nama Lengkap sesuai nama penerima pada pesanan untuk verifikasi klaim.';
+                }
+
+                $matched = false;
+                foreach ($orderTokens as $token) {
+                    if (str_contains($givenName, $token)) {
+                        $matched = true;
+                        break;
+                    }
+                }
+
+                if (! $matched) {
+                    return 'Nama penerima tidak cocok dengan data pesanan. Pastikan Nama Lengkap sesuai dengan pesanan Anda.';
+                }
+
+                return null;
+            }
+        }
+
+        // Pesanan marketplace tersensor (*): cocokkan karakter yang masih terlihat (akhiran nomor HP atau pola nama).
+        $verifiedMasked = false;
+        if ($rawOrderPhone !== '' && $phoneHasMask) {
+            $claimPhoneDigits = preg_replace('/\D+/', '', $claimPhoneNorm) ?? '';
+            if (preg_match('/(\d{2,4})$/', $rawOrderPhone, $m) === 1 && strlen($claimPhoneDigits) >= strlen($m[1])) {
+                if (! str_ends_with($claimPhoneDigits, $m[1])) {
+                    return 'Nomor WhatsApp tidak cocok dengan akhiran nomor pada pesanan.';
+                }
+                $verifiedMasked = true;
+            }
+        }
+
+        if ($orderBuyer !== '' && str_contains($orderBuyer, '*')) {
+            $visibleLetters = preg_replace('/[^a-z0-9]+/i', '', $orderBuyer) ?? '';
+            if ($visibleLetters !== '') {
+                if ($givenName === '') {
+                    return 'Masukkan Nama Lengkap sesuai nama penerima pada pesanan untuk verifikasi klaim.';
+                }
+                $patternParts = array_map(
+                    static fn (string $chunk): string => preg_quote($chunk, '/'),
+                    preg_split('/\*+/', strtolower($orderBuyer)) ?: [],
+                );
+                $regex = '/^'.implode('.*', $patternParts).'$/i';
+                if (preg_match($regex, $givenName) !== 1) {
+                    return 'Nama penerima tidak cocok dengan data pesanan. Pastikan Nama Lengkap sesuai dengan pesanan Anda.';
+                }
+                $verifiedMasked = true;
+            }
+        }
+
+        if (! $verifiedMasked) {
+            return 'Data penerima pada pesanan ini disensor penuh oleh marketplace. Hubungi CS JUNSO dengan bukti pesanan untuk klaim poin.';
+        }
+
+        return null;
     }
 }

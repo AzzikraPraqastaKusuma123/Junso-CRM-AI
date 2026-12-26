@@ -29,6 +29,112 @@ export type Release = {
 
 export const RELEASES: Release[] = [
     {
+        version: "2026.12.26",
+        date: "26 Desember 2026",
+        title: "Update real-time, notifikasi layar HP, dan tampilan responsif penuh",
+        summary:
+            "Pembaruan CRM kini otomatis terdeteksi secara real-time saat deploy, notifikasi semua modul masuk ke layar HP Android maupun browser, dan seluruh layar mobile hingga desktop dirapikan agar stabil dan fleksibel.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Deteksi update otomatis dan tombol Cek Pembaruan",
+                body: "Saat versi baru dipasang di server, tampilan otomatis diperbarui ketika Anda sedang tidak mengetik, atau menawarkan tombol Perbarui Sekarang tanpa mengganggu form. Anda juga bisa menekan Cek pembaruan kapan saja dari menu akun.",
+            },
+            {
+                tag: "Baru",
+                title: "Notifikasi layar HP untuk semua modul (Android v1.3.2)",
+                body: "Pesan NOT, Asisten Junso, laporan LIVE dan konten, pesanan baru, stok kritis, alert sistem, dan chat pembeli kini tampil langsung sebagai notifikasi popup di layar HP Android serta Web Push browser.",
+                href: "/unduh-aplikasi",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Tiga ruang grup otomatis di NOT",
+                body: "Grup Junso, Asisten Junso (laporan LIVE dan konten otomatis), dan Masalah Teknis selalu tersedia langsung tanpa menunggu jadwal cron.",
+                roles: ["owner", "karyawan"],
+                href: "/tasks",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Tampilan mobile, tablet, dan desktop lebih fleksibel",
+                body: "Ruang chat NOT di HP kini tampil penuh tanpa terpotong bilah bawah, seluruh modal dan kalender menyesuaikan tinggi layar HP maupun mode lanskap, dan kontrol penyimpanan setelan mudah dijangkau.",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Keamanan, keakuratan stok, dan performa hosting",
+                body: "Validasi klaim poin marketplace diperketat, transaksi penerimaan PO, opname stok, dan inspeksi retur dikunci aman terhadap klik ganda, serta kueri ringkasan pesanan dioptimalkan agar hemat CPU di hosting.",
+                roles: ["owner", "administrator"],
+            },
+        ],
+    },
+    {
+        version: "2026.12.25",
+        date: "25 Desember 2026",
+        title: "Notifikasi HP untuk semua akun dan ikon suara",
+        summary:
+            "Semua akun kini menerima notifikasi chat di HP, lengkap dengan keterangan asal pesannya. Suara notifikasi HP bisa dibisukan dari ikon di bilah atas aplikasi.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Administrator dapat notifikasi chat",
+                body: "Pesan di Chat Semua Orang dan grup yang Anda ikuti muncul di HP. Ketuk notifikasinya untuk membuka Update Tim, atau balas langsung dari notifikasi.",
+                roles: ["administrator"],
+                href: "/update-tim",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Asal pesan tertulis di notifikasi",
+                body: "Bagian atas notifikasi HP menyebut asal pesannya, misalnya NOT · Grup, NOT · Chat pribadi, NOT · Semua Orang, atau Update Tim · Grup.",
+            },
+            {
+                tag: "Baru",
+                title: "Ikon suara notifikasi HP",
+                body: "Di aplikasi Android versi 1.2.9, ketuk ikon speaker di bilah atas. Pilih Bunyi, Senyap agar notifikasi tetap muncul tanpa suara, atau Matikan agar notifikasi tidak muncul di HP itu.",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Asisten AI membaca semua AI dan platform",
+                body: "Asisten AI sekarang bisa membaca hasil Live Insight, Rekap Host, Penyaring Affiliate, QC, Jadwal AI, Content Planner, Laporan Konten Mingguan, Prediksi Restock, Target Penjualan, dan analitik resmi TikTok Shop dari satu chat.",
+                roles: ["owner", "karyawan"],
+            },
+            {
+                tag: "Baru",
+                title: "Diagnosa views dan strategi algoritma",
+                body: "Tanyakan misalnya \"kenapa views video kita turun?\" atau \"jam LIVE terbaik?\". Asisten membandingkan video atau LIVE terbaik dan terlemah dari data Junso, lalu menggabungkannya dengan panduan resmi TikTok, Shopee, dan Instagram.",
+                roles: ["owner", "karyawan"],
+            },
+            {
+                tag: "Lebih baik",
+                title: "Asisten fokus ke dasbor",
+                body: "Asisten AI hanya menjawab seputar data, fitur, dan strategi bisnis Junso. Pertanyaan di luar itu ditolak dengan sopan.",
+            },
+            {
+                tag: "Baru",
+                title: "Halaman unduh aplikasi Android",
+                body: "Bagikan alamat crm.junso.id/unduh-aplikasi ke tim. Halaman itu berisi versi terbaru, tombol unduh, dan cara memasang. File APK hanya bisa diunduh setelah masuk. Tautannya juga ada di menu akun dan halaman masuk.",
+                href: "/unduh-aplikasi",
+            },
+            {
+                tag: "Baru",
+                title: "Bot Grup WA: antrean, Butuh Admin, dan CS",
+                body: "Pertanyaan yang tertahan jeda dijawab otomatis beberapa saat kemudian. Pertanyaan yang tidak bisa dijawab bot masuk kartu Butuh Admin dan diingatkan setelah 10 dan 30 menit. Owner atau Administrator bisa memilih karyawan CS, mengatur batas kirim harian, dan menyalakan mode uji. Grup kembali ke mode bot setelah admin diam 30 menit.",
+                roles: ["owner", "administrator"],
+                href: "/admin/wa-groups",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Status koneksi API di dasbor admin",
+                body: "Dasbor admin menampilkan semua koneksi platform. Koneksi yang tersambung tetapi sinkronnya gagal terus kini tertulis Sinkron Gagal, lengkap dengan kapan terakhir berhasil dan tombol Sambungkan Ulang.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Lebih baik",
+                title: "Asisten AI membaca biaya iklan dan ringkasan harian TikTok Shop",
+                body: "Asisten AI kini bisa menjawab tren harian TikTok Shop selama 30 hari terakhir, serta biaya iklan TikTok Ads, Meta Ads, dan Shopee Ads.",
+                roles: ["owner"],
+            },
+        ],
+    },
+    {
         version: "2026.12.24",
         date: "24 Desember 2026",
         title: "Pusat Panduan, notifikasi HP, dan fitur tim baru",

@@ -164,8 +164,17 @@ class AffiliateAgentController extends Controller
         return back()->with('success', 'Kontak diperbarui.');
     }
 
-    public function destroy(AffiliateContact $contact): RedirectResponse
+    public function destroy(Request $request, AffiliateContact $contact): RedirectResponse
     {
+        $user = $request->user();
+        $canDelete = $user !== null && (
+            $user->isOwner()
+            || $contact->created_by === null
+            || (int) $contact->created_by === (int) $user->id
+            || (int) $contact->pic_user_id === (int) $user->id
+        );
+        abort_unless($canDelete, 403, 'Hanya Owner atau pembuat/PIC kontak ini yang bisa menghapus.');
+
         $contact->delete();
 
         return back()->with('success', 'Kontak dihapus.');

@@ -6,6 +6,7 @@ use App\Enums\ChannelCode;
 use App\Models\Channel;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
+use App\Services\ActivityService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
@@ -89,6 +90,7 @@ class WebhookController extends Controller
         ShopeeAdapter $shopee,
         OmnichannelSyncService $sync,
         SystemAlertService $alerts,
+        ActivityService $activity,
     ): JsonResponse {
         $sync->ensureDefaultChannels();
         $channel = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
@@ -120,6 +122,17 @@ class WebhookController extends Controller
             if ($shopee->isConfigured($channel)) {
                 $sync->syncOrders($channel, now()->subMinutes(15));
             }
+            $orderSn = isset($data['data']['ordersn']) ? trim((string) $data['data']['ordersn']) : '';
+            if ($orderSn !== '' && Cache::add('shopee:webhook:act:'.$orderSn.':'.($data['code'] ?? 'e'), true, now()->addHours(2))) {
+                $activity->record(
+                    actor: null,
+                    module: 'Pesanan',
+                    message: "Update real-time pesanan Shopee #{$orderSn}.",
+                    publicMessage: "Update pesanan Shopee #{$orderSn} masuk.",
+                    link: '/orders',
+                    action: 'webhook.shopee.order',
+                );
+            }
             $alerts->resolveByCode('shopee.webhook_invalid_signature', $channel);
             $alerts->resolveByCode('shopee.webhook_error', $channel);
         } catch (Throwable $e) {
@@ -136,6 +149,7 @@ class WebhookController extends Controller
         TikTokShopAdapter $tiktok,
         OmnichannelSyncService $sync,
         SystemAlertService $alerts,
+        ActivityService $activity,
     ): JsonResponse {
         $sync->ensureDefaultChannels();
         $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->firstOrFail();
@@ -223,8 +237,43 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'event' => $eventType]);
         }
 
+        // Event 13 / 14 / NEW_MESSAGE = Pesan chat pembeli CS TikTok Shop masuk real-time.
+        if (in_array($eventType, ['13', '14'], true) || str_contains($eventLower, 'new_message') || str_contains($eventLower, 'customer_service')) {
+            $convId = trim((string) ($eventData['conversation_id'] ?? ''));
+            $msgLink = $convId !== ''
+                ? '/web-chat?channel=tiktok&conversation='.rawurlencode($convId)
+                : '/web-chat?channel=tiktok';
+            $activity->record(
+                actor: null,
+                module: 'Inbox CS Pembeli',
+                message: 'Pesan chat baru dari pembeli TikTok Shop'.($convId !== '' ? " (#{$convId})" : ''),
+                publicMessage: 'Pesan baru dari pembeli masuk di Inbox CS TikTok Shop.',
+                link: $msgLink,
+                action: 'webhook.tiktok.cs_message',
+            );
+
+            return response()->json(['ok' => true, 'event' => $eventType, 'handled' => 'cs_notification']);
+        }
+
         $action = $this->tiktokWebhookAction($eventType, $eventLower);
         if ($action !== null && $tiktok->isConfigured($channel)) {
+            if ($action === 'orders') {
+                $dedupeKey = 'tiktok:webhook:act:'.($externalId ?: $notificationId ?: md5($rawBody));
+                if (Cache::add($dedupeKey, true, now()->addHours(2))) {
+                    $isReturn = in_array($eventType, ['2', '11', '12'], true)
+                        || str_contains($eventLower, 'cancel')
+                        || str_contains($eventLower, 'return');
+                    $activity->record(
+                        actor: null,
+                        module: $isReturn ? 'QC dan Komplain' : 'Pesanan',
+                        message: ($isReturn ? 'Retur/pembatalan TikTok Shop masuk' : 'Pesanan TikTok Shop diperbarui').($externalId ? " (#{$externalId})" : '').'.',
+                        publicMessage: ($isReturn ? 'Ada retur/pembatalan baru dari TikTok Shop.' : 'Pesanan baru / update status dari TikTok Shop masuk.'),
+                        link: $isReturn ? '/agen/qc' : '/orders',
+                        action: $isReturn ? 'webhook.tiktok.return' : 'webhook.tiktok.order',
+                    );
+                }
+            }
+
             // TikTok menuntut balasan 200 dalam 3 detik: tarik data dari API SETELAH respons terkirim.
             defer(function () use ($action, $channel, $sync, $alerts, $eventType): void {
                 try {

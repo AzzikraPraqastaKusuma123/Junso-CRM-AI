@@ -440,7 +440,7 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
                     {slot.formats.length > 1 && (
                         <Segmented label={`Format ${slot.label}`} value={fmt} onChange={(v) => form.setData("format", v)} options={slot.formats} />
                     )}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
                             <label className={label}>
                                 <CalendarDays className="mr-1 inline h-3 w-3" />

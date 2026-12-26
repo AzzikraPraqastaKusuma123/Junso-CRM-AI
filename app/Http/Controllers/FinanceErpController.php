@@ -69,26 +69,34 @@ class FinanceErpController extends Controller
         );
 
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
-        $tiktokPaidOrders = $tiktokChannel !== null
+        $tiktokPaidCount = $tiktokChannel !== null
             ? OmnichannelOrder::query()
                 ->where('channel_id', $tiktokChannel->id)
                 ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
-                ->get(['id', 'fee_source'])
-            : collect();
-        $reconciledCount = $tiktokPaidOrders
-            ->filter(fn (OmnichannelOrder $o): bool => in_array($o->fee_source, OmnichannelOrder::OFFICIAL_FEE_SOURCES, true))
-            ->count();
+                ->count()
+            : 0;
+        $reconciledCount = $tiktokChannel !== null
+            ? OmnichannelOrder::query()
+                ->where('channel_id', $tiktokChannel->id)
+                ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+                ->whereIn('fee_source', OmnichannelOrder::OFFICIAL_FEE_SOURCES)
+                ->count()
+            : 0;
 
         $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
-        $shopeePaidOrders = $shopeeChannel !== null
+        $shopeePaidCount = $shopeeChannel !== null
             ? OmnichannelOrder::query()
                 ->where('channel_id', $shopeeChannel->id)
                 ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
-                ->get(['id', 'fee_source'])
-            : collect();
-        $shopeeReconciled = $shopeePaidOrders
-            ->filter(fn (OmnichannelOrder $o): bool => in_array($o->fee_source, OmnichannelOrder::OFFICIAL_FEE_SOURCES, true))
-            ->count();
+                ->count()
+            : 0;
+        $shopeeReconciled = $shopeeChannel !== null
+            ? OmnichannelOrder::query()
+                ->where('channel_id', $shopeeChannel->id)
+                ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+                ->whereIn('fee_source', OmnichannelOrder::OFFICIAL_FEE_SOURCES)
+                ->count()
+            : 0;
 
         return Inertia::render('finance/index', [
             'period' => $period,
@@ -96,15 +104,15 @@ class FinanceErpController extends Controller
             'channelProfitability' => $channelProfitability,
             'tiktokReconciliation' => [
                 'connected' => $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel),
-                'total_paid_orders' => $tiktokPaidOrders->count(),
+                'total_paid_orders' => $tiktokPaidCount,
                 'reconciled_orders' => $reconciledCount,
-                'pending_orders' => max(0, $tiktokPaidOrders->count() - $reconciledCount),
+                'pending_orders' => max(0, $tiktokPaidCount - $reconciledCount),
             ],
             'shopeeReconciliation' => [
                 'connected' => $shopeeChannel !== null && $shopee->isConfigured($shopeeChannel),
-                'total_paid_orders' => $shopeePaidOrders->count(),
+                'total_paid_orders' => $shopeePaidCount,
                 'reconciled_orders' => $shopeeReconciled,
-                'pending_orders' => max(0, $shopeePaidOrders->count() - $shopeeReconciled),
+                'pending_orders' => max(0, $shopeePaidCount - $shopeeReconciled),
             ],
             'lastPaidOrderAt' => $lastPaidAt->isEmpty()
                 ? null

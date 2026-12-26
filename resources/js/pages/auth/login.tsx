@@ -8,6 +8,7 @@ import {
     RefreshCw,
     Send,
     ShieldCheck,
+    Smartphone,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { SharedProps } from "@/types";
@@ -124,7 +125,7 @@ export default function Login() {
     return (
         <>
             <Head title="Login Aman" />
-            <div className="flex min-h-dvh items-center justify-center bg-surface-muted px-4 py-8 sm:px-6">
+            <div className="flex min-h-dvh flex-col items-center justify-center bg-surface-muted px-4 py-8 sm:px-6">
                 <div className="w-full max-w-[420px] rounded-[10px] border border-border-subtle bg-surface p-6 sm:p-8">
                     <div className="mb-6 flex flex-col items-center text-center">
                         <img
@@ -416,6 +417,13 @@ export default function Login() {
                         </>
                     )}
                 </div>
+                <a
+                    href="/unduh-aplikasi"
+                    className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-navy hover:underline"
+                >
+                    <Smartphone className="h-4 w-4" />
+                    Unduh aplikasi Android
+                </a>
             </div>
         </>
     );

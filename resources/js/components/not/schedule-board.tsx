@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { requestAccess } from "@/components/activity-feed";
 import { GroupRoomAvatar } from "@/components/not/group-room-avatar";
 import { RecipientPicker } from "@/components/not/recipient-picker";
+import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { RichMessage } from "@/components/not/rich-message";
 import { SidePanel } from "@/components/side-panel";
 import type {
@@ -913,10 +914,9 @@ export function ScheduleBoard({
                         </div>
 
                         <div className="rounded-xl border border-border-subtle bg-surface p-4">
-                            <RichMessage
+                            <AssistantBotMessage
                                 text={detail.item.body}
-                                collapseAfter={60}
-                                className="text-[13px] leading-relaxed text-text-primary"
+                                collapseAfter={0}
                             />
                         </div>
 

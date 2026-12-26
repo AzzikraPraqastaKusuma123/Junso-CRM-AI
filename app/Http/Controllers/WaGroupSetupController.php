@@ -7,6 +7,7 @@ use App\Models\WaGroupSession;
 use App\Services\ActivityService;
 use App\Services\WaGateway\WaGatewayFactory;
 use App\Services\WaGroupNotificationService;
+use App\Services\WaGroupStaff;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,9 @@ class WaGroupSetupController extends Controller
     /** Kabar Bot Grup WA yang belum diambil HP ini. */
     public function notifications(Request $request, WaGroupNotificationService $notifications): JsonResponse
     {
+        // Karyawan hanya menerima notifikasi bot grup bila ditunjuk sebagai CS grup.
+        abort_unless(WaGroupStaff::canHandle($request->user()), 403);
+
         $data = $request->validate([
             'after_msg' => ['nullable', 'integer', 'min:0'],
             'after_session' => ['nullable', 'integer', 'min:0'],

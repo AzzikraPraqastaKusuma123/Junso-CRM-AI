@@ -661,6 +661,10 @@ class MetaPlatformSuiteService
      */
     public function replyComment(string $platform, string $commentId, string $message, ?User $actor): array
     {
+        if (! $this->isValidGraphId($commentId)) {
+            return ['ok' => false, 'reply_id' => null, 'message' => 'ID komentar Meta tidak valid.'];
+        }
+
         $page = $this->meta->page();
         if ($page === null) {
             return ['ok' => false, 'reply_id' => null, 'message' => 'Meta belum tersambung.'];
@@ -698,6 +702,10 @@ class MetaPlatformSuiteService
      */
     public function hideComment(string $platform, string $commentId, bool $hide, ?User $actor): array
     {
+        if (! $this->isValidGraphId($commentId)) {
+            return ['ok' => false, 'message' => 'ID komentar Meta tidak valid.'];
+        }
+
         $page = $this->meta->page();
         if ($page === null) {
             return ['ok' => false, 'message' => 'Meta belum tersambung.'];
@@ -822,6 +830,10 @@ class MetaPlatformSuiteService
      */
     public function listInboxMessages(string $conversationId): array
     {
+        if (! $this->isValidGraphId($conversationId, 160)) {
+            return ['ok' => false, 'message' => 'ID percakapan Meta tidak valid.', 'messages' => []];
+        }
+
         $page = $this->meta->page();
         if ($page === null) {
             return ['ok' => false, 'message' => 'Meta belum tersambung.', 'messages' => []];
@@ -863,6 +875,10 @@ class MetaPlatformSuiteService
      */
     public function sendInboxMessage(string $platform, string $recipientId, string $content, ?User $actor): array
     {
+        if (! $this->isValidGraphId($recipientId)) {
+            return ['ok' => false, 'message_id' => null, 'message' => 'ID penerima DM Meta tidak valid.'];
+        }
+
         $page = $this->meta->page();
         if ($page === null) {
             return ['ok' => false, 'message_id' => null, 'message' => 'Meta belum tersambung.'];
@@ -893,6 +909,18 @@ class MetaPlatformSuiteService
         } catch (Throwable $e) {
             return ['ok' => false, 'message_id' => null, 'message' => $e->getMessage()];
         }
+    }
+
+    private function isValidGraphId(string $id, int $maxLength = 120, bool $numericOnly = false): bool
+    {
+        $trimmed = trim($id);
+        if ($trimmed === '' || strlen($trimmed) > $maxLength || str_contains($trimmed, '..')) {
+            return false;
+        }
+
+        return $numericOnly
+            ? preg_match('/^[0-9]+$/', $trimmed) === 1
+            : preg_match('/^[A-Za-z0-9_.-]+$/', $trimmed) === 1;
     }
 
     /**
@@ -1101,6 +1129,10 @@ class MetaPlatformSuiteService
      */
     public function toggleCampaignStatus(string $campaignId, string $status, ?User $actor): array
     {
+        if (! $this->isValidGraphId($campaignId, 64)) {
+            return ['ok' => false, 'message' => 'ID kampanye Meta Ads tidak valid.'];
+        }
+
         $token = $this->meta->userToken() ?? ($this->meta->page()['token'] ?? null);
         if ($token === null) {
             return ['ok' => false, 'message' => 'Sambungkan akun Meta di Setelan API terlebih dahulu.'];

@@ -13,11 +13,14 @@ use App\Models\LiveSession;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\User;
+use App\Services\Assistant\GeminiAssistant;
+use App\Services\Assistant\JunsoMarketingBrain;
 use App\Services\ErpReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Perintah cepat interaktif di ruang "Asisten Junso" (Web & Android NOT):
@@ -313,25 +316,50 @@ class NotAssistantCommandService
             '',
             '1. Produksi dan jangkauan: '.$c['posts_7d'].' konten di 7 hari terakhir ('.number_format((int) $c['total_views_7d'], 0, ',', '.').' view) · '.$c['posts_30d'].' konten di 30 hari (rata-rata '.number_format((int) $c['avg_views_30d'], 0, ',', '.').' view/video).',
             '2. Interaksi 7 hari: '.number_format((int) $c['total_likes_7d'], 0, ',', '.').' like · '.number_format((int) $c['total_comments_7d'], 0, ',', '.').' komentar · '.number_format((int) $c['total_shares_7d'], 0, ',', '.').' share (ER 30 hari: '.number_format((float) $c['engagement_rate_pct'], 1, ',', '.').'%).',
-            '3. Konversi konten 7 hari: '.number_format((int) $c['orders_7d'], 0, ',', '.').' pesanan ('.number_format((int) $c['units_7d'], 0, ',', '.').' pcs).'
+            '3. Konversi konten 7 hari: '.number_format((int) $c['orders_7d'], 0, ',', '.').' pesanan ('.number_format((int) $c['units_7d'], 0, ',', '.').' pcs)'
+                .((int) ($c['clicks_7d'] ?? 0) > 0 ? ' · '.number_format((int) $c['clicks_7d'], 0, ',', '.').' klik produk' : '')
+                .(! empty($c['avg_ctr_pct']) ? ' (CTR '.number_format((float) $c['avg_ctr_pct'], 1, ',', '.').'%)' : '')
+                .'.'
                 .($c['best_pillar'] ? " Pilar terkuat: {$c['best_pillar']}." : ''),
         ];
 
+        $platforms = (array) ($c['platform_breakdown'] ?? []);
+        if ($platforms !== []) {
+            $platParts = array_map(
+                fn (array $p): string => $p['platform'].' '.$p['posts'].' konten ('.number_format((int) $p['views'], 0, ',', '.').' view, ER '.number_format((float) $p['er_pct'], 1, ',', '.').'%'
+                    .((int) ($p['orders'] ?? 0) > 0 ? ', '.number_format((int) $p['orders'], 0, ',', '.').' order' : '').')',
+                array_slice($platforms, 0, 5),
+            );
+            $lines[] = '4. Rincian per platform (30 hari): '.implode(' · ', $platParts).'.';
+        }
+
         if (! empty($c['top_post'])) {
             $top = $c['top_post'];
-            $lines[] = '4. Konten performa tertinggi: "'.$top['title'].'" ('.$top['platform'].') — '.number_format((int) $top['views'], 0, ',', '.').' view, ER '.number_format((float) $top['er_pct'], 1, ',', '.').'%'.(! empty($top['url']) ? ' '.$top['url'] : '');
+            $num = $platforms !== [] ? 5 : 4;
+            $statusBadge = ! empty($top['status_label']) ? " [{$top['status_label']}]" : '';
+            $lines[] = "{$num}. Konten performa tertinggi: \"".$top['title'].'" ('.$top['platform']."){$statusBadge} — ".number_format((int) $top['views'], 0, ',', '.').' view, ER '.number_format((float) $top['er_pct'], 1, ',', '.').'%'
+                .((int) ($top['orders'] ?? 0) > 0 ? ', '.number_format((int) $top['orders'], 0, ',', '.').' pesanan' : '')
+                .(! empty($top['url']) ? ' '.$top['url'] : '');
+        }
+
+        if ((int) ($c['ramai_sepi_count'] ?? 0) > 0) {
+            $lines[] = 'Perhatian Funnel: ditemukan '.(int) $c['ramai_sepi_count'].' konten di TikTok/Shopee yang jangkauannya di atas rata-rata tetapi belum menghasilkan pesanan — perlu perkuat jembatan ke keranjang produk.';
         }
 
         if (! empty($c['recent_posts'])) {
             $lines[] = '';
             $lines[] = 'Konten Terbaru:';
             foreach ($c['recent_posts'] as $p) {
-                $lines[] = '• "'.$p['title'].'" ('.$p['pillar'].') — '.number_format((int) $p['views'], 0, ',', '.').' view, '.number_format((int) $p['likes'], 0, ',', '.').' like, ER '.number_format((float) $p['er_pct'], 1, ',', '.').'%';
+                $st = ! empty($p['status_label']) ? " · {$p['status_label']}" : '';
+                $lines[] = '• "'.$p['title'].'" ('.$p['platform'].' · '.$p['pillar'].$st.') — '.number_format((int) $p['views'], 0, ',', '.').' view, '.number_format((int) $p['likes'], 0, ',', '.').' like, ER '.number_format((float) $p['er_pct'], 1, ',', '.').'%';
             }
         }
 
         $lines[] = '';
-        $lines[] = 'Kesimpulan Analisis: '.$c['analysis_note'];
+        $lines[] = 'Analisis Konten: '.$c['analysis_note'];
+
+        $aiAction = $this->humanMarketingAction('not_content_analysis', 'konten', $c);
+        $lines[] = 'Saran Aksi: '.($aiAction ?? $this->fallbackContentAction($c));
 
         return implode("\n", $lines);
     }
@@ -355,7 +383,38 @@ class NotAssistantCommandService
             $lines[] = '';
         }
 
-        $lines[] = '1. Volume LIVE: '.$l['sessions_7d'].' sesi di 7 hari terakhir ('.number_format((int) $l['total_views_7d'], 0, ',', '.').' view) · '.$l['sessions_30d'].' sesi di 30 hari (rata-rata '.number_format((int) $l['avg_views_30d'], 0, ',', '.').' view/sesi, puncak tertinggi '.number_format((int) $l['peak_max_30d'], 0, ',', '.').').';
+        $platMix = [];
+        if ((int) ($l['tiktok_sessions_30d'] ?? 0) > 0) {
+            $platMix[] = 'TikTok '.(int) $l['tiktok_sessions_30d'].' sesi';
+        }
+        if ((int) ($l['shopee_sessions_30d'] ?? 0) > 0) {
+            $platMix[] = 'Shopee '.(int) $l['shopee_sessions_30d'].' sesi';
+        }
+        $platText = $platMix !== [] ? ' ('.implode(', ', $platMix).')' : '';
+
+        $lines[] = '1. Volume LIVE: '.$l['sessions_7d'].' sesi di 7 hari terakhir ('.number_format((int) $l['total_views_7d'], 0, ',', '.').' view) · '.$l['sessions_30d'].' sesi di 30 hari'.$platText.' (rata-rata '.number_format((int) $l['avg_views_30d'], 0, ',', '.').' view/sesi, puncak tertinggi '.number_format((int) $l['peak_max_30d'], 0, ',', '.').').';
+
+        $funnelBits = [];
+        if (! empty($l['avg_enter_room_rate_pct'])) {
+            $funnelBits[] = 'Enter Rate '.number_format((float) $l['avg_enter_room_rate_pct'], 1, ',', '.').'%';
+        }
+        if (! empty($l['avg_watch_seconds'])) {
+            $sec = (int) $l['avg_watch_seconds'];
+            $funnelBits[] = 'Rata-rata tonton '.($sec >= 60 ? intdiv($sec, 60).' mnt '.($sec % 60).' dtk' : $sec.' dtk');
+        }
+        if (! empty($l['avg_ctr_pct'])) {
+            $funnelBits[] = 'CTR produk '.number_format((float) $l['avg_ctr_pct'], 1, ',', '.').'%';
+        }
+        if ((int) ($l['total_atc_7d'] ?? 0) > 0) {
+            $funnelBits[] = 'ATC 7 hari '.number_format((int) $l['total_atc_7d'], 0, ',', '.');
+        }
+        if (! empty($l['avg_ctor_pct'])) {
+            $funnelBits[] = 'CTOR '.number_format((float) $l['avg_ctor_pct'], 1, ',', '.').'%';
+        }
+        if ($funnelBits !== []) {
+            $lines[] = 'Data LIVE: '.implode(' · ', $funnelBits);
+        }
+
         $lines[] = '2. Konversi LIVE 7 hari: '.number_format((int) $l['orders_7d'], 0, ',', '.').' pesanan ('.number_format((int) $l['units_7d'], 0, ',', '.').' pcs).'
             .($l['orders_per_1000'] !== null ? ' Rasio 30 hari: '.number_format((float) $l['orders_per_1000'], 1, ',', '.').' order per 1.000 view.' : '');
         if ($l['best_host'] || $l['best_hour']) {
@@ -366,21 +425,111 @@ class NotAssistantCommandService
         }
         if (! empty($l['latest_session'])) {
             $lat = $l['latest_session'];
-            $lines[] = '4. Sesi LIVE terakhir: '.$lat['host_name'].' ('.$lat['platform'].', '.$lat['date_label'].') — '.$lat['duration_label'].', '.number_format((int) $lat['views'], 0, ',', '.').' view, '.number_format((int) $lat['orders'], 0, ',', '.').' pesanan'.(! empty($lat['live_url']) ? ' '.$lat['live_url'] : '');
+            $latFunnel = [];
+            if ((int) ($lat['avg_watch_seconds'] ?? 0) > 0) {
+                $latFunnel[] = 'tonton '.(int) $lat['avg_watch_seconds'].' dtk';
+            }
+            if (! empty($lat['ctr_pct'])) {
+                $latFunnel[] = 'CTR '.number_format((float) $lat['ctr_pct'], 1, ',', '.').'%';
+            }
+            if ((int) ($lat['atc'] ?? 0) > 0) {
+                $latFunnel[] = (int) $lat['atc'].' ATC';
+            }
+            $lines[] = '4. Sesi LIVE terakhir: '.$lat['host_name'].' ('.$lat['platform'].', '.$lat['date_label'].') — '.$lat['duration_label'].', '.number_format((int) $lat['views'], 0, ',', '.').' view, '.number_format((int) $lat['orders'], 0, ',', '.').' pesanan'
+                .($latFunnel !== [] ? ' ('.implode(', ', $latFunnel).')' : '')
+                .(! empty($lat['live_url']) ? ' '.$lat['live_url'] : '');
         }
 
         $lines[] = '';
-        $lines[] = 'Kesimpulan Analisis: '.$l['analysis_note'];
+        $lines[] = 'Analisis LIVE: '.$l['analysis_note'];
+
+        $aiAction = $this->humanMarketingAction('live_analytics', 'live', $l);
+        $lines[] = 'Saran Aksi: '.($aiAction ?? $this->fallbackLiveAction($l));
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Minta 1-2 kalimat saran praktis ala Head of Marketing manusia lewat Gemini/OpenAI
+     * bila AI aktif; tetap 0 Rupiah dan jatuh ke fallback PHP bila AI nonaktif/sibuk.
+     *
+     * @param  array<string, mixed>  $facts
+     */
+    private function humanMarketingAction(string $domain, string $topic, array $facts): ?string
+    {
+        if (app()->runningUnitTests()) {
+            return null;
+        }
+
+        try {
+            $ai = app(GeminiAssistant::class);
+            if (! $ai->isConfigured()) {
+                return null;
+            }
+
+            $json = json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+            $prompt = JunsoMarketingBrain::platformCore($domain, false)
+                ."\n\nDATA RINGKAS {$topic} JUNSO (TANPA RUPIAH):\n{$json}\n\n"
+                ."Tulis tepat 2 kalimat saran aksi konkret yang bisa langsung dikerjakan tim hari ini atau besok. "
+                ."Gunakan Bahasa Indonesia alami layaknya Lead Marketing manusia, tanpa markdown heading/bullet, tanpa simbol '&', patuh BPOM (tanpa klaim medis/instan), dan DILARANG menyebut angka Rupiah/omzet.";
+
+            $text = $ai->write($prompt, "not.assistant.{$topic}");
+            if ($text === null || trim($text) === '') {
+                return null;
+            }
+
+            return $this->stripMoney(Str::limit(preg_replace('/\s+/', ' ', trim($text)) ?? '', 420));
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** @param array<string, mixed> $c */
+    private function fallbackContentAction(array $c): string
+    {
+        if ((int) ($c['posts_30d'] ?? 0) === 0) {
+            return 'Mulai jadwalkan minimal 3 konten pendek per minggu di TikTok dan Instagram Reels yang mengangkat masalah harian kulit atau rambut pria, lalu pantau respon 2 jam awal di saluran ini.';
+        }
+        if ((int) ($c['ramai_sepi_count'] ?? 0) > 0) {
+            return 'Ambil 1 konten yang ramai ditonton tetapi masih 0 pesanan, buat versi lanjutan dengan demo pemakaian nyata di 10 detik tengah, dan sematkan komentar ajakan cek etalase di kolom komentar.';
+        }
+        if (! empty($c['best_pillar'])) {
+            return "Duplikasi pola dari pilar {$c['best_pillar']} ke 2 ide video minggu ini dengan 3 detik pembuka yang lebih langsung ke masalah audiens, lalu balas seluruh komentar teratas memakai video balasan.";
+        }
+
+        return 'Pertahankan ritme upload lintas TikTok dan Meta, uji 2 variasi hook 3 detik pertama untuk topik yang sama, dan balas komentar penonton maksimal dalam 2 jam setelah tayang.';
+    }
+
+    /** @param array<string, mixed> $l */
+    private function fallbackLiveAction(array $l): string
+    {
+        if ((int) ($l['sessions_30d'] ?? 0) === 0) {
+            return 'Jadwalkan sesi LIVE uji coba 60–90 menit di jam istirahat atau malam (19.00–21.00 WIB) dengan 3 produk unggulan siap demo di meja agar data funnel LIVE mulai terbaca.';
+        }
+        if (! empty($l['avg_enter_room_rate_pct']) && (float) $l['avg_enter_room_rate_pct'] < 3.0) {
+            return 'Rapikan sudut kamera depan dan tempel judul promo singkat yang mudah dibaca saat orang scroll, lalu ubah kalimat sapaan 30 detik pertama agar langsung menyebut solusi kulit berminyak atau berjerawat.';
+        }
+        if (! empty($l['best_hour'])) {
+            return "Kunci slot utama di {$l['best_hour']}, sematkan produk terlaris sejak menit ke-5, dan ulangi demo pemakaian plus ajakan cek keranjang tiap 5 menit untuk menaikkan rasio order.";
+        }
+
+        return 'Ulangi demo produk langsung di kamera tiap 5 menit, pancing komentar keluhan kulit penonton baru, dan cek ulang ketersediaan stok varian favorit sebelum LIVE dimulai.';
+    }
+
+    /** Bersihkan segala jejak nominal Rupiah jika model AI mencoba menyebut angka uang di ruang bersama. */
+    private function stripMoney(string $text): string
+    {
+        $clean = preg_replace('/\b(?:Rp\.?\s*[\d.,]+(?:\s*(?:rb|ribu|jt|juta|m|miliar))?|IDR\s*[\d.,]+)\b/i', '[nominal disembunyikan]', $text);
+
+        return trim((string) ($clean ?? $text));
     }
 
     private function replyHelp(): string
     {
         return implode("\n", [
             'Pembaruan Otomatis Asisten Junso:',
-            '• /konten — Data dan analisis performa konten 7 & 30 hari terakhir.',
-            '• /live — Status LIVE saat ini, konversi, host & jam terbaik 30 hari.',
+            '• /konten — Data dan analisis performa konten 7 dan 30 hari terakhir lintas platform.',
+            '• /live — Status LIVE saat ini, funnel resmi, host, dan jam terbaik 30 hari.',
             '• /ringkasan — Ringkasan pesanan, packing, LIVE, stok, dan tugas hari ini.',
             '• /cekstok [kata] — Cek perbandingan stok gudang vs Website, TikTok, dan Shopee.',
             '• /restock — Daftar SKU habis dan hampir habis yang perlu restock.',

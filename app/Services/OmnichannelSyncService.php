@@ -511,22 +511,69 @@ class OmnichannelSyncService
             }
 
             $seenLiveIds = [];
+            $productDetailCalls = 0;
+            $trafficDetailCalls = 0;
+
             foreach ($liveRows as $row) {
                 if (isset($seenLiveIds[$row['external_id']])) {
                     continue;
                 }
                 $seenLiveIds[$row['external_id']] = true;
 
+                $prev = LiveSession::query()->where('platform', 'tiktok')->where('external_id', $row['external_id'])->first([
+                    'id', 'is_live', 'order_signal_at', 'views_total', 'live_impressions', 'enter_room_rate_pct',
+                    'unique_viewers', 'viewers_total', 'peak_viewers', 'acu', 'engaged_viewers', 'over_1m_view_rate_pct',
+                    'likes_count', 'comments_count', 'comment_rate_pct', 'shares_count', 'product_clicks', 'add_to_cart_count',
+                    'product_impressions', 'products_pinned', 'ctr_pct', 'click_to_order_pct', 'ctor_sku_pct',
+                    'order_rate_sku_pct', 'payment_rate_pct', 'orders_count', 'main_orders_count', 'created_sku_orders_count',
+                    'buyers_count', 'units_sold', 'gmv', 'attributed_gmv', 'watch_gpm', 'show_gpm', 'gmv_per_hour',
+                    'avg_price', 'aov', 'live_url', 'traffic_sources_json', 'pinned_products_json', 'extra_metrics_json',
+                ]);
+
+                $hasRealRoom = ! empty($row['has_real_room_id']);
+                $isRecentSession = $row['started_at'] instanceof Carbon && $row['started_at']->gt(now()->subDays(7));
+                $needsIdrReconcile = ! empty($row['extra_metrics']['needs_idr_reconciliation']);
+
+                // Tarik rincian produk pin (202512/products_performance, selalu mengembalikan nominal IDR asli).
+                $pinnedProducts = is_array($prev?->pinned_products_json) ? $prev->pinned_products_json : [];
                 $productsRaw = (array) ($row['products'] ?? []);
-                if ($productsRaw === [] && ! empty($row['has_real_room_id'])) {
-                    $productsRaw = $this->tiktokAdapter->fetchLiveProducts($channel, (string) $row['external_id'], $start, $end);
+                $shouldFetchPinned = $hasRealRoom && $productDetailCalls < 12 && (
+                    $pinnedProducts === []
+                    || $isRecentSession
+                    || $needsIdrReconcile
+                );
+                if ($shouldFetchPinned) {
+                    $fetchedPinned = $this->tiktokAdapter->fetchLiveProductsPerformance($channel, (string) $row['external_id']);
+                    $productDetailCalls++;
+                    if ($fetchedPinned !== []) {
+                        $pinnedProducts = $fetchedPinned;
+                        $productsRaw = array_values(array_map(
+                            static fn (array $p): array => [
+                                'sku' => (string) ($p['sku'] ?? ''),
+                                'external_product_id' => (string) ($p['product_id'] ?? ''),
+                                'units' => max(0, (int) ($p['items_sold'] ?? 0)),
+                            ],
+                            $fetchedPinned
+                        ));
+                    }
                 }
 
-                $prev = LiveSession::query()->where('platform', 'tiktok')->where('external_id', $row['external_id'])->first([
-                    'is_live', 'order_signal_at', 'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers',
-                    'likes_count', 'comments_count', 'shares_count', 'product_clicks', 'product_impressions',
-                    'products_pinned', 'ctr_pct', 'click_to_order_pct', 'orders_count', 'units_sold', 'gmv', 'avg_price', 'live_url',
-                ]);
+                // Tarik rincian sumber trafik resmi TikTok (202612/traffic_performance) untuk sesi yang sudah selesai.
+                $trafficSources = is_array($prev?->traffic_sources_json) ? $prev->traffic_sources_json : [];
+                $shouldFetchTraffic = $hasRealRoom && ! ($row['is_live'] ?? false) && $trafficDetailCalls < 12 && (
+                    $trafficSources === []
+                    || ($isRecentSession && empty($prev?->extra_metrics_json['traffic_synced_at']))
+                );
+                $trafficSyncedNow = false;
+                if ($shouldFetchTraffic) {
+                    $fetchedTraffic = $this->tiktokAdapter->fetchLiveTrafficPerformance($channel, (string) $row['external_id']);
+                    $trafficDetailCalls++;
+                    if ($fetchedTraffic !== []) {
+                        $trafficSources = $fetchedTraffic;
+                        $trafficSyncedNow = true;
+                    }
+                }
+
                 $wasLive = (bool) $prev?->is_live;
                 if (! ($row['is_live'] ?? false) && LiveMonitorService::hasFreshOrderSignal($prev)) {
                     // Pesanan dari ruang LIVE ini masih masuk: LIVE belum selesai walau daftar Analytics
@@ -535,6 +582,88 @@ class OmnichannelSyncService
                     $row['ended_at'] = null;
                 }
                 $preserveEndedMetrics = $prev !== null && ! ($row['is_live'] ?? false);
+
+                // Hitung rekonsiliasi IDR akurat dari products_performance (202512) agar USD dari 202609 tidak menimpa Rp.
+                $productsSumGmv = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['direct_gmv'] ?? 0), $pinnedProducts));
+                $productsSumAtc = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['atc'] ?? 0), $pinnedProducts));
+                $productsSumClicks = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['clicks'] ?? 0), $pinnedProducts));
+                $productsSumMainOrders = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['main_orders'] ?? 0), $pinnedProducts));
+                $productsSumSkuOrders = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['sku_orders'] ?? 0), $pinnedProducts));
+                $productsSumItems = (int) array_sum(array_map(static fn (array $p): int => (int) ($p['items_sold'] ?? 0), $pinnedProducts));
+
+                $effectiveGmv = max(
+                    (int) $row['gmv'],
+                    $productsSumGmv,
+                    $preserveEndedMetrics ? (int) $prev->gmv : 0
+                );
+                $effectiveAttributedGmv = max(
+                    (int) ($row['attributed_gmv'] ?? 0),
+                    $effectiveGmv,
+                    $preserveEndedMetrics ? (int) ($prev->attributed_gmv ?? 0) : 0
+                );
+                $effectiveViews = $preserveEndedMetrics ? max((int) $row['views_total'], (int) $prev->views_total) : (int) $row['views_total'];
+                $effectiveImpressions = max((int) ($row['live_impressions'] ?? 0), (int) ($prev?->live_impressions ?? 0));
+                $effectiveOrders = max(
+                    $preserveEndedMetrics ? max((int) $row['orders_count'], (int) $prev->orders_count) : (int) $row['orders_count'],
+                    $productsSumSkuOrders,
+                    $productsSumMainOrders
+                );
+                $effectiveMainOrders = max((int) ($row['main_orders_count'] ?? 0), $productsSumMainOrders, (int) ($prev?->main_orders_count ?? 0));
+                $effectiveCreatedSku = max((int) ($row['created_sku_orders_count'] ?? 0), $productsSumSkuOrders, (int) ($prev?->created_sku_orders_count ?? 0));
+                $effectiveUnits = max(
+                    $preserveEndedMetrics ? max((int) $row['units_sold'], (int) $prev->units_sold) : (int) $row['units_sold'],
+                    $productsSumItems
+                );
+                $effectiveBuyers = max((int) $row['buyers_count'], (int) ($prev?->buyers_count ?? 0));
+                $durationMin = $row['ended_at'] instanceof Carbon
+                    ? max(1, (int) $row['started_at']->diffInMinutes($row['ended_at']))
+                    : max(1, (int) $row['started_at']->diffInMinutes(now()));
+
+                $watchGpm = max((int) ($row['watch_gpm'] ?? 0), (int) ($prev?->watch_gpm ?? 0));
+                if ($effectiveGmv > 0 && $effectiveViews > 0) {
+                    $watchGpm = (int) round($effectiveGmv / ($effectiveViews / 1000));
+                }
+                $showGpm = max((int) ($row['show_gpm'] ?? 0), (int) ($prev?->show_gpm ?? 0));
+                if ($effectiveGmv > 0 && $effectiveImpressions > 0) {
+                    $showGpm = (int) round($effectiveGmv / ($effectiveImpressions / 1000));
+                }
+                $gmvPerHour = max((int) ($row['gmv_per_hour'] ?? 0), (int) ($prev?->gmv_per_hour ?? 0));
+                if ($effectiveGmv > 0 && $durationMin > 0) {
+                    $gmvPerHour = (int) round($effectiveGmv / ($durationMin / 60));
+                }
+                $aov = max((int) ($row['aov'] ?? 0), (int) ($prev?->aov ?? 0));
+                $aovDenom = $effectiveMainOrders > 0 ? $effectiveMainOrders : $effectiveOrders;
+                if ($effectiveGmv > 0 && $aovDenom > 0) {
+                    $aov = (int) round($effectiveGmv / $aovDenom);
+                }
+                $avgPrice = max((int) ($row['avg_price'] ?? 0), (int) ($prev?->avg_price ?? 0));
+                if ($effectiveGmv > 0 && $effectiveUnits > 0) {
+                    $avgPrice = (int) round($effectiveGmv / $effectiveUnits);
+                }
+
+                // Konversi GMV sumber trafik ke IDR berdasarkan porsi GMV resmi ketika 202612 memberi USD.
+                if ($trafficSources !== [] && $effectiveGmv > 0) {
+                    $trafficSources = array_map(static function (array $src) use ($effectiveGmv): array {
+                        if (($src['gmv_currency'] ?? 'IDR') !== 'IDR' || (int) ($src['gmv_idr'] ?? 0) === 0) {
+                            $share = (float) ($src['gmv_share_pct'] ?? 0);
+                            if ($share > 0.0) {
+                                $src['gmv_idr'] = (int) round($effectiveGmv * ($share / 100.0));
+                            }
+                        }
+
+                        return $src;
+                    }, $trafficSources);
+                }
+
+                $mergedExtra = array_merge(
+                    (array) ($prev?->extra_metrics_json ?? []),
+                    (array) ($row['extra_metrics'] ?? []),
+                    $trafficSyncedNow ? ['traffic_synced_at' => now()->toIso8601String()] : []
+                );
+                if ($effectiveGmv > 0) {
+                    $mergedExtra['idr_reconciled'] = true;
+                }
+
                 $session = LiveSession::query()->updateOrCreate(
                     [
                         'platform' => 'tiktok',
@@ -549,26 +678,46 @@ class OmnichannelSyncService
                         'is_live' => (bool) ($row['is_live'] ?? false),
                         'current_viewers' => (int) ($row['current_viewers'] ?? 0),
                         'last_seen_at' => now(),
-                        'views_total' => $preserveEndedMetrics ? max((int) $row['views_total'], (int) $prev->views_total) : (int) $row['views_total'],
+                        'views_total' => $effectiveViews,
+                        'live_impressions' => $effectiveImpressions,
+                        'enter_room_rate_pct' => max((float) ($row['enter_room_rate_pct'] ?? 0), (float) ($prev?->enter_room_rate_pct ?? 0)),
                         'unique_viewers' => $preserveEndedMetrics ? max((int) $row['unique_viewers'], (int) $prev->unique_viewers) : (int) $row['unique_viewers'],
                         'viewers_total' => $preserveEndedMetrics ? max((int) $row['viewers_total'], (int) $prev->viewers_total) : (int) $row['viewers_total'],
                         'peak_viewers' => max((int) $row['peak_viewers'], (int) $prev?->peak_viewers),
+                        'acu' => max((int) ($row['acu'] ?? 0), (int) ($prev?->acu ?? 0)),
+                        'engaged_viewers' => max((int) ($row['engaged_viewers'] ?? 0), (int) ($prev?->engaged_viewers ?? 0)),
+                        'over_1m_view_rate_pct' => max((float) ($row['over_1m_view_rate_pct'] ?? 0), (float) ($prev?->over_1m_view_rate_pct ?? 0)),
                         'avg_watch_seconds' => $row['avg_watch_seconds'],
                         'new_followers' => $row['new_followers'],
                         'likes_count' => $preserveEndedMetrics ? max((int) $row['likes_count'], (int) $prev->likes_count) : (int) $row['likes_count'],
                         'comments_count' => $preserveEndedMetrics ? max((int) $row['comments_count'], (int) $prev->comments_count) : (int) $row['comments_count'],
+                        'comment_rate_pct' => max((float) ($row['comment_rate_pct'] ?? 0), (float) ($prev?->comment_rate_pct ?? 0)),
                         'shares_count' => $preserveEndedMetrics ? max((int) $row['shares_count'], (int) $prev->shares_count) : (int) $row['shares_count'],
-                        'product_clicks' => max((int) $row['product_clicks'], (int) ($prev?->product_clicks ?? 0)),
+                        'product_clicks' => max((int) $row['product_clicks'], $productsSumClicks, (int) ($prev?->product_clicks ?? 0)),
+                        'add_to_cart_count' => max((int) ($row['add_to_cart_count'] ?? 0), $productsSumAtc, (int) ($prev?->add_to_cart_count ?? 0)),
                         'product_impressions' => max((int) ($row['product_impressions'] ?? 0), (int) ($prev?->product_impressions ?? 0)),
-                        'products_pinned' => max((int) ($row['products_pinned'] ?? 0), (int) ($prev?->products_pinned ?? 0)),
+                        'products_pinned' => max((int) ($row['products_pinned'] ?? 0), count($pinnedProducts), (int) ($prev?->products_pinned ?? 0)),
                         'ctr_pct' => max((float) ($row['ctr_pct'] ?? 0), (float) ($prev?->ctr_pct ?? 0)),
                         'click_to_order_pct' => max((float) ($row['click_to_order_pct'] ?? 0), (float) ($prev?->click_to_order_pct ?? 0)),
-                        'orders_count' => $preserveEndedMetrics ? max((int) $row['orders_count'], (int) $prev->orders_count) : (int) $row['orders_count'],
-                        'buyers_count' => $row['buyers_count'],
-                        'units_sold' => $preserveEndedMetrics ? max((int) $row['units_sold'], (int) $prev->units_sold) : (int) $row['units_sold'],
-                        'gmv' => $preserveEndedMetrics ? max((int) $row['gmv'], (int) $prev->gmv) : (int) $row['gmv'],
-                        'avg_price' => max((int) ($row['avg_price'] ?? 0), (int) ($prev?->avg_price ?? 0)),
+                        'ctor_sku_pct' => max((float) ($row['ctor_sku_pct'] ?? 0), (float) ($prev?->ctor_sku_pct ?? 0)),
+                        'order_rate_sku_pct' => max((float) ($row['order_rate_sku_pct'] ?? 0), (float) ($prev?->order_rate_sku_pct ?? 0)),
+                        'payment_rate_pct' => max((float) ($row['payment_rate_pct'] ?? 0), (float) ($prev?->payment_rate_pct ?? 0)),
+                        'orders_count' => $effectiveOrders,
+                        'main_orders_count' => $effectiveMainOrders,
+                        'created_sku_orders_count' => $effectiveCreatedSku,
+                        'buyers_count' => $effectiveBuyers,
+                        'units_sold' => $effectiveUnits,
+                        'gmv' => $effectiveGmv,
+                        'attributed_gmv' => $effectiveAttributedGmv,
+                        'watch_gpm' => $watchGpm,
+                        'show_gpm' => $showGpm,
+                        'gmv_per_hour' => $gmvPerHour,
+                        'avg_price' => $avgPrice,
+                        'aov' => $aov,
                         'ad_spend' => $row['ad_spend'],
+                        'traffic_sources_json' => $trafficSources !== [] ? $trafficSources : $prev?->traffic_sources_json,
+                        'pinned_products_json' => $pinnedProducts !== [] ? $pinnedProducts : $prev?->pinned_products_json,
+                        'extra_metrics_json' => $mergedExtra !== [] ? $mergedExtra : $prev?->extra_metrics_json,
                         'source' => 'api',
                         'account_type' => 'official',
                     ]
@@ -584,10 +733,36 @@ class OmnichannelSyncService
                 $monitor = app(LiveMonitorService::class);
                 $monitor->afterSync($session, $wasLive, $session->wasRecentlyCreated);
 
-                // Story per menit (tersedia dari TikTok setelah LIVE selesai).
+                // Story per menit (tersedia dari TikTok setelah LIVE selesai) sekaligus rekonsiliasi overall IDR.
                 if ($monitor->needsStory($session)) {
                     try {
-                        $monitor->storeStory($session, $this->tiktokAdapter->fetchLiveMinutePerformance($channel, (string) $session->external_id));
+                        $minuteRows = $this->tiktokAdapter->fetchLiveMinutePerformance($channel, (string) $session->external_id);
+                        $monitor->storeStory($session, $minuteRows);
+
+                        $overall = $this->tiktokAdapter->lastLiveMinuteOverall((string) $session->external_id);
+                        if ($overall !== null) {
+                            $session->refresh();
+                            $ovGmv = max((int) $session->gmv, (int) ($overall['gmv'] ?? 0));
+                            $ovViews = max((int) $session->views_total, (int) ($overall['views'] ?? 0));
+                            $ovDur = max(1, $session->durationMinutes());
+                            $patch = [
+                                'views_total' => $ovViews,
+                                'unique_viewers' => max((int) $session->unique_viewers, (int) ($overall['unique_viewers'] ?? 0)),
+                                'units_sold' => max((int) $session->units_sold, (int) ($overall['items_sold'] ?? 0)),
+                                'gmv' => $ovGmv,
+                                'attributed_gmv' => max((int) $session->attributed_gmv, $ovGmv),
+                            ];
+                            if ($ovGmv > 0) {
+                                $patch['watch_gpm'] = $ovViews > 0 ? (int) round($ovGmv / ($ovViews / 1000)) : (int) $session->watch_gpm;
+                                $patch['show_gpm'] = (int) $session->live_impressions > 0 ? (int) round($ovGmv / ((int) $session->live_impressions / 1000)) : (int) $session->show_gpm;
+                                $patch['gmv_per_hour'] = (int) round($ovGmv / ($ovDur / 60));
+                                $denom = (int) $session->main_orders_count > 0 ? (int) $session->main_orders_count : (int) $session->orders_count;
+                                if ($denom > 0) {
+                                    $patch['aov'] = (int) round($ovGmv / $denom);
+                                }
+                            }
+                            $session->update($patch);
+                        }
                     } catch (Throwable $e) {
                         $msg = $e->getMessage();
                         // Kode 28001006: TikTok menyatakan room_id tidak memiliki data per menit (permanen — jangan ulangi tiap 30 menit).
@@ -1040,9 +1215,12 @@ class OmnichannelSyncService
                     $liveRows = $this->tiktokAdapter->fetchLivePerformance($channel, $chunkStart, $chunkEnd, $acctType);
                     foreach ($liveRows as $row) {
                         $prev = LiveSession::query()->where('platform', 'tiktok')->where('external_id', $row['external_id'])->first([
-                            'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers',
-                            'likes_count', 'comments_count', 'shares_count', 'product_clicks', 'product_impressions',
-                            'products_pinned', 'ctr_pct', 'click_to_order_pct', 'orders_count', 'units_sold', 'gmv', 'avg_price', 'live_url',
+                            'views_total', 'live_impressions', 'enter_room_rate_pct', 'unique_viewers', 'viewers_total',
+                            'peak_viewers', 'acu', 'engaged_viewers', 'over_1m_view_rate_pct', 'likes_count', 'comments_count',
+                            'comment_rate_pct', 'shares_count', 'product_clicks', 'add_to_cart_count', 'product_impressions',
+                            'products_pinned', 'ctr_pct', 'click_to_order_pct', 'ctor_sku_pct', 'order_rate_sku_pct',
+                            'payment_rate_pct', 'orders_count', 'main_orders_count', 'created_sku_orders_count', 'buyers_count',
+                            'units_sold', 'gmv', 'attributed_gmv', 'watch_gpm', 'show_gpm', 'gmv_per_hour', 'avg_price', 'aov', 'live_url',
                         ]);
                         $session = LiveSession::query()->updateOrCreate(
                             [
@@ -1059,24 +1237,41 @@ class OmnichannelSyncService
                                 'current_viewers' => (int) ($row['current_viewers'] ?? 0),
                                 'last_seen_at' => now(),
                                 'views_total' => max((int) $row['views_total'], (int) ($prev?->views_total ?? 0)),
+                                'live_impressions' => max((int) ($row['live_impressions'] ?? 0), (int) ($prev?->live_impressions ?? 0)),
+                                'enter_room_rate_pct' => max((float) ($row['enter_room_rate_pct'] ?? 0), (float) ($prev?->enter_room_rate_pct ?? 0)),
                                 'unique_viewers' => max((int) $row['unique_viewers'], (int) ($prev?->unique_viewers ?? 0)),
                                 'viewers_total' => max((int) $row['viewers_total'], (int) ($prev?->viewers_total ?? 0)),
                                 'peak_viewers' => max((int) $row['peak_viewers'], (int) ($prev?->peak_viewers ?? 0)),
+                                'acu' => max((int) ($row['acu'] ?? 0), (int) ($prev?->acu ?? 0)),
+                                'engaged_viewers' => max((int) ($row['engaged_viewers'] ?? 0), (int) ($prev?->engaged_viewers ?? 0)),
+                                'over_1m_view_rate_pct' => max((float) ($row['over_1m_view_rate_pct'] ?? 0), (float) ($prev?->over_1m_view_rate_pct ?? 0)),
                                 'avg_watch_seconds' => $row['avg_watch_seconds'],
                                 'new_followers' => $row['new_followers'],
                                 'likes_count' => max((int) $row['likes_count'], (int) ($prev?->likes_count ?? 0)),
                                 'comments_count' => max((int) $row['comments_count'], (int) ($prev?->comments_count ?? 0)),
+                                'comment_rate_pct' => max((float) ($row['comment_rate_pct'] ?? 0), (float) ($prev?->comment_rate_pct ?? 0)),
                                 'shares_count' => max((int) $row['shares_count'], (int) ($prev?->shares_count ?? 0)),
                                 'product_clicks' => max((int) $row['product_clicks'], (int) ($prev?->product_clicks ?? 0)),
+                                'add_to_cart_count' => max((int) ($row['add_to_cart_count'] ?? 0), (int) ($prev?->add_to_cart_count ?? 0)),
                                 'product_impressions' => max((int) ($row['product_impressions'] ?? 0), (int) ($prev?->product_impressions ?? 0)),
                                 'products_pinned' => max((int) ($row['products_pinned'] ?? 0), (int) ($prev?->products_pinned ?? 0)),
                                 'ctr_pct' => max((float) ($row['ctr_pct'] ?? 0), (float) ($prev?->ctr_pct ?? 0)),
                                 'click_to_order_pct' => max((float) ($row['click_to_order_pct'] ?? 0), (float) ($prev?->click_to_order_pct ?? 0)),
+                                'ctor_sku_pct' => max((float) ($row['ctor_sku_pct'] ?? 0), (float) ($prev?->ctor_sku_pct ?? 0)),
+                                'order_rate_sku_pct' => max((float) ($row['order_rate_sku_pct'] ?? 0), (float) ($prev?->order_rate_sku_pct ?? 0)),
+                                'payment_rate_pct' => max((float) ($row['payment_rate_pct'] ?? 0), (float) ($prev?->payment_rate_pct ?? 0)),
                                 'orders_count' => max((int) $row['orders_count'], (int) ($prev?->orders_count ?? 0)),
-                                'buyers_count' => $row['buyers_count'],
+                                'main_orders_count' => max((int) ($row['main_orders_count'] ?? 0), (int) ($prev?->main_orders_count ?? 0)),
+                                'created_sku_orders_count' => max((int) ($row['created_sku_orders_count'] ?? 0), (int) ($prev?->created_sku_orders_count ?? 0)),
+                                'buyers_count' => max((int) $row['buyers_count'], (int) ($prev?->buyers_count ?? 0)),
                                 'units_sold' => max((int) $row['units_sold'], (int) ($prev?->units_sold ?? 0)),
                                 'gmv' => max((int) $row['gmv'], (int) ($prev?->gmv ?? 0)),
+                                'attributed_gmv' => max((int) ($row['attributed_gmv'] ?? 0), (int) ($prev?->attributed_gmv ?? 0)),
+                                'watch_gpm' => max((int) ($row['watch_gpm'] ?? 0), (int) ($prev?->watch_gpm ?? 0)),
+                                'show_gpm' => max((int) ($row['show_gpm'] ?? 0), (int) ($prev?->show_gpm ?? 0)),
+                                'gmv_per_hour' => max((int) ($row['gmv_per_hour'] ?? 0), (int) ($prev?->gmv_per_hour ?? 0)),
                                 'avg_price' => max((int) ($row['avg_price'] ?? 0), (int) ($prev?->avg_price ?? 0)),
+                                'aov' => max((int) ($row['aov'] ?? 0), (int) ($prev?->aov ?? 0)),
                                 'ad_spend' => $row['ad_spend'],
                                 'source' => 'api',
                                 'account_type' => 'official',

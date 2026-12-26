@@ -1348,7 +1348,7 @@ function ManualOrderModal({
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="col-span-3 sm:col-span-2">
+                                    <div className="col-span-4 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             Kts.
                                         </label>
@@ -1371,7 +1371,7 @@ function ManualOrderModal({
                                             className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
-                                    <div className="col-span-4 sm:col-span-2">
+                                    <div className="col-span-8 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             @Harga
                                         </label>
@@ -1392,7 +1392,7 @@ function ManualOrderModal({
                                             className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
-                                    <div className="col-span-3 sm:col-span-2">
+                                    <div className="col-span-9 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             Diskon
                                         </label>
@@ -1413,7 +1413,7 @@ function ManualOrderModal({
                                             className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
-                                    <div className="col-span-2 flex justify-end sm:col-span-1">
+                                    <div className="col-span-3 flex justify-end sm:col-span-1">
                                         <button
                                             type="button"
                                             disabled={

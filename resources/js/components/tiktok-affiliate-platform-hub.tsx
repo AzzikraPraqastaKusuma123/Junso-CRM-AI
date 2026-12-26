@@ -46,6 +46,11 @@ import type {
     SampleFulfillmentItem,
     TargetCollabDetail,
 } from "@/components/tiktok-affiliate-panels";
+import { TikTokCreatorInbox } from "@/components/tiktok-creator-inbox";
+import type {
+    InboxChatMessageItem,
+    InboxConversationItem,
+} from "@/components/tiktok-creator-inbox";
 import { openAssistantPanel } from "@/components/assistant-blocks";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
@@ -161,25 +166,9 @@ type DiscoveredCreatorItem = {
     crm_submission_id: number | null;
 };
 
-type ConversationItem = {
-    conversation_id: string;
-    creator_open_id: string;
-    creator_username: string;
-    creator_nickname: string | null;
-    creator_avatar_url: string | null;
-    unread_count: number;
-    last_message_preview: string;
-    last_message_at: string | null;
-};
+type ConversationItem = InboxConversationItem;
 
-type ChatMessageItem = {
-    message_id: string;
-    sender_role: "SELLER" | "CREATOR" | "SYSTEM";
-    sender_name: string;
-    type: string;
-    content: string;
-    sent_at: string | null;
-};
+type ChatMessageItem = InboxChatMessageItem;
 
 const PLATFORM_TABS: Array<{
     key: PlatformTabKey;
@@ -408,11 +397,20 @@ export function TikTokAffiliatePlatformHub({
         "ALL" | "UNREAD" | "UNREPLIED"
     >("ALL");
     const [conversations, setConversations] = useState<ConversationItem[]>([]);
+    const [inboxTotalCount, setInboxTotalCount] = useState(0);
+    const [inboxHydratedCount, setInboxHydratedCount] = useState(0);
+    const [hydratingPreviews, setHydratingPreviews] = useState(false);
     const [inboxLoading, setInboxLoading] = useState(false);
     const [inboxError, setInboxError] = useState<string | null>(null);
     const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+    const [mobileInboxChatOpen, setMobileInboxChatOpen] = useState(false);
     const [messages, setMessages] = useState<ChatMessageItem[]>([]);
     const [messagesLoading, setMessagesLoading] = useState(false);
+    const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+    const [messagesHasMore, setMessagesHasMore] = useState(false);
+    const [messagesNextPageToken, setMessagesNextPageToken] = useState<
+        string | null
+    >(null);
     const [composerText, setComposerText] = useState("");
     const [sendingMsg, setSendingMsg] = useState(false);
     const [newChatCreator, setNewChatCreator] = useState("");
@@ -424,6 +422,7 @@ export function TikTokAffiliatePlatformHub({
     const [inboxSelectedTargetId, setInboxSelectedTargetId] = useState("");
     const [draftingAiReply, setDraftingAiReply] = useState(false);
     const [markingRead, setMarkingRead] = useState(false);
+    const autoHydrateActiveRef = useRef(false);
 
     // Tab 1 lanjutan: Aturan Sampel dan Kreator Open Collaboration
     const [sampleRuleTarget, setSampleRuleTarget] = useState<{
@@ -785,13 +784,85 @@ export function TikTokAffiliatePlatformHub({
         [],
     );
 
+    const hydratePreviewIds = useCallback(
+        async (ids: string[], force = false) => {
+            const unique = Array.from(new Set(ids.filter(Boolean))).slice(0, 20);
+            if (unique.length === 0) return;
+            setHydratingPreviews(true);
+            try {
+                const res = await fetch(
+                    "/affiliates/tiktok-platform/conversations/hydrate-previews",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Accept: "application/json",
+                            ...csrfHeaders(),
+                        },
+                        body: JSON.stringify({
+                            conversation_ids: unique,
+                            force,
+                        }),
+                    },
+                );
+                const data = await res.json();
+                if (res.ok && data.ok && data.previews) {
+                    const map = data.previews as Record<
+                        string,
+                        {
+                            last_message_preview?: string;
+                            last_message_at?: string | null;
+                            last_sender_role?: "SELLER" | "CREATOR" | "SYSTEM" | null;
+                            has_real_messages?: boolean;
+                            creator_replied?: boolean;
+                            message_count?: number;
+                            preview_hydrated?: boolean;
+                        }
+                    >;
+                    setConversations((prev) => {
+                        const next = prev.map((c) => {
+                            const sum = map[c.conversation_id];
+                            if (!sum) return c;
+                            return {
+                                ...c,
+                                last_message_preview:
+                                    sum.last_message_preview ??
+                                    c.last_message_preview,
+                                last_message_at:
+                                    sum.last_message_at ?? c.last_message_at,
+                                last_sender_role:
+                                    sum.last_sender_role ?? c.last_sender_role,
+                                has_real_messages:
+                                    sum.has_real_messages ?? c.has_real_messages,
+                                creator_replied:
+                                    sum.creator_replied ?? c.creator_replied,
+                                message_count:
+                                    sum.message_count ?? c.message_count,
+                                preview_hydrated: true,
+                            };
+                        });
+                        setInboxHydratedCount(
+                            next.filter((item) => item.preview_hydrated).length,
+                        );
+                        return next;
+                    });
+                }
+            } catch {
+                // Jangan ganggu antarmuka jika batch pratinjau terputus sementara.
+            } finally {
+                setHydratingPreviews(false);
+            }
+        },
+        [],
+    );
+
     const loadConversations = useCallback(
-        async (filter: "ALL" | "UNREAD" | "UNREPLIED") => {
+        async (filter: "ALL" | "UNREAD" | "UNREPLIED", fresh = false) => {
             setInboxLoading(true);
             setInboxError(null);
             try {
                 const res = await fetch(
-                    `/affiliates/tiktok-platform/conversations?status=${filter}`,
+                    `/affiliates/tiktok-platform/conversations?status=${filter}${fresh ? "&fresh=1" : ""}`,
                     { headers: { Accept: "application/json" } },
                 );
                 const data = await res.json();
@@ -800,11 +871,48 @@ export function TikTokAffiliatePlatformHub({
                         ? (data.conversations as ConversationItem[])
                         : [];
                     setConversations(list);
-                    setSelectedConvId((prev) =>
-                        prev && list.some((c) => c.conversation_id === prev)
-                            ? prev
-                            : (list[0]?.conversation_id ?? null),
+                    setInboxTotalCount(Number(data.total_count ?? list.length));
+                    setInboxHydratedCount(
+                        Number(
+                            data.hydrated_count ??
+                                list.filter((c) => c.preview_hydrated).length,
+                        ),
                     );
+                    setSelectedConvId((prev) => {
+                        if (prev && list.some((c) => c.conversation_id === prev)) {
+                            return prev;
+                        }
+                        const withChat = list.find((c) => c.has_real_messages);
+                        return (
+                            withChat?.conversation_id ??
+                            list[0]?.conversation_id ??
+                            null
+                        );
+                    });
+
+                    // Lakukan pratinjau otomatis secara bertahap (maks 2 batch x 20) agar chat lama cepat terbaca.
+                    const unhydrated = Array.isArray(data.unhydrated_ids)
+                        ? (data.unhydrated_ids as string[])
+                        : [];
+                    if (
+                        filter === "ALL" &&
+                        unhydrated.length > 0 &&
+                        !autoHydrateActiveRef.current
+                    ) {
+                        autoHydrateActiveRef.current = true;
+                        void (async () => {
+                            try {
+                                await hydratePreviewIds(unhydrated.slice(0, 20));
+                                if (unhydrated.length > 20) {
+                                    await hydratePreviewIds(
+                                        unhydrated.slice(20, 40),
+                                    );
+                                }
+                            } finally {
+                                autoHydrateActiveRef.current = false;
+                            }
+                        })();
+                    }
                 } else {
                     setInboxError(
                         data.message ??
@@ -819,26 +927,115 @@ export function TikTokAffiliatePlatformHub({
                 setInboxLoading(false);
             }
         },
-        [],
+        [hydratePreviewIds],
     );
 
-    const loadMessages = useCallback(async (conversationId: string) => {
-        setMessagesLoading(true);
-        try {
-            const res = await fetch(
-                `/affiliates/tiktok-platform/conversations/${encodeURIComponent(conversationId)}/messages`,
-                { headers: { Accept: "application/json" } },
-            );
-            const data = await res.json();
-            if (data.ok) {
-                setMessages(Array.isArray(data.messages) ? data.messages : []);
+    const loadMessages = useCallback(
+        async (conversationId: string, pageToken: string | null = null) => {
+            const isOlder = Boolean(pageToken);
+            if (isOlder) {
+                setLoadingOlderMessages(true);
+            } else {
+                setMessagesLoading(true);
             }
-        } catch {
-            // Biarkan pesan terakhir tampil.
-        } finally {
-            setMessagesLoading(false);
-        }
-    }, []);
+            try {
+                const target = conversationsRef.current.find(
+                    (c) => c.conversation_id === conversationId,
+                );
+                const params = new URLSearchParams();
+                if (pageToken) {
+                    params.set("page_token", pageToken);
+                }
+                if (target?.creator_im_id) {
+                    params.set("creator_im_id", target.creator_im_id);
+                }
+                const qs = params.toString();
+                const res = await fetch(
+                    `/affiliates/tiktok-platform/conversations/${encodeURIComponent(conversationId)}/messages${qs ? `?${qs}` : ""}`,
+                    { headers: { Accept: "application/json" } },
+                );
+                const data = await res.json();
+                if (data.ok) {
+                    const incoming = Array.isArray(data.messages)
+                        ? (data.messages as ChatMessageItem[])
+                        : [];
+                    setMessagesHasMore(Boolean(data.has_more));
+                    setMessagesNextPageToken(
+                        typeof data.next_page_token === "string" &&
+                            data.next_page_token.length > 0
+                            ? data.next_page_token
+                            : null,
+                    );
+                    if (isOlder) {
+                        setMessages((prev) => {
+                            const existingIds = new Set(
+                                prev.map((m) => m.message_id),
+                            );
+                            const prepended = incoming.filter(
+                                (m) => !existingIds.has(m.message_id),
+                            );
+                            return [...prepended, ...prev];
+                        });
+                    } else {
+                        setMessages(incoming);
+                    }
+
+                    if (!isOlder && data.summary) {
+                        const sum = data.summary as {
+                            last_message_preview?: string;
+                            last_message_at?: string | null;
+                            last_sender_role?: "SELLER" | "CREATOR" | "SYSTEM" | null;
+                            has_real_messages?: boolean;
+                            creator_replied?: boolean;
+                            message_count?: number;
+                        };
+                        setConversations((prev) => {
+                            const next = prev.map((c) =>
+                                c.conversation_id === conversationId
+                                    ? {
+                                          ...c,
+                                          last_message_preview:
+                                              sum.last_message_preview ??
+                                              c.last_message_preview,
+                                          last_message_at:
+                                              sum.last_message_at ??
+                                              c.last_message_at,
+                                          last_sender_role:
+                                              sum.last_sender_role ??
+                                              c.last_sender_role,
+                                          has_real_messages:
+                                              sum.has_real_messages ??
+                                              c.has_real_messages,
+                                          creator_replied:
+                                              sum.creator_replied ??
+                                              c.creator_replied,
+                                          message_count:
+                                              sum.message_count ??
+                                              c.message_count,
+                                          preview_hydrated: true,
+                                      }
+                                    : c,
+                            );
+                            setInboxHydratedCount(
+                                next.filter((item) => item.preview_hydrated)
+                                    .length,
+                            );
+                            return next;
+                        });
+                    }
+                }
+            } catch {
+                // Biarkan pesan terakhir tampil.
+            } finally {
+                if (isOlder) {
+                    setLoadingOlderMessages(false);
+                } else {
+                    setMessagesLoading(false);
+                }
+            }
+        },
+        [],
+    );
 
     // Muat data otomatis saat berpindah tab (jika TikTok tersambung).
     useEffect(() => {
@@ -1228,8 +1425,9 @@ export function TikTokAffiliatePlatformHub({
             if (res.ok && data.ok && data.conversation_id) {
                 switchTab("inbox");
                 setNewChatCreator("");
-                await loadConversations(inboxFilter);
+                await loadConversations(inboxFilter, true);
                 setSelectedConvId(String(data.conversation_id));
+                setMobileInboxChatOpen(true);
                 flash("success", data.message ?? "Ruang chat kreator dibuka.");
             } else {
                 flash(
@@ -3766,531 +3964,85 @@ export function TikTokAffiliatePlatformHub({
 
                     {/* ================= TAB 5: INBOX KREATOR TIKTOK ================= */}
                     {activeTab === "inbox" && (
-                        <div className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
-                                    {(
-                                        [
-                                            ["ALL", "Semua"],
-                                            ["UNREAD", "Belum Dibaca"],
-                                            ["UNREPLIED", "Belum Dibalas"],
-                                        ] as const
-                                    ).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setInboxFilter(key)}
-                                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                                                inboxFilter === key
-                                                    ? "border-navy bg-navy text-white"
-                                                    : "border-border-subtle bg-surface text-text-primary hover:bg-surface-muted"
-                                            }`}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
-
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        void handleOpenChatWithCreator(
-                                            newChatCreator,
-                                        );
-                                    }}
-                                    className="flex items-center gap-1.5"
-                                >
-                                    <input
-                                        type="text"
-                                        value={newChatCreator}
-                                        onChange={(e) =>
-                                            setNewChatCreator(e.target.value)
-                                        }
-                                        placeholder="Mulai chat: ketik @username"
-                                        className="h-8 w-52 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={
-                                            startingChat ||
-                                            !newChatCreator.trim()
-                                        }
-                                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
-                                    >
-                                        {startingChat ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                            <Plus className="h-3.5 w-3.5" />
-                                        )}
-                                        Chat
-                                    </button>
-                                </form>
-                            </div>
-
-                            {inboxError && (
-                                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                                    {inboxError}
-                                </div>
-                            )}
-
-                            <div className="grid min-h-[420px] grid-cols-1 overflow-hidden rounded-xl border border-border-subtle lg:grid-cols-12">
-                                {/* Daftar Percakapan */}
-                                <div className="divide-y divide-border-subtle border-b border-border-subtle bg-surface-muted/30 lg:col-span-4 lg:border-r lg:border-b-0">
-                                    {inboxLoading ? (
-                                        <div className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
-                                            <Loader2 className="h-4 w-4 animate-spin text-navy" />
-                                            Memuat Inbox Kreator...
-                                        </div>
-                                    ) : conversations.length === 0 ? (
-                                        <div className="p-6 text-center text-xs text-text-muted">
-                                            Belum ada percakapan kreator pada
-                                            filter ini. Ketik @username di atas
-                                            untuk memulai chat.
-                                        </div>
-                                    ) : (
-                                        conversations.map((conv) => {
-                                            const active =
-                                                conv.conversation_id ===
-                                                selectedConvId;
-                                            return (
-                                                <button
-                                                    key={conv.conversation_id}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setSelectedConvId(
-                                                            conv.conversation_id,
-                                                        )
-                                                    }
-                                                    className={`flex w-full items-start justify-between gap-2 px-3.5 py-3 text-left transition-colors ${
-                                                        active
-                                                            ? "bg-indigo-50/70"
-                                                            : "hover:bg-surface"
-                                                    }`}
-                                                >
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="truncate text-xs font-semibold text-text-primary">
-                                                            {
-                                                                conv.creator_username
-                                                            }
-                                                        </p>
-                                                        <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                                            {conv.last_message_preview ||
-                                                                "Belum ada pesan"}
-                                                        </p>
-                                                    </div>
-                                                    <div className="shrink-0 text-right">
-                                                        {conv.unread_count >
-                                                            0 && (
-                                                            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-navy px-1.5 text-[10px] font-bold text-white">
-                                                                {
-                                                                    conv.unread_count
-                                                                }
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </button>
-                                            );
-                                        })
-                                    )}
-                                </div>
-
-                                {/* Ruang Pesan */}
-                                <div className="flex flex-col bg-surface lg:col-span-8">
-                                    {activeConversation ? (
-                                        <>
-                                            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-                                                <div>
-                                                    <p className="text-sm font-semibold text-text-primary">
-                                                        {
-                                                            activeConversation.creator_username
-                                                        }
-                                                    </p>
-                                                    <p className="text-[11px] text-text-muted">
-                                                        TikTok Shop Affiliate
-                                                        Chat · ID{" "}
-                                                        {
-                                                            activeConversation.conversation_id
-                                                        }
-                                                    </p>
-                                                </div>
-                                                <div className="flex items-center gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        disabled={markingRead}
-                                                        onClick={() =>
-                                                            void handleMarkConversationRead(
-                                                                activeConversation.conversation_id,
-                                                                false,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
-                                                    >
-                                                        <CheckCheck className="h-3.5 w-3.5" />
-                                                        Tandai Dibaca
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            void loadMessages(
-                                                                activeConversation.conversation_id,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
-                                                    >
-                                                        <RefreshCw className="h-3 w-3" />
-                                                        Segarkan
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex-1 space-y-2.5 overflow-y-auto bg-surface-muted/20 p-4">
-                                                {messagesLoading ? (
-                                                    <div className="flex items-center justify-center gap-2 py-12 text-xs text-text-muted">
-                                                        <Loader2 className="h-4 w-4 animate-spin text-navy" />
-                                                        Memuat riwayat pesan...
-                                                    </div>
-                                                ) : messages.length === 0 ? (
-                                                    <p className="py-12 text-center text-xs text-text-muted">
-                                                        Belum ada pesan di ruang
-                                                        chat ini. Kirim sapaan
-                                                        pertama ke kreator.
-                                                    </p>
-                                                ) : (
-                                                    messages.map((m) => {
-                                                        if (
-                                                            m.sender_role ===
-                                                            "SYSTEM"
-                                                        ) {
-                                                            return (
-                                                                <div
-                                                                    key={
-                                                                        m.message_id
-                                                                    }
-                                                                    className="flex justify-center"
-                                                                >
-                                                                    <div className="max-w-[85%] rounded-lg border border-border-subtle bg-surface-muted/70 px-3 py-1.5 text-center text-[11px] text-text-muted">
-                                                                        <span>
-                                                                            {
-                                                                                m.content
-                                                                            }
-                                                                        </span>
-                                                                        {m.sent_at && (
-                                                                            <span className="ml-2 text-[10px] opacity-75">
-                                                                                {formatDateTime(
-                                                                                    m.sent_at,
-                                                                                )}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
-                                                            );
-                                                        }
-                                                        const isSeller =
-                                                            m.sender_role ===
-                                                            "SELLER";
-                                                        return (
-                                                            <div
-                                                                key={
-                                                                    m.message_id
-                                                                }
-                                                                className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
-                                                            >
-                                                                <div
-                                                                    className={`max-w-[80%] rounded-[12px] px-3.5 py-2.5 text-xs ${
-                                                                        isSeller
-                                                                            ? "bg-navy text-white"
-                                                                            : "border border-border-subtle bg-surface text-text-primary"
-                                                                    }`}
-                                                                >
-                                                                    <p className="whitespace-pre-wrap leading-relaxed">
-                                                                        {
-                                                                            m.content
-                                                                        }
-                                                                    </p>
-                                                                    {m.sent_at && (
-                                                                        <p
-                                                                            className={`mt-1 text-[10px] ${
-                                                                                isSeller
-                                                                                    ? "text-white/70"
-                                                                                    : "text-text-muted"
-                                                                            }`}
-                                                                        >
-                                                                            {formatDateTime(
-                                                                                m.sent_at,
-                                                                            )}
-                                                                        </p>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })
-                                                )}
-                                            </div>
-
-                                            <div className="border-t border-border-subtle bg-surface">
-                                                {/* Toolbar Kartu Produk, Kartu Target Collab, dan Bantu Tulis AI */}
-                                                <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle/70 bg-surface-muted/30 px-3 py-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const next =
-                                                                inboxCardMode ===
-                                                                "product"
-                                                                    ? null
-                                                                    : "product";
-                                                            setInboxCardMode(
-                                                                next,
-                                                            );
-                                                            if (
-                                                                next ===
-                                                                    "product" &&
-                                                                !inboxSelectedProductId &&
-                                                                productList.length >
-                                                                    0
-                                                            ) {
-                                                                setInboxSelectedProductId(
-                                                                    productList[0]
-                                                                        .product_id,
-                                                                );
-                                                            }
-                                                        }}
-                                                        className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
-                                                            inboxCardMode ===
-                                                            "product"
-                                                                ? "border-navy bg-navy text-white"
-                                                                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
-                                                        }`}
-                                                    >
-                                                        <Package className="h-3 w-3" />
-                                                        Kirim Produk
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const next =
-                                                                inboxCardMode ===
-                                                                "target"
-                                                                    ? null
-                                                                    : "target";
-                                                            setInboxCardMode(
-                                                                next,
-                                                            );
-                                                            if (
-                                                                next ===
-                                                                    "target" &&
-                                                                targetItems.length ===
-                                                                    0
-                                                            ) {
-                                                                void loadTargetCollaborations(
-                                                                    "ONGOING",
-                                                                    "",
-                                                                    false,
-                                                                );
-                                                            }
-                                                        }}
-                                                        className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
-                                                            inboxCardMode ===
-                                                            "target"
-                                                                ? "border-navy bg-navy text-white"
-                                                                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
-                                                        }`}
-                                                    >
-                                                        <Target className="h-3 w-3" />
-                                                        Kirim Target Collab
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        disabled={
-                                                            draftingAiReply
-                                                        }
-                                                        onClick={() =>
-                                                            void handleDraftAiReply(
-                                                                messages.some(
-                                                                    (m) =>
-                                                                        m.sender_role ===
-                                                                        "CREATOR",
-                                                                )
-                                                                    ? "reply"
-                                                                    : "outreach",
-                                                            )
-                                                        }
-                                                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-navy hover:bg-surface-muted disabled:opacity-50"
-                                                    >
-                                                        {draftingAiReply ? (
-                                                            <Loader2 className="h-3 w-3 animate-spin" />
-                                                        ) : (
-                                                            <Sparkles className="h-3 w-3" />
-                                                        )}
-                                                        Bantu Tulis AI
-                                                    </button>
-                                                </div>
-
-                                                {inboxCardMode ===
-                                                    "product" && (
-                                                    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle/70 bg-surface-muted/40 px-3 py-2">
-                                                        <select
-                                                            value={
-                                                                inboxSelectedProductId
-                                                            }
-                                                            onChange={(e) =>
-                                                                setInboxSelectedProductId(
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
-                                                        >
-                                                            <option value="">
-                                                                -- Pilih produk
-                                                                JUNSO --
-                                                            </option>
-                                                            {productList.map(
-                                                                (p) => (
-                                                                    <option
-                                                                        key={
-                                                                            p.product_id
-                                                                        }
-                                                                        value={
-                                                                            p.product_id
-                                                                        }
-                                                                    >
-                                                                        {
-                                                                            p.title
-                                                                        }
-                                                                        {p.sku
-                                                                            ? ` (${p.sku})`
-                                                                            : ""}
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                        <button
-                                                            type="button"
-                                                            disabled={
-                                                                sendingMsg ||
-                                                                !inboxSelectedProductId
-                                                            }
-                                                            onClick={() =>
-                                                                void handleSendRichCard(
-                                                                    "PRODUCT_CARD",
-                                                                )
-                                                            }
-                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
-                                                        >
-                                                            <Send className="h-3 w-3" />
-                                                            Kirim Kartu
-                                                        </button>
-                                                    </div>
-                                                )}
-
-                                                {inboxCardMode === "target" && (
-                                                    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle/70 bg-surface-muted/40 px-3 py-2">
-                                                        <select
-                                                            value={
-                                                                inboxSelectedTargetId
-                                                            }
-                                                            onChange={(e) =>
-                                                                setInboxSelectedTargetId(
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
-                                                        >
-                                                            <option value="">
-                                                                -- Pilih
-                                                                kampanye Target
-                                                                Collaboration --
-                                                            </option>
-                                                            {targetItems.map(
-                                                                (c) => (
-                                                                    <option
-                                                                        key={
-                                                                            c.id
-                                                                        }
-                                                                        value={
-                                                                            c.id
-                                                                        }
-                                                                    >
-                                                                        {c.name}{" "}
-                                                                        (
-                                                                        {
-                                                                            c.status
-                                                                        }
-                                                                        )
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                        <button
-                                                            type="button"
-                                                            disabled={
-                                                                sendingMsg ||
-                                                                !inboxSelectedTargetId
-                                                            }
-                                                            onClick={() =>
-                                                                void handleSendRichCard(
-                                                                    "TARGET_COLLABORATION_CARD",
-                                                                )
-                                                            }
-                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
-                                                        >
-                                                            <Send className="h-3 w-3" />
-                                                            Kirim Undangan
-                                                        </button>
-                                                    </div>
-                                                )}
-
-                                                <form
-                                                    onSubmit={handleSendMessage}
-                                                    className="flex items-center gap-2 p-3"
-                                                >
-                                                    <input
-                                                        type="text"
-                                                        value={composerText}
-                                                        onChange={(e) =>
-                                                            setComposerText(
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                        placeholder="Tulis balasan untuk kreator TikTok..."
-                                                        className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
-                                                    />
-                                                    <button
-                                                        type="submit"
-                                                        disabled={
-                                                            sendingMsg ||
-                                                            !composerText.trim()
-                                                        }
-                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
-                                                    >
-                                                        {sendingMsg ? (
-                                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                        ) : (
-                                                            <Send className="h-3.5 w-3.5" />
-                                                        )}
-                                                        Kirim
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                                            <MessageSquare className="h-8 w-8 text-text-muted/50" />
-                                            <p className="mt-2 text-xs font-medium text-text-primary">
-                                                Pilih percakapan di samping
-                                                kiri
-                                            </p>
-                                            <p className="mt-0.5 text-[11px] text-text-muted">
-                                                Atau ketik @username kreator di
-                                                kanan atas untuk memulai obrolan
-                                                DM TikTok Affiliate.
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
+                        <TikTokCreatorInbox
+                            conversations={conversations}
+                            totalCount={inboxTotalCount}
+                            hydratedCount={inboxHydratedCount}
+                            hydratingPreviews={hydratingPreviews}
+                            inboxFilter={inboxFilter}
+                            onChangeFilter={(f) => setInboxFilter(f)}
+                            inboxLoading={inboxLoading}
+                            inboxError={inboxError}
+                            selectedConvId={selectedConvId}
+                            mobileChatOpen={mobileInboxChatOpen}
+                            onSelectConversation={(cid) => {
+                                setSelectedConvId(cid);
+                                setMobileInboxChatOpen(true);
+                            }}
+                            onBackToList={() => setMobileInboxChatOpen(false)}
+                            onRefreshConversations={() =>
+                                void loadConversations(inboxFilter, true)
+                            }
+                            onHydrateMorePreviews={() => {
+                                const nextIds = conversations
+                                    .filter((c) => !c.preview_hydrated)
+                                    .slice(0, 20)
+                                    .map((c) => c.conversation_id);
+                                if (nextIds.length > 0) {
+                                    void hydratePreviewIds(nextIds);
+                                }
+                            }}
+                            onHydrateIds={(ids) => void hydratePreviewIds(ids)}
+                            newChatCreator={newChatCreator}
+                            onChangeNewChatCreator={setNewChatCreator}
+                            startingChat={startingChat}
+                            onStartChat={(id) =>
+                                void handleOpenChatWithCreator(id)
+                            }
+                            messages={messages}
+                            messagesLoading={messagesLoading}
+                            loadingOlderMessages={loadingOlderMessages}
+                            messagesHasMore={messagesHasMore}
+                            onLoadOlderMessages={() => {
+                                if (selectedConvId && messagesNextPageToken) {
+                                    void loadMessages(
+                                        selectedConvId,
+                                        messagesNextPageToken,
+                                    );
+                                }
+                            }}
+                            onRefreshMessages={(cid) => void loadMessages(cid)}
+                            markingRead={markingRead}
+                            onMarkRead={(cid) =>
+                                void handleMarkConversationRead(cid, false)
+                            }
+                            composerText={composerText}
+                            onChangeComposerText={setComposerText}
+                            sendingMsg={sendingMsg}
+                            onSendMessage={handleSendMessage}
+                            inboxCardMode={inboxCardMode}
+                            onChangeInboxCardMode={setInboxCardMode}
+                            inboxSelectedProductId={inboxSelectedProductId}
+                            onChangeProductId={setInboxSelectedProductId}
+                            inboxSelectedTargetId={inboxSelectedTargetId}
+                            onChangeTargetId={setInboxSelectedTargetId}
+                            productList={productList}
+                            targetItems={targetItems}
+                            onEnsureTargetsLoaded={() =>
+                                void loadTargetCollaborations(
+                                    "ONGOING",
+                                    "",
+                                    false,
+                                )
+                            }
+                            onSendRichCard={(cardType) =>
+                                void handleSendRichCard(cardType)
+                            }
+                            draftingAiReply={draftingAiReply}
+                            onDraftAiReply={(goal) =>
+                                void handleDraftAiReply(goal)
+                            }
+                        />
                     )}
 
                     {/* ================= TAB 6: PESANAN AFFILIATE ================= */}

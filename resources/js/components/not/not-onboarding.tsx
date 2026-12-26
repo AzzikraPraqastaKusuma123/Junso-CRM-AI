@@ -110,8 +110,8 @@ export function NotOnboarding({ onClose }: { onClose: () => void }) {
             aria-labelledby="not-guide-title"
         >
             <div className="fixed inset-0" onClick={onClose} />
-            <div className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-xl sm:rounded-[12px]">
-                <div className="flex items-center justify-between px-5 pt-4">
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-xl sm:rounded-[12px]">
+                <div className="flex shrink-0 items-center justify-between px-5 pt-4">
                     <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
                         Panduan NOT · {index + 1} dari {STEPS.length}
                     </span>
@@ -125,7 +125,7 @@ export function NotOnboarding({ onClose }: { onClose: () => void }) {
                     </button>
                 </div>
 
-                <div className="px-5 pt-3 pb-5">
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5">
                     <span className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-navy text-white">
                         <Icon className="h-5 w-5" />
                     </span>

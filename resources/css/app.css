@@ -291,6 +291,19 @@
             padding-bottom: 0.5rem;
         }
 
+        body[data-android-app="1"] main[data-not-workspace="1"] {
+            padding-bottom: 4.15rem;
+        }
+
+        body[data-mobile-chat-open="1"] nav[aria-label="Navigasi Mobile"],
+        body[data-mobile-chat-open="1"] [data-floating-assistant="1"] {
+            display: none !important;
+        }
+
+        body[data-mobile-chat-open="1"] main[data-not-workspace="1"] {
+            padding-bottom: 0 !important;
+        }
+
         [data-ime-open="1"] nav[aria-label="Navigasi Mobile"],
         [data-ime-open="1"] [data-floating-assistant="1"] {
             display: none !important;
@@ -298,6 +311,10 @@
 
         [data-ime-open="1"] main {
             padding-bottom: 1.5rem !important;
+        }
+
+        [data-ime-open="1"] main[data-not-workspace="1"] {
+            padding-bottom: 0 !important;
         }
 
         .not-app :where(button) {

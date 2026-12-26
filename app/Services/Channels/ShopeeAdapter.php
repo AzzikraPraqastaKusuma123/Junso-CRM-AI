@@ -576,6 +576,36 @@ class ShopeeAdapter implements MarketplaceChannelInterface
     }
 
     /**
+     * Performa harian iklan CPC tingkat toko Shopee (v2.ads.get_all_cpc_ads_daily_performance).
+     * Tanggal memakai format DD-MM-YYYY, rentang minimal 2 hari dan paling lama 30 hari per panggilan.
+     * Nilai uang dikembalikan apa adanya dari Shopee, tanpa konversi.
+     *
+     * @return array{ok: bool, rows: list<array<string, mixed>>, message: string}
+     */
+    public function fetchAdsDailyPerformance(Channel $channel, Carbon $start, Carbon $end): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'rows' => [], 'message' => 'Shopee belum terhubung.'];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/ads/get_all_cpc_ads_daily_performance', [
+                'start_date' => $start->format('d-m-Y'),
+                'end_date' => $end->format('d-m-Y'),
+            ]);
+            if (! empty($res['error'])) {
+                return ['ok' => false, 'rows' => [], 'message' => (string) ($res['message'] ?? $res['error'])];
+            }
+
+            $rows = array_values(array_filter((array) ($res['response'] ?? []), 'is_array'));
+
+            return ['ok' => true, 'rows' => $rows, 'message' => 'OK'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'rows' => [], 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
      * Ambil daftar retur & pengembalian dana Shopee (v2.returns.get_return_list).
      *
      * @return array{ok: bool, returns: list<array<string, mixed>>, message: string}

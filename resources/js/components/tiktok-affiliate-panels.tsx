@@ -1386,16 +1386,16 @@ export function AffiliateOrdersTab({
                             e.preventDefault();
                             onSubmitSearch();
                         }}
-                        className="flex items-center gap-1.5"
+                        className="flex w-full items-center gap-1.5 sm:w-auto"
                     >
-                        <div className="relative">
+                        <div className="relative min-w-0 flex-1 sm:flex-none">
                             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => onChangeSearch(e.target.value)}
                                 placeholder="Cari order, @kreator, SKU..."
-                                className="h-8 w-52 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:w-52 sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <button

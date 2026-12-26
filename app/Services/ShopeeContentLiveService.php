@@ -560,53 +560,208 @@ class ShopeeContentLiveService
                 throw new RuntimeException((string) ($metric['message'] ?? $metric['error']));
             }
 
-            $items = $this->callLiveApi('GET', '/api/v2/livestream/get_recent_item_list', ['session_id' => $sessionId, 'offset' => 0, 'page_size' => 50]);
+            $items = [];
+            try {
+                $items = $this->callLiveApi('GET', '/api/v2/livestream/get_recent_item_list', ['session_id' => $sessionId, 'offset' => 0, 'page_size' => 50]);
+            } catch (Throwable) {
+                $items = [];
+            }
+
+            // Metrik per item keranjang oranye (`v2.livestream.get_session_item_metric`): opsional agar aman bila belum diizinkan.
+            $itemMetricRows = [];
+            try {
+                $itemRes = $this->callLiveApi('GET', '/api/v2/livestream/get_session_item_metric', ['session_id' => $sessionId, 'offset' => 0, 'page_size' => 50]);
+                if (empty($itemRes['error'])) {
+                    $itemMetricRows = (array) ($itemRes['response']['list'] ?? $itemRes['response']['item_list'] ?? $itemRes['response']['items'] ?? []);
+                }
+            } catch (Throwable) {
+                $itemMetricRows = [];
+            }
 
             $d = (array) ($detail['response'] ?? []);
             $m = (array) ($metric['response'] ?? []);
 
+            $parseShopeeTs = static function (mixed $raw): ?Carbon {
+                if (! is_numeric($raw) || (int) $raw <= 0) {
+                    return null;
+                }
+                $ts = (int) $raw;
+                if ($ts > 9_999_999_999) {
+                    $ts = (int) floor($ts / 1000);
+                }
+
+                return Carbon::createFromTimestamp($ts);
+            };
+            $normPct = static function (mixed $raw): float {
+                if ($raw === null || $raw === '' || is_array($raw)) {
+                    return 0.0;
+                }
+                $str = trim((string) $raw);
+                $hasSign = str_ends_with($str, '%');
+                $clean = preg_replace('/[^0-9.\-]/', '', $str) ?? '';
+                if ($clean === '') {
+                    return 0.0;
+                }
+                $num = max(0.0, (float) $clean);
+                if (! $hasSign && $num > 0.0 && $num <= 1.0) {
+                    $num *= 100.0;
+                }
+
+                return round(min(999.99, $num), 2);
+            };
+
             $statusRaw = (int) ($d['status'] ?? 0); // 1 = ongoing/live, 2 = ended (Shopee convention)
             $isLive = $statusRaw === 1 || strtolower((string) ($d['status'] ?? '')) === 'ongoing';
-            $startedAt = isset($d['start_time']) && is_numeric($d['start_time']) && (int) $d['start_time'] > 0
-                ? Carbon::createFromTimestamp((int) $d['start_time'])
-                : now();
-            $endedAt = ! $isLive && isset($d['end_time']) && is_numeric($d['end_time']) && (int) $d['end_time'] > 0
-                ? Carbon::createFromTimestamp((int) $d['end_time'])
-                : ($isLive ? null : now());
+            $startedAt = $parseShopeeTs($d['start_time'] ?? null) ?? now();
+            $endedAt = ! $isLive
+                ? ($parseShopeeTs($d['end_time'] ?? null) ?? now())
+                : null;
 
             $currentViewers = (int) ($m['ccu'] ?? $m['concurrent_users'] ?? $m['current_viewers'] ?? 0);
             $viewsTotal = (int) ($m['views'] ?? $m['total_views'] ?? $m['view_count'] ?? 0);
-            $peakViewers = max($currentViewers, (int) ($m['pcu'] ?? $m['peak_viewers'] ?? 0));
+            $uniqueViewers = (int) ($m['viewers'] ?? $m['total_viewers'] ?? $m['unique_viewers'] ?? $m['uv'] ?? 0);
+            if ($uniqueViewers === 0 && $viewsTotal > 0) {
+                $uniqueViewers = $viewsTotal;
+            }
+            $peakViewers = max($currentViewers, (int) ($m['peak_ccu'] ?? $m['pcu'] ?? $m['peak_viewers'] ?? 0));
+            $engagedViewers = (int) ($m['engaged_viewers'] ?? $m['engaged_viewer'] ?? $m['engage_ccu_1m'] ?? $m['engaged_ccu'] ?? 0);
+            $avgWatchSeconds = (int) round((float) ($m['avg_viewing_duration'] ?? $m['avg_watch_duration'] ?? $m['avg_watch_seconds'] ?? 0));
             $likes = (int) ($m['likes'] ?? $m['like_count'] ?? 0);
             $comments = (int) ($m['comments'] ?? $m['comment_count'] ?? 0);
+            $commentRatePct = $normPct($m['comments_rate'] ?? $m['comment_rate'] ?? null);
+            if ($commentRatePct <= 0.0 && $comments > 0 && $viewsTotal > 0) {
+                $commentRatePct = round(($comments / $viewsTotal) * 100, 2);
+            }
             $shares = (int) ($m['shares'] ?? $m['share_count'] ?? 0);
-            $orders = (int) ($m['placed_order'] ?? $m['orders'] ?? 0);
-            $gmv = (int) round((float) ($m['placed_gmv'] ?? $m['gmv'] ?? 0));
-            $pinnedCount = count((array) ($items['response']['list'] ?? $items['response']['item_list'] ?? []));
+            $atc = (int) ($m['atc'] ?? $m['add_to_cart'] ?? $m['add_to_cart_count'] ?? 0);
+            $ctrPct = $normPct($m['ctr'] ?? $m['click_through_rate'] ?? null);
+            $coPct = $normPct($m['co'] ?? $m['click_to_order_rate'] ?? $m['cor'] ?? null);
+            $orders = (int) ($m['confirmed_orders'] ?? $m['placed_order'] ?? $m['orders'] ?? $m['order_count'] ?? 0);
+            $buyers = (int) ($m['confirmed_buyers'] ?? $m['buyers'] ?? $m['buyer_count'] ?? 0);
+            $unitsSold = (int) ($m['items_sold'] ?? $m['units_sold'] ?? $m['item_sold'] ?? 0);
+            $gmv = (int) round((float) ($m['confirmed_gmv'] ?? $m['placed_gmv'] ?? $m['gmv'] ?? $m['sales'] ?? 0));
+
+            // Gabungkan daftar item keranjang oranye (get_recent_item_list) + metrik item (get_session_item_metric).
+            $recentList = (array) ($items['response']['list'] ?? $items['response']['item_list'] ?? []);
+            $recentById = [];
+            foreach ($recentList as $ri) {
+                if (is_array($ri) && isset($ri['item_id'])) {
+                    $recentById[(string) $ri['item_id']] = $ri;
+                }
+            }
+
+            $pinnedProducts = [];
+            $itemClicksSum = 0;
+            $itemAtcSum = 0;
+            foreach ($itemMetricRows as $im) {
+                if (! is_array($im)) {
+                    continue;
+                }
+                $itemId = (string) ($im['item_id'] ?? $im['id'] ?? '');
+                $ref = $recentById[$itemId] ?? [];
+                $clicks = (int) ($im['click_count'] ?? $im['item_clicks'] ?? $im['clicks'] ?? 0);
+                $itemAtc = (int) ($im['add_to_cart_count'] ?? $im['atc'] ?? 0);
+                $itemOrders = (int) ($im['order_count'] ?? $im['orders'] ?? 0);
+                $itemUnits = (int) ($im['items_sold'] ?? $im['units_sold'] ?? $itemOrders);
+                $itemGmv = (int) round((float) ($im['gmv'] ?? $im['sales'] ?? 0));
+                $itemClicksSum += $clicks;
+                $itemAtcSum += $itemAtc;
+
+                $pinnedProducts[] = [
+                    'product_id' => $itemId,
+                    'sku' => (string) ($im['item_sku'] ?? $ref['item_sku'] ?? ''),
+                    'name' => mb_substr((string) ($im['item_name'] ?? $im['name'] ?? $ref['name'] ?? $ref['item_name'] ?? "Produk Shopee #{$itemId}"), 0, 180),
+                    'impressions' => (int) ($im['viewer_count'] ?? $im['impressions'] ?? 0),
+                    'clicks' => $clicks,
+                    'atc' => $itemAtc,
+                    'ctr_pct' => $normPct($im['ctr'] ?? null),
+                    'ctor_main_pct' => $normPct($im['co'] ?? $im['click_to_order_rate'] ?? null),
+                    'ctor_sku_pct' => $normPct($im['co'] ?? $im['click_to_order_rate'] ?? null),
+                    'main_orders' => $itemOrders,
+                    'sku_orders' => $itemOrders,
+                    'created_sku_orders' => $itemOrders,
+                    'items_sold' => $itemUnits,
+                    'customers' => (int) ($im['buyers'] ?? 0),
+                    'direct_gmv' => $itemGmv,
+                    'avg_price' => $itemUnits > 0 ? (int) round($itemGmv / $itemUnits) : 0,
+                    'watch_gpm' => 0,
+                    'payment_rate_pct' => 0.0,
+                    'pinned' => true,
+                ];
+            }
+            usort($pinnedProducts, static fn (array $a, array $b): int => [$b['direct_gmv'], $b['atc'], $b['clicks']] <=> [$a['direct_gmv'], $a['atc'], $a['clicks']]);
+
+            if ($atc === 0 && $itemAtcSum > 0) {
+                $atc = $itemAtcSum;
+            }
+            $productClicks = max((int) ($m['product_clicks'] ?? $m['clicks'] ?? 0), $itemClicksSum);
+            $pinnedCount = max(count($recentList), count($pinnedProducts));
 
             $extId = (string) $sessionId;
             $existing = LiveSession::query()->where('platform', 'shopee')->where('external_id', $extId)->first();
+
+            $effectiveViews = max($viewsTotal, (int) ($existing?->views_total ?? 0));
+            $effectiveOrders = max($orders, (int) ($existing?->orders_count ?? 0));
+            $effectiveUnits = max($unitsSold, (int) ($existing?->units_sold ?? 0));
+            $effectiveGmv = max($gmv, (int) ($existing?->gmv ?? 0));
+            $effectiveStart = $existing?->started_at ?? $startedAt;
+            $durationMin = max(1, (int) $effectiveStart->diffInMinutes($endedAt ?? now()));
+
+            $gpm = (int) round((float) ($m['gpm'] ?? 0));
+            if ($gpm === 0 && $effectiveGmv > 0 && $effectiveViews > 0) {
+                $gpm = (int) round($effectiveGmv / ($effectiveViews / 1000));
+            }
+            $abs = (int) round((float) ($m['abs'] ?? $m['avg_basket_size'] ?? $m['aov'] ?? 0));
+            if ($abs === 0 && $effectiveGmv > 0 && $effectiveOrders > 0) {
+                $abs = (int) round($effectiveGmv / $effectiveOrders);
+            }
+            $gmvPerHour = $effectiveGmv > 0 ? (int) round($effectiveGmv / ($durationMin / 60)) : 0;
 
             $attrs = [
                 'host_name' => mb_substr((string) ($d['host_name'] ?? $d['username'] ?? $existing?->host_name ?? 'Shopee Live Host'), 0, 120),
                 'title' => mb_substr((string) ($d['title'] ?? $existing?->title ?? "Shopee Live #{$sessionId}"), 0, 180),
                 'live_url' => ($u = trim((string) ($d['share_url'] ?? $d['play_url'] ?? ''))) !== '' ? mb_substr($u, 0, 500) : $existing?->live_url,
-                'started_at' => $existing?->started_at ?? $startedAt,
+                'started_at' => $effectiveStart,
                 'ended_at' => $endedAt,
                 'is_live' => $isLive,
                 'current_viewers' => $isLive ? $currentViewers : 0,
-                'views_total' => max($viewsTotal, (int) ($existing?->views_total ?? 0)),
-                'viewers_total' => max($viewsTotal, (int) ($existing?->viewers_total ?? 0)),
+                'views_total' => $effectiveViews,
+                'unique_viewers' => max($uniqueViewers, (int) ($existing?->unique_viewers ?? 0)),
+                'viewers_total' => max($uniqueViewers, (int) ($existing?->viewers_total ?? 0)),
                 'peak_viewers' => max($peakViewers, (int) ($existing?->peak_viewers ?? 0)),
+                'engaged_viewers' => max($engagedViewers, (int) ($existing?->engaged_viewers ?? 0)),
+                'avg_watch_seconds' => max($avgWatchSeconds, (int) ($existing?->avg_watch_seconds ?? 0)),
                 'likes_count' => max($likes, (int) ($existing?->likes_count ?? 0)),
                 'comments_count' => max($comments, (int) ($existing?->comments_count ?? 0)),
+                'comment_rate_pct' => max($commentRatePct, (float) ($existing?->comment_rate_pct ?? 0)),
                 'shares_count' => max($shares, (int) ($existing?->shares_count ?? 0)),
+                'product_clicks' => max($productClicks, (int) ($existing?->product_clicks ?? 0)),
+                'add_to_cart_count' => max($atc, (int) ($existing?->add_to_cart_count ?? 0)),
                 'products_pinned' => max($pinnedCount, (int) ($existing?->products_pinned ?? 0)),
-                'orders_count' => max($orders, (int) ($existing?->orders_count ?? 0)),
-                'gmv' => max($gmv, (int) ($existing?->gmv ?? 0)),
+                'ctr_pct' => max($ctrPct, (float) ($existing?->ctr_pct ?? 0)),
+                'click_to_order_pct' => max($coPct, (float) ($existing?->click_to_order_pct ?? 0)),
+                'orders_count' => $effectiveOrders,
+                'main_orders_count' => $effectiveOrders,
+                'buyers_count' => max($buyers, (int) ($existing?->buyers_count ?? 0)),
+                'units_sold' => $effectiveUnits,
+                'gmv' => $effectiveGmv,
+                'attributed_gmv' => $effectiveGmv,
+                'watch_gpm' => max($gpm, (int) ($existing?->watch_gpm ?? 0)),
+                'gmv_per_hour' => max($gmvPerHour, (int) ($existing?->gmv_per_hour ?? 0)),
+                'aov' => max($abs, (int) ($existing?->aov ?? 0)),
+                'avg_price' => $effectiveUnits > 0 ? (int) round($effectiveGmv / $effectiveUnits) : max($abs, (int) ($existing?->avg_price ?? 0)),
+                'pinned_products_json' => $pinnedProducts !== [] ? $pinnedProducts : ($existing?->pinned_products_json),
+                'extra_metrics_json' => array_merge((array) ($existing?->extra_metrics_json ?? []), array_filter([
+                    'order_type' => isset($m['confirmed_gmv']) || isset($m['confirmed_orders']) ? 'Confirmed Order' : 'Placed Order',
+                    'cover_image_url' => ($cv = trim((string) ($d['cover_image_url'] ?? ''))) !== '' ? $cv : null,
+                ], static fn (mixed $v): bool => $v !== null)),
                 'last_seen_at' => now(),
                 'metrics_updated_at' => now(),
             ];
+
+            $prevViewsForDelta = (int) ($existing?->views_total ?? 0);
+            $prevCommentsForDelta = (int) ($existing?->comments_count ?? 0);
+            $prevAtcForDelta = (int) ($existing?->add_to_cart_count ?? 0);
 
             if ($existing !== null) {
                 $existing->update($attrs);
@@ -624,10 +779,19 @@ class ShopeeContentLiveService
                 'live_session_id' => $session->id,
                 'captured_at' => now(),
                 'current_viewers' => $currentViewers,
+                'engaged_viewers' => $engagedViewers,
+                'entering_viewers' => max(0, $session->views_total - $prevViewsForDelta),
                 'views_total' => $session->views_total,
+                'impressions' => $session->views_total,
                 'likes_count' => $session->likes_count,
+                'comments_count' => max(0, $session->comments_count - $prevCommentsForDelta),
+                'shares_count' => $session->shares_count,
+                'product_clicks' => $session->product_clicks,
+                'add_to_cart_count' => max(0, $session->add_to_cart_count - $prevAtcForDelta),
                 'orders_count' => $session->orders_count,
+                'units_sold' => $session->units_sold,
                 'gmv' => $session->gmv,
+                'source' => 'shopee_api',
             ]);
 
             if ($trackAsActive) {

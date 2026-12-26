@@ -192,9 +192,9 @@ export function RichMessage({
         tone === "dark" ? "marker:text-white/70" : "marker:text-text-muted";
 
     return (
-        <div className={className}>
+        <div className={`min-w-0 max-w-full break-words [overflow-wrap:anywhere] ${className}`}>
             <div
-                className={`relative space-y-1.5 text-[13px] leading-relaxed ${
+                className={`relative min-w-0 space-y-1.5 text-[13px] leading-relaxed ${
                     collapsed ? "max-h-64 overflow-hidden" : ""
                 }`}
             >
@@ -227,7 +227,7 @@ export function RichMessage({
                         );
                     }
                     return (
-                        <p key={i} className="whitespace-pre-wrap">
+                        <p key={i} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                             {b.text.split("\n").map((ln, j, arr) => (
                                 <Fragment key={j}>
                                     {renderInline(ln, tone)}

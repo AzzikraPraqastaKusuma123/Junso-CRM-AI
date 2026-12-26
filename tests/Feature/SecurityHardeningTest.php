@@ -212,7 +212,7 @@ class SecurityHardeningTest extends TestCase
                 'email' => $admin->email,
                 'password' => 'TebakanSalah99',
                 'captcha' => $code,
-            ], ['REMOTE_ADDR' => "10.0.1.{$i}"])->assertSessionHasErrors('password');
+            ], ['REMOTE_ADDR' => "10.0.1.{$i}"])->assertSessionHasErrors('email');
         }
 
         // Percobaan ke-7 dari IP baru sekalipun tetap terkunci oleh global email limiter Admin.

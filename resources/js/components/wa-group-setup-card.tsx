@@ -31,6 +31,7 @@ const RESULT_LABEL: Record<string, string> = {
     received: "Pesan grup diterima dan dibaca dengan benar",
     duplicate: "Pesan grup diterima, kiriman ulang diabaikan",
     not_group: "Pesan masuk, tapi bukan dari grup",
+    private_check: "Chat pribadi CEK diterima dan dijawab",
     disabled: "Pesan masuk, tapi bot sedang mati",
     secret_wrong: "Ditolak: kunci pengaman tidak cocok",
     secret_missing: "Ditolak: kunci pengaman belum disimpan di CRM",

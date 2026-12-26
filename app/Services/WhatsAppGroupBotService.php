@@ -2,11 +2,12 @@
 
 namespace App\Services;
 
-use App\Enums\UserRole;
+use App\Models\CrmSetting;
 use App\Models\User;
 use App\Models\WaGroupMessage;
 use App\Models\WaGroupSession;
 use App\Services\WaGateway\WaGatewayFactory;
+use App\Services\WaGateway\WaMedia;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -21,6 +22,9 @@ use Illuminate\Support\Str;
  * - Pesan yang dikirim ulang gerbang hanya diproses sekali.
  * - Jeda balasan per grup dan per pengirim, plus batas balasan per jam,
  *   supaya grup tidak dibanjiri bot dan nomor bot tidak mudah diblokir.
+ * - Pertanyaan yang kena jeda diantre, bukan dibuang. Yang tidak bisa dijawab bot
+ *   masuk daftar Butuh Admin dengan pengingat bertingkat.
+ * - Mode uji: bot hanya merekam pesan grup tanpa membalas.
  */
 class WhatsAppGroupBotService
 {
@@ -43,13 +47,31 @@ class WhatsAppGroupBotService
     /** Batas balasan bot per grup per jam. */
     public const HOURLY_LIMIT = 30;
 
+    /** Pertanyaan di antrean yang lebih tua dari ini dioper ke Admin, karena jawabannya sudah basi. */
+    public const QUEUE_MAX_AGE_MINUTES = 15;
+
+    /** Grup yang pindah ke mode Admin karena Admin membalas kembali ke mode bot setelah Admin diam selama ini. */
+    public const ADMIN_IDLE_MINUTES = 30;
+
+    /** Mode uji: bot merekam pesan grup tanpa membalas, untuk mencocokkan format gerbang. */
+    public const LISTEN_ONLY_SETTING = 'wa_group_listen_only';
+
+    /** Kata yang menandai pertanyaan belanja walau tanpa tanda tanya, misalnya "harga serum kak". */
+    private const SHOPPING_WORDS = 'harga|hrg|hrga|berapaan|brpan|pricelist|price list|ready|redy|stok|stock|restock|promo|diskon|ongkir|cod|cara order|cara beli|cara pesan|link beli|link order|masih ada|ada ga|ada gak|ada nggak|ada tidak';
+
     public function __construct(
         private readonly WebChatBotService $bot,
         private readonly WaGatewayFactory $gateways,
         private readonly CrmSettingsService $settings,
-        private readonly ActivityService $activity,
         private readonly WaGroupCommunityService $community,
+        private readonly WaGroupStaff $staff,
+        private readonly WaGroupSendGuard $sendGuard,
     ) {}
+
+    public static function listenOnly(): bool
+    {
+        return filter_var(CrmSetting::get(self::LISTEN_ONLY_SETTING), FILTER_VALIDATE_BOOL);
+    }
 
     /** Bot grup aktif secara global? */
     public function isEnabled(): bool
@@ -110,6 +132,7 @@ class WhatsAppGroupBotService
             'sender_phone' => $in['sender_phone'],
             'body' => $in['body'],
             'meta' => null,
+            'media_type' => $in['media_type'] ?? null,
         ]);
 
         if ($isNewGroup) {
@@ -121,7 +144,13 @@ class WhatsAppGroupBotService
         }
 
         // Pesan dari nomor bot sendiri tidak pernah dibalas, supaya bot tidak menjawab dirinya.
+        // Admin yang mengetik langsung dari HP bot dihitung sudah menangani pertanyaan di grup itu.
         if ($fromMe) {
+            $this->closeNeedsAdmin($session, null);
+            if ($session->mode === WaGroupSession::MODE_ADMIN) {
+                $session->update(['admin_replied_at' => now()]);
+            }
+
             return ['session' => $session, 'message' => $message, 'reply' => false];
         }
 
@@ -141,11 +170,9 @@ class WhatsAppGroupBotService
             return ['session' => $session, 'message' => $message, 'reply' => false];
         }
 
-        $skip = $this->skipReason($session, $in['body'], (bool) $in['mentioned_bot'], (string) $in['sender_phone']);
+        $skip = $this->skipReason($session, $in['body'], (bool) $in['mentioned_bot'], (string) $in['sender_phone'], $in['media_type'] ?? null);
         if ($skip !== null) {
-            if ($skip !== 'not_question') {
-                $message->update(['meta' => ['skipped' => $skip]]);
-            }
+            $this->handleSkip($session, $message, $skip);
 
             return ['session' => $session, 'message' => $message, 'reply' => false];
         }
@@ -168,14 +195,32 @@ class WhatsAppGroupBotService
             $private = $check['private'];
         }
 
+        // Anti blokir: kiriman otomatis berhenti saat batas harian tercapai, pertanyaannya dioper ke Admin.
+        if (! $this->sendGuard->canAutoSend()) {
+            $this->markNeedsAdmin($question, 'daily_limit');
+
+            return null;
+        }
+
+        // Foto, voice note, video, dan dokumen tidak bisa dibaca bot: balas sopan lalu oper ke Admin.
         // Perintah singkat seperti #promo dijawab langsung dari data CRM, tanpa AI.
         $command = isset($check) ? $check['group'] : $this->community->commandReply($question->body);
-        $answer = $command !== null
-            ? ['reply' => $command, 'engine' => 'perintah', 'suggest_admin' => false]
-            : $this->bot->answerQuestion($question->body, $this->recentHistory($session, $question->id));
+        $answer = match (true) {
+            $question->media_type !== null && $question->media_type !== WaMedia::STICKER => [
+                'reply' => $this->mediaAck((string) $question->sender_name, (string) $question->media_type),
+                'engine' => 'lampiran',
+                'suggest_admin' => true,
+            ],
+            $command !== null => ['reply' => $command, 'engine' => 'perintah', 'suggest_admin' => false],
+            default => $this->bot->answerQuestion($question->body, $this->recentHistory($session, $question->id)),
+        };
         $reply = trim((string) ($answer['reply'] ?? ''));
         if ($reply === '') {
             return null;
+        }
+        // Di grup yang ramai, jawaban AI menyapa nama penanya supaya jelas untuk siapa.
+        if (! in_array($answer['engine'] ?? null, ['perintah', 'lampiran'], true)) {
+            $reply = $this->greet((string) $question->sender_name, $reply);
         }
 
         $sent = ['ok' => false, 'message' => 'Gerbang belum dikonfigurasi.'];
@@ -208,14 +253,12 @@ class WhatsAppGroupBotService
         $session->last_message_preview = Str::limit($reply, 200);
         $session->last_message_at = now();
         $session->save();
+        if ($sent['ok']) {
+            $this->sendGuard->afterSend();
+        }
 
-        if (! empty($answer['suggest_admin']) && Cache::add("wa-group:need-admin:{$session->id}", 1, now()->addMinutes(10))) {
-            $who = trim((string) $question->sender_name) ?: 'Anggota';
-            $this->notifyStaff(
-                "Bot grup WA butuh bantuan Admin di {$session->displayGroupName()}. {$who} bertanya: ".Str::limit($question->body, 160),
-                $session,
-                'wa-group.needs-admin',
-            );
+        if (! empty($answer['suggest_admin'])) {
+            $this->markNeedsAdmin($question, ($answer['engine'] ?? null) === 'lampiran' ? 'media' : 'bot_asked');
         }
 
         if (! $sent['ok'] && Cache::add('wa-group:send-failed', 1, now()->addMinutes(30))) {
@@ -248,14 +291,187 @@ class WhatsAppGroupBotService
             'meta' => ['delivered' => $sent['ok'], 'delivery_message' => $sent['message']],
         ]);
 
+        // Grup yang tadinya dijawab bot kembali otomatis ke mode bot bila Admin diam 30 menit.
+        if ($session->mode === WaGroupSession::MODE_BOT) {
+            $session->auto_admin = true;
+        }
         $session->mode = WaGroupSession::MODE_ADMIN;
+        $session->admin_replied_at = now();
         $session->assigned_user_id = $admin->id;
         $session->unread_for_admin = 0;
         $session->last_message_preview = Str::limit($clean, 200);
         $session->last_message_at = now();
         $session->save();
 
+        $this->closeNeedsAdmin($session, $admin);
+
         return $msg;
+    }
+
+    /**
+     * Jawab pertanyaan dari antrean setelah jedanya selesai.
+     *
+     * @return 'sent'|'later'|'dropped'
+     */
+    public function replyQueued(WaGroupMessage $question): string
+    {
+        $session = $question->session;
+        if ($session === null || ! $this->isEnabled() || self::listenOnly() || ! $session->is_allowed || $session->mode !== WaGroupSession::MODE_BOT) {
+            return 'dropped';
+        }
+
+        $hourKey = "wa-group:hour:{$session->id}";
+        if (RateLimiter::tooManyAttempts($hourKey, self::HOURLY_LIMIT)) {
+            $this->markNeedsAdmin($question, 'hourly_limit');
+
+            return 'dropped';
+        }
+        if (! Cache::add("wa-group:cd:{$session->id}", 1, self::GROUP_COOLDOWN_SECONDS)) {
+            return 'later';
+        }
+        $sender = preg_replace('/\D+/', '', (string) $question->sender_phone) ?: 'anon';
+        Cache::put("wa-group:cd:{$session->id}:{$sender}", 1, self::SENDER_COOLDOWN_SECONDS);
+        RateLimiter::hit($hourKey, 3600);
+
+        return $this->reply($session, $question) !== null ? 'sent' : 'dropped';
+    }
+
+    /**
+     * Chat pribadi ke nomor bot. Saat ini hanya untuk cek pesanan dengan kata CEK,
+     * karena di chat pribadi nomor anggota terbaca walau di grup tersembunyi.
+     * Isi chat pribadi tidak disimpan.
+     *
+     * @param  array{sender_phone: string, sender_name: string, body: string, message_id: string, from_me: bool}  $in
+     * @return 'sent'|'failed'|'ignored'|'duplicate'|'limited'
+     */
+    public function handlePrivate(array $in): string
+    {
+        if ($in['from_me'] || ! $this->isEnabled() || self::listenOnly() || ! $this->community->isPrivateCheck($in['body'])) {
+            return 'ignored';
+        }
+
+        $phone = preg_replace('/\D+/', '', $in['sender_phone']) ?? '';
+        $key = $in['message_id'] !== '' ? $in['message_id'] : $phone.'|'.$in['body'];
+        if (! Cache::add('wa-group:pm:'.sha1($key), 1, now()->addMinutes(10))) {
+            return 'duplicate';
+        }
+        if ($phone === '' || ! Cache::add("wa-group:pm-cd:{$phone}", 1, 60) || ! $this->sendGuard->canAutoSend()) {
+            return 'limited';
+        }
+
+        $gateway = $this->gateways->make();
+        if ($gateway === null) {
+            return 'failed';
+        }
+        $check = $this->community->orderCheck($in['sender_phone'], $in['sender_name']);
+        $sent = $gateway->sendPrivateMessage($in['sender_phone'], $check['private'] ?? $check['group']);
+
+        return $sent['ok'] ? 'sent' : 'failed';
+    }
+
+    /** Tandai pertanyaan anggota sebagai Butuh Admin, lalu kabari tim paling sering sekali tiap 10 menit per grup. */
+    public function markNeedsAdmin(WaGroupMessage $question, string $reason): void
+    {
+        if ($question->needs_admin_status === WaGroupMessage::NEEDS_ADMIN_OPEN) {
+            return;
+        }
+        $question->update([
+            'needs_admin_status' => WaGroupMessage::NEEDS_ADMIN_OPEN,
+            'needs_admin_reason' => $reason,
+            'needs_admin_at' => now(),
+            'needs_admin_reminded' => 0,
+            'reply_due_at' => null,
+        ]);
+
+        $session = $question->session;
+        if ($session !== null && Cache::add("wa-group:need-admin:{$session->id}", 1, now()->addMinutes(10))) {
+            $who = trim((string) $question->sender_name) ?: 'Anggota';
+            $this->staff->notify(
+                "Bot grup WA butuh bantuan Admin di {$session->displayGroupName()}. {$who}: ".Str::limit($question->body, 160),
+                $session,
+                'wa-group.needs-admin',
+            );
+        }
+    }
+
+    /** Pertanyaan Butuh Admin ditandai selesai oleh Admin atau CS. */
+    public function markHandled(WaGroupMessage $question, User $user): void
+    {
+        if ($question->needs_admin_status !== WaGroupMessage::NEEDS_ADMIN_OPEN) {
+            return;
+        }
+        $question->update([
+            'needs_admin_status' => WaGroupMessage::NEEDS_ADMIN_HANDLED,
+            'handled_by' => $user->id,
+            'handled_at' => now(),
+        ]);
+    }
+
+    /** Semua pertanyaan terbuka di grup itu dianggap sudah ditangani saat Admin membalas. */
+    private function closeNeedsAdmin(WaGroupSession $session, ?User $admin): void
+    {
+        $session->messages()
+            ->reorder()
+            ->where('needs_admin_status', WaGroupMessage::NEEDS_ADMIN_OPEN)
+            ->update([
+                'needs_admin_status' => WaGroupMessage::NEEDS_ADMIN_HANDLED,
+                'handled_by' => $admin?->id,
+                'handled_at' => now(),
+            ]);
+        // Pertanyaan yang masih antre tidak perlu dijawab bot lagi setelah Admin turun tangan.
+        $session->messages()->reorder()->whereNotNull('reply_due_at')->update(['reply_due_at' => null]);
+    }
+
+    /**
+     * Pesan yang tidak dibalas langsung: kena jeda masuk antrean, kena batas per jam dioper ke Admin.
+     */
+    private function handleSkip(WaGroupSession $session, WaGroupMessage $message, string $skip): void
+    {
+        if (in_array($skip, ['not_question', 'sticker'], true)) {
+            return;
+        }
+
+        if (in_array($skip, ['group_cooldown', 'sender_cooldown'], true)) {
+            $wait = $skip === 'group_cooldown' ? self::GROUP_COOLDOWN_SECONDS : self::SENDER_COOLDOWN_SECONDS;
+            $message->update(['meta' => ['skipped' => 'queued'], 'reply_due_at' => now()->addSeconds($wait)]);
+
+            return;
+        }
+
+        $message->update(['meta' => ['skipped' => $skip]]);
+        if ($skip === 'hourly_limit') {
+            $this->markNeedsAdmin($message, 'hourly_limit');
+        }
+    }
+
+    private function mediaAck(string $senderName, string $media): string
+    {
+        $who = $this->firstName($senderName);
+        $what = mb_strtolower(WaMedia::label($media));
+
+        return 'Terima kasih '.($who !== null ? "Kak {$who}" : 'kak').", {$what} sudah kami terima. Admin JUNSO akan cek dan membalas di sini ya.";
+    }
+
+    private function greet(string $senderName, string $reply): string
+    {
+        $who = $this->firstName($senderName);
+        if ($who === null || mb_stripos($reply, $who) !== false) {
+            return $reply;
+        }
+
+        return "Kak {$who}, ".$reply;
+    }
+
+    /** Nama depan penanya yang aman disapa, atau null bila tidak jelas. */
+    private function firstName(string $senderName): ?string
+    {
+        $first = trim((string) preg_replace('/[^\p{L}\s]/u', ' ', $senderName));
+        $first = (string) (preg_split('/\s+/u', $first)[0] ?? '');
+        if (mb_strlen($first) < 2 || mb_strlen($first) > 20 || in_array(mb_strtolower($first), ['anggota', 'admin', 'kak', 'kakak'], true)) {
+            return null;
+        }
+
+        return mb_convert_case($first, MB_CASE_TITLE);
     }
 
     /**
@@ -279,7 +495,7 @@ class WhatsAppGroupBotService
     }
 
     /** Alasan bot tidak membalas, atau null bila boleh membalas. */
-    private function skipReason(WaGroupSession $session, string $body, bool $mentioned, string $senderPhone): ?string
+    private function skipReason(WaGroupSession $session, string $body, bool $mentioned, string $senderPhone, ?string $media = null): ?string
     {
         if (! $this->isEnabled()) {
             return 'bot_off';
@@ -290,9 +506,22 @@ class WhatsAppGroupBotService
         if ($session->mode !== WaGroupSession::MODE_BOT) {
             return 'admin_mode';
         }
+        if (self::listenOnly()) {
+            return 'listen_only';
+        }
+        if ($media === WaMedia::STICKER) {
+            return 'sticker';
+        }
+        // Foto atau voice note dari pengirim yang sama cukup dibalas sekali tiap 10 menit.
+        if ($media !== null) {
+            $sender = preg_replace('/\D+/', '', $senderPhone) ?: 'anon';
+            if (! Cache::add("wa-group:media:{$session->id}:{$sender}", 1, now()->addMinutes(10))) {
+                return 'media_repeat';
+            }
+        }
 
         $mode = strtolower(trim((string) $this->settings->get('wa_group_reply_mode'))) ?: 'mention_or_question';
-        $wanted = $mode === 'all' || $this->community->isCommand($body) || $mentioned || $this->mentionsTrigger($body) || $this->looksLikeQuestion($body);
+        $wanted = $media !== null || $mode === 'all' || $this->community->isCommand($body) || $mentioned || $this->mentionsTrigger($body) || $this->looksLikeQuestion($body);
         if (! $wanted) {
             return 'not_question';
         }
@@ -333,7 +562,14 @@ class WhatsAppGroupBotService
     public function looksLikeQuestion(string $body): bool
     {
         $lower = mb_strtolower(trim($body));
-        if (mb_strlen($lower) < 8 || ! preg_match('/\p{L}{3,}/u', $lower)) {
+        if (! preg_match('/\p{L}{3,}/u', $lower)) {
+            return false;
+        }
+        // Pertanyaan belanja singkat seperti "harga serum kak", "ready?", atau "berapaan kak".
+        if (mb_strlen($lower) <= 120 && preg_match('/(?<![\p{L}])(?:'.self::SHOPPING_WORDS.')(?![\p{L}])/u', $lower) === 1) {
+            return mb_strlen($lower) >= 5;
+        }
+        if (mb_strlen($lower) < 8) {
             return false;
         }
         if (str_contains($lower, '?')) {
@@ -360,10 +596,7 @@ class WhatsAppGroupBotService
 
     private function notifyStaff(string $message, WaGroupSession $session, string $action): void
     {
-        $link = '/admin/wa-groups?session='.$session->id;
-        foreach ([UserRole::Owner, UserRole::Administrator] as $role) {
-            $this->activity->record(null, 'Grup WA', $message, null, $link, null, $role, $action);
-        }
+        $this->staff->notify($message, $session, $action);
     }
 
     /**
@@ -399,6 +632,11 @@ class WhatsAppGroupBotService
             'delivered' => (bool) ($msg->meta['delivered'] ?? true),
             'skipped' => $msg->meta['skipped'] ?? null,
             'link' => (bool) ($msg->meta['link'] ?? false),
+            'media_type' => $msg->media_type,
+            'hidden_number' => $msg->sender_type === WaGroupMessage::SENDER_MEMBER && WaGroupCommunityService::isHiddenNumber($msg->sender_phone),
+            'queued' => $msg->reply_due_at !== null,
+            'needs_admin' => $msg->needs_admin_status,
+            'needs_admin_reason' => $msg->needs_admin_reason,
             'created_at' => $msg->created_at?->toIso8601String(),
         ];
     }

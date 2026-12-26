@@ -351,4 +351,121 @@ class NotAssistantBotFeedTest extends TestCase
         $this->assertStringContainsString('Instagram (Meta)', $askJson);
         $this->assertStringContainsString('Facebook (Meta)', $askJson);
     }
+
+    public function test_asisten_junso_uses_official_live_funnel_and_human_content_classification_without_rupiah(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $daily = $groups->room(NotGroupService::DAILY);
+        $this->assertNotNull($daily);
+
+        Carbon::setTestNow(now()->addHours(4));
+
+        // 1. LIVE selesai dengan data resmi lengkap (TikTok Shop LIVE: impressions, enter rate, ATC, traffic sources, pinned products + GMV rahasia).
+        LiveSession::query()->create([
+            'platform' => 'tiktok',
+            'host_name' => 'Host Aulia',
+            'title' => 'LIVE Skincare Pria Malam',
+            'live_url' => 'https://www.tiktok.com/@junsoofficial/live/778899',
+            'started_at' => now()->subHours(2),
+            'ended_at' => now()->subMinutes(15),
+            'is_live' => false,
+            'live_impressions' => 45000,
+            'enter_room_rate_pct' => 5.2,
+            'views_total' => 2340,
+            'viewers_total' => 2340,
+            'peak_viewers' => 185,
+            'avg_watch_seconds' => 68,
+            'engaged_viewers' => 410,
+            'over_1m_view_rate_pct' => 22.5,
+            'likes_count' => 3800,
+            'comments_count' => 112,
+            'new_followers' => 54,
+            'product_clicks' => 165,
+            'ctr_pct' => 7.1,
+            'add_to_cart_count' => 48,
+            'ctor_sku_pct' => 9.7,
+            'orders_count' => 16,
+            'units_sold' => 21,
+            'gmv' => 4850000,
+            'traffic_sources_json' => [
+                ['channel' => 'For You feed', 'views_pct' => 64.5, 'impressions_pct' => 55.0],
+                ['channel' => 'LIVE preview', 'views_pct' => 6.2, 'impressions_pct' => 32.0],
+            ],
+            'pinned_products_json' => [
+                ['name' => 'Junso Acne Toner Serum', 'clicks' => 82, 'orders' => 11, 'units' => 14, 'ctr_pct' => 8.4, 'gmv' => 2950000],
+                ['name' => 'Junso Sun Shield Spray', 'clicks' => 18, 'orders' => 0, 'units' => 0, 'ctr_pct' => 3.1, 'gmv' => 0],
+            ],
+        ]);
+
+        // 2. Konten ramai tetapi belum beli (TikTok, views tinggi, 0 order).
+        ContentPost::query()->create([
+            'platform' => 'tiktok',
+            'title' => 'Tips pilih face wash pria anti ketarik',
+            'pillar' => 'edukasi',
+            'url' => 'https://www.tiktok.com/@junsoofficial/video/991122',
+            'posted_at' => now()->subHours(3),
+            'duration_seconds' => 34,
+            'views' => 4200,
+            'likes' => 210,
+            'comments' => 14,
+            'shares' => 9,
+            'product_clicks' => 31,
+            'orders_count' => 0,
+            'units_sold' => 0,
+            'gmv' => 0,
+        ]);
+
+        $sent = app(NotReportService::class)->dailyLiveFeed();
+        $this->assertGreaterThanOrEqual(3, $sent);
+
+        $msgs = DailyTaskMessage::query()
+            ->where('daily_task_id', $daily->id)
+            ->orderBy('id')
+            ->pluck('message');
+
+        $liveMsg = $msgs->first(fn (string $m): bool => str_contains($m, 'LIVE Selesai · TikTok'));
+        $this->assertNotNull($liveMsg);
+        $this->assertStringContainsString('Impresi 45.000', $liveMsg);
+        $this->assertStringContainsString('Enter 5,2%', $liveMsg);
+        $this->assertStringContainsString('ATC 48', $liveMsg);
+        $this->assertStringContainsString('Sumber Trafik: For You feed', $liveMsg);
+        $this->assertStringContainsString('Produk Pin: Terlaris: Junso Acne Toner Serum', $liveMsg);
+        $this->assertStringContainsString('Diklik tapi belum beli: Junso Sun Shield Spray', $liveMsg);
+        $this->assertStringContainsString('Analisis LIVE:', $liveMsg);
+        $this->assertStringContainsString('Saran Aksi:', $liveMsg);
+        // Pastikan nol rupiah di pesan bersama!
+        $this->assertStringNotContainsString('4.850.000', $liveMsg);
+        $this->assertStringNotContainsString('4850000', $liveMsg);
+        $this->assertStringNotContainsString('2.950.000', $liveMsg);
+        $this->assertStringNotContainsString('Rp', $liveMsg);
+
+        $contentMsg = $msgs->first(fn (string $m): bool => str_contains($m, 'Analisis Konten · TikTok'));
+        $this->assertNotNull($contentMsg);
+        $this->assertStringContainsString('Status: Ramai Tapi Sepi Beli', $contentMsg);
+        $this->assertStringContainsString('31 klik produk', $contentMsg);
+        $this->assertStringContainsString('Analisis Konten:', $contentMsg);
+        $this->assertStringContainsString('Saran Aksi:', $contentMsg);
+
+        // 3. Cek bot-report untuk konten dan LIVE: kaya funnel + 0 Rupiah.
+        $resContent = $this->actingAs($this->staff)
+            ->postJson("/tasks/{$daily->id}/bot-report", ['topic' => 'content'])
+            ->assertOk();
+        $contentBody = (string) $resContent->json('message.message');
+        $this->assertStringContainsString('Rincian per platform (30 hari):', $contentBody);
+        $this->assertStringContainsString('Perhatian Funnel:', $contentBody);
+        $this->assertStringContainsString('Saran Aksi:', $contentBody);
+        $this->assertStringNotContainsString('Rp', $contentBody);
+
+        $resLive = $this->actingAs($this->staff)
+            ->postJson("/tasks/{$daily->id}/bot-report", ['topic' => 'live'])
+            ->assertOk();
+        $liveBody = (string) $resLive->json('message.message');
+        $this->assertStringContainsString('Data LIVE:', $liveBody);
+        $this->assertStringContainsString('Enter Rate 5,2%', $liveBody);
+        $this->assertStringContainsString('ATC 7 hari 48', $liveBody);
+        $this->assertStringContainsString('Saran Aksi:', $liveBody);
+        $this->assertStringNotContainsString('4.850.000', $liveBody);
+        $this->assertStringNotContainsString('Rp', $liveBody);
+    }
 }

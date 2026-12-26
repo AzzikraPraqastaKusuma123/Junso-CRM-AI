@@ -9,6 +9,7 @@ use App\Http\Controllers\AccurateController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminRunLogController;
 use App\Http\Controllers\AdminTokenMonitorController;
+use App\Http\Controllers\AffiliateAutoChatController;
 use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
 use App\Http\Controllers\FulfillmentPackingController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\HostLiveScheduleController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
 use App\Http\Controllers\KnowledgeController;
+use App\Http\Controllers\LivePulseController;
 use App\Http\Controllers\LiveMonitorController;
 use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
@@ -143,6 +145,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/live', [LivePageController::class, 'index'])->name('live.index');
     Route::get('/live/insight', [LivePageController::class, 'insight'])->middleware('throttle:20,1')->name('live.insight');
     Route::get('/live/sessions/{liveSession}', [LivePageController::class, 'show'])->middleware('throttle:120,1')->name('live.show');
+    Route::get('/live/sessions/{liveSession}/analysis', [LivePageController::class, 'sessionAnalysis'])->middleware('throttle:20,1')->name('live.session-analysis');
 
     // 1 ruang chat permanen "Semua Orang" + grup buatan Admin (Admin, Owner, dan Karyawan).
     Route::get('/update-tim', [DailyTaskController::class, 'teamChat'])->name('team-chat.index');
@@ -163,6 +166,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::delete('/update-tim/groups/{dailyTask}', [DailyTaskController::class, 'destroyGroup'])->middleware('throttle:30,1')->name('team-chat.groups.destroy');
     });
     Route::post('/access-requests', [AccessController::class, 'store'])->middleware('throttle:10,1')->name('access-requests.store');
+    Route::get('/live/pulse', LivePulseController::class)->middleware('throttle:180,1')->name('live.pulse');
     Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
     Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
     // Halaman Riwayat Aktivitas: log siapa input dan siapa edit (semua peran).
@@ -172,8 +176,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     // SOP Zikra: Analisis Marketplace, Operasional dan Affiliate, Asisten Konten, QC Pesanan.
     require __DIR__.'/agents.php';
 
-    // Bot grup komunitas WhatsApp: pantau, setujui grup, dan balas manual. Owner dan Administrator.
-    Route::middleware('role:owner,administrator')->group(function (): void {
+    // Bot grup komunitas WhatsApp: pantau, setujui grup, dan balas manual. Owner dan Administrator,
+    // plus Karyawan yang ditunjuk sebagai CS grup; pembatasannya ada di WaGroupController::middleware().
+    Route::middleware('role:owner,administrator,karyawan')->group(function (): void {
             Route::get('/admin/wa-groups', [WaGroupController::class, 'index'])->name('admin.wa-groups.index');
             Route::get('/admin/wa-groups/live', [WaGroupController::class, 'live'])->middleware('throttle:60,1')->name('admin.wa-groups.live');
             Route::post('/admin/wa-groups/config', [WaGroupController::class, 'saveConfig'])->name('admin.wa-groups.config');
@@ -183,7 +188,11 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::post('/admin/wa-groups/{waGroupSession}/reply', [WaGroupController::class, 'reply'])->middleware('throttle:60,1')->name('admin.wa-groups.reply');
             Route::patch('/admin/wa-groups/{waGroupSession}', [WaGroupController::class, 'update'])->name('admin.wa-groups.update');
             Route::post('/admin/wa-groups/{waGroupSession}/read', [WaGroupController::class, 'markRead'])->name('admin.wa-groups.read');
+            Route::post('/admin/wa-groups/messages/{waGroupMessage}/handled', [WaGroupController::class, 'markHandled'])->middleware('throttle:60,1')->name('admin.wa-groups.handled');
+    });
 
+    // Pusat pengetahuan: tetap khusus Owner dan Administrator.
+    Route::middleware('role:owner,administrator')->group(function (): void {
             // Pusat pengetahuan toko untuk Chat Website, bot grup WA, dan AI asisten.
             Route::get('/pengetahuan', [KnowledgeController::class, 'index'])->name('knowledge.index');
             Route::post('/pengetahuan', [KnowledgeController::class, 'store'])->middleware('throttle:60,1')->name('knowledge.store');
@@ -230,9 +239,20 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         });
 
     // Segarkan otomatis di latar belakang semua API terhubung saat aplikasi dibuka (maks 1x per 90 detik).
+    // Jika Cron Job server sudah aktif (detak < 3 menit lalu), lewati agar worker PHP-FPM hosting tetap ringan.
     Route::post('/auto-refresh-apis', function () {
         if (app()->runningUnitTests()) {
             return response()->json(['ok' => true, 'triggered' => false]);
+        }
+
+        $heartbeat = \App\Models\CrmSetting::get('scheduler_last_heartbeat_at');
+        if ($heartbeat) {
+            try {
+                if (\Illuminate\Support\Carbon::parse($heartbeat)->gt(now()->subMinutes(3))) {
+                    return response()->json(['ok' => true, 'triggered' => false, 'reason' => 'cron_active']);
+                }
+            } catch (Throwable) {
+            }
         }
 
         if (! Cache::add('crm:auto_bg_sync_lock', true, 90)) {
@@ -275,6 +295,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::post('/settings/marketplace-warehouse/tiktok/check', [SettingsController::class, 'checkTikTokWarehouses'])->middleware('throttle:15,1')->name('settings.marketplace-warehouse.tiktok.check');
         Route::post('/settings/marketplace-warehouse/shopee/check', [SettingsController::class, 'checkShopeeWarehouses'])->middleware('throttle:15,1')->name('settings.marketplace-warehouse.shopee.check');
+        Route::post('/settings/tiktok-webhooks/check', [SettingsController::class, 'checkTikTokWebhooks'])->middleware('throttle:15,1')->name('settings.tiktok-webhooks.check');
+        Route::post('/settings/tiktok-webhooks/register', [SettingsController::class, 'registerTikTokWebhooks'])->middleware('throttle:10,1')->name('settings.tiktok-webhooks.register');
         Route::get('/settings/tiktok-content/connect', [TikTokContentController::class, 'connect'])->name('tiktok-content.connect');
         Route::get('/settings/tiktok-content/callback', [TikTokContentController::class, 'callback'])->name('tiktok-content.callback');
         Route::post('/settings/tiktok-content/sync', [TikTokContentController::class, 'sync'])->middleware('throttle:10,1')->name('tiktok-content.sync');
@@ -474,6 +496,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             ->name('affiliates.tiktok-platform.creators.import');
         Route::get('/affiliates/tiktok-platform/conversations', [TikTokAffiliatePlatformController::class, 'conversations'])
             ->name('affiliates.tiktok-platform.inbox.index');
+        Route::post('/affiliates/tiktok-platform/conversations/hydrate-previews', [TikTokAffiliatePlatformController::class, 'hydrateConversationPreviews'])
+            ->middleware('throttle:60,1')
+            ->name('affiliates.tiktok-platform.inbox.hydrate-previews');
         Route::post('/affiliates/tiktok-platform/conversations', [TikTokAffiliatePlatformController::class, 'startConversation'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.inbox.start');
@@ -494,9 +519,55 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             ->middleware('throttle:15,1')
             ->name('affiliates.tiktok-platform.orders.sync');
 
-        // 4 Fitur Lanjutan TikTok Shop (Editor Produk + AI, Analitik Toko/Produk + Diagnosis AI, Retur -> QC, Pantauan Konten Kreator).
+        // Auto-Chat Outreach dan AI Auto-Reply Inbox Kreator TikTok:
+        // Baca status tersedia untuk Administrator, Owner, dan Karyawan (Karyawan melihat tombol Minta Akses sebelum disetujui).
+        Route::get('/affiliates/auto-chat', [AffiliateAutoChatController::class, 'index'])
+            ->name('affiliates.auto-chat.index');
+        Route::get('/affiliates/auto-chat/data', [AffiliateAutoChatController::class, 'data'])
+            ->name('affiliates.auto-chat.data');
+        Route::get('/affiliates/auto-chat/inbox-states', [AffiliateAutoChatController::class, 'inboxStates'])
+            ->name('affiliates.auto-chat.inbox-states');
+
+        // Seluruh perubahan data penawaran, template, simulasi, antrean, dan kirim AI wajib izin `affiliate.auto_chat` (Owner & Administrator otomatis boleh).
+        Route::middleware('permission:affiliate.auto_chat,owner,administrator')->group(function (): void {
+            Route::put('/affiliates/auto-chat/settings', [AffiliateAutoChatController::class, 'updateSettings'])
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.settings.update');
+            Route::post('/affiliates/auto-chat/simulate-outreach', [AffiliateAutoChatController::class, 'simulateOutreach'])
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.simulate-outreach');
+            Route::post('/affiliates/auto-chat/simulate-reply', [AffiliateAutoChatController::class, 'simulateReply'])
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.simulate-reply');
+            Route::post('/affiliates/auto-chat/jobs/enqueue', [AffiliateAutoChatController::class, 'enqueue'])
+                ->middleware('throttle:20,1')
+                ->name('affiliates.auto-chat.jobs.enqueue');
+            Route::post('/affiliates/auto-chat/jobs/process', [AffiliateAutoChatController::class, 'processQueue'])
+                ->middleware('throttle:15,1')
+                ->name('affiliates.auto-chat.jobs.process');
+            Route::post('/affiliates/auto-chat/jobs/{job}/cancel', [AffiliateAutoChatController::class, 'cancelJob'])
+                ->whereNumber('job')
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.jobs.cancel');
+            Route::post('/affiliates/auto-chat/inbox/scan', [AffiliateAutoChatController::class, 'scanInbox'])
+                ->middleware('throttle:15,1')
+                ->name('affiliates.auto-chat.inbox.scan');
+            Route::post('/affiliates/auto-chat/inbox/{state}/approve', [AffiliateAutoChatController::class, 'approveDraft'])
+                ->whereNumber('state')
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.inbox.approve');
+            Route::post('/affiliates/auto-chat/inbox/{state}/dismiss', [AffiliateAutoChatController::class, 'dismissState'])
+                ->whereNumber('state')
+                ->middleware('throttle:30,1')
+                ->name('affiliates.auto-chat.inbox.dismiss');
+        });
+
+        // Fitur Lanjutan TikTok Shop (Editor Produk + Diagnosa + AI, Analitik Toko/Produk + Diagnosis AI, Retur -> QC, Pantauan Konten Kreator).
         Route::get('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'productDetail'])
             ->name('tiktok-suite.products.show');
+        Route::get('/tiktok-suite/products/{productId}/diagnose', [TikTokStoreSuiteController::class, 'diagnoseProduct'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.products.diagnose');
         Route::post('/tiktok-suite/products/ai-copy', [TikTokStoreSuiteController::class, 'generateAiProductCopy'])
             ->middleware('throttle:20,1')
             ->name('tiktok-suite.products.ai-copy');
@@ -519,8 +590,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         // Inbox Chat Pembeli Omnichannel (CS TikTok Shop, CS Shopee, Follow-up WA 1-on-1, dan Bantu Tulis AI CS).
         Route::prefix('/cs')->name('cs.')->group(function (): void {
             Route::get('/tiktok/conversations', [OmnichannelCsController::class, 'tiktokConversations'])->name('tiktok.conversations');
+            Route::post('/tiktok/conversations/start', [OmnichannelCsController::class, 'tiktokStartConversation'])->middleware('throttle:30,1')->name('tiktok.start');
             Route::get('/tiktok/conversations/{conversationId}/messages', [OmnichannelCsController::class, 'tiktokMessages'])->name('tiktok.messages');
             Route::post('/tiktok/conversations/{conversationId}/reply', [OmnichannelCsController::class, 'tiktokReply'])->middleware('throttle:30,1')->name('tiktok.reply');
+            Route::post('/tiktok/conversations/{conversationId}/image', [OmnichannelCsController::class, 'tiktokUploadImage'])->middleware('throttle:20,1')->name('tiktok.image');
+            Route::post('/tiktok/conversations/{conversationId}/read', [OmnichannelCsController::class, 'tiktokMarkRead'])->middleware('throttle:60,1')->name('tiktok.read');
+            Route::get('/tiktok/performance', [OmnichannelCsController::class, 'tiktokPerformance'])->middleware('throttle:20,1')->name('tiktok.performance');
+            Route::get('/tiktok/orders/{order}/tracking', [OmnichannelCsController::class, 'tiktokOrderTracking'])->whereNumber('order')->middleware('throttle:30,1')->name('tiktok.order-tracking');
             Route::get('/shopee/conversations', [OmnichannelCsController::class, 'shopeeConversations'])->name('shopee.conversations');
             Route::get('/shopee/conversations/{conversationId}/messages', [OmnichannelCsController::class, 'shopeeMessages'])->name('shopee.messages');
             Route::post('/shopee/reply', [OmnichannelCsController::class, 'shopeeReply'])->middleware('throttle:30,1')->name('shopee.reply');
@@ -550,8 +626,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         // Target Penjualan Bulanan, KPI Tim, dan Komisi Host LIVE (angka Rupiah disaring ketat khusus Owner di service).
         Route::get('/sales-targets', [SalesTargetController::class, 'index'])->name('sales-targets.index');
 
-        // Ringkasan Automasi Retensi Pelanggan dan Klaim Poin Lintas Kanal.
-        Route::get('/customers/retention', [RetentionLoyaltyController::class, 'overview'])->name('customers.retention.overview');
+        // Ringkasan Automasi Retensi Pelanggan dan Klaim Poin Lintas Kanal (khusus Owner & Karyawan; PII pelanggan tidak dibuka untuk Admin).
+        Route::get('/customers/retention', [RetentionLoyaltyController::class, 'overview'])
+            ->middleware('role:owner,karyawan')
+            ->name('customers.retention.overview');
 
         Route::middleware('permission:products.edit')->group(function (): void {
             Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
@@ -627,6 +705,12 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'saveProductContent'])
             ->middleware('throttle:20,1')
             ->name('tiktok-suite.products.update');
+        Route::post('/tiktok-suite/returns/{returnId}/review', [TikTokStoreSuiteController::class, 'reviewReturn'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.returns.review');
+        Route::post('/tiktok-suite/cancellations/{cancelId}/review', [TikTokStoreSuiteController::class, 'reviewCancellation'])
+            ->middleware('throttle:20,1')
+            ->name('tiktok-suite.cancellations.review');
 
         // Simpan pembaruan judul dan deskripsi produk Shopee langsung ke Shopee Open API.
         Route::post('/shopee-suite/products/{itemId}', [ShopeeStoreSuiteController::class, 'updateProduct'])

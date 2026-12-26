@@ -20,6 +20,7 @@ enum Permission: string
     case LiveScheduleManage = 'live_schedule.manage';
     case ContentPlannerManage = 'content_planner.manage';
     case ScheduleManage = 'schedule.manage';
+    case AffiliateAutoChat = 'affiliate.auto_chat';
 
     public function label(): string
     {
@@ -36,6 +37,7 @@ enum Permission: string
             self::LiveScheduleManage => 'Buat jadwal host live',
             self::ContentPlannerManage => 'Buat jadwal konten',
             self::ScheduleManage => 'Atur jadwal Minggu Ini & Timeline',
+            self::AffiliateAutoChat => 'Auto-Chat dan AI Inbox Affiliate',
         };
     }
 
@@ -54,6 +56,7 @@ enum Permission: string
             self::ContentPlannerManage => 'Membuat, mengubah, menyetujui, mengimpor Excel, dan menghapus Jadwal Konten serta Content Planner di NOT. Tanpa izin ini, karyawan tetap bisa melihat semua jadwal.',
             self::ScheduleManage => 'Menambah dan mengubah data jadwal tanggal serta jam pada tab Minggu Ini dan Timeline di NOT. Tanpa izin ini, karyawan tetap bisa melihat jadwal dan menandai tugas miliknya selesai.',
             self::AiMarketingRun => 'Mulai pekerjaan Tim AI Marketing dan melihat hasil pekerjaan sendiri. Hasil yang lolos pemeriksaan langsung dikirim ke NOT untuk orang yang dipilih.',
+            self::AffiliateAutoChat => 'Mengatur data penawaran, template outreach, aturan AI Auto-Reply, simulasi, dan menjalankan antrean Auto-Chat ke kreator TikTok Affiliate. Administrator dan Owner sudah punya akses otomatis.',
         };
     }
 
@@ -73,6 +76,7 @@ enum Permission: string
             self::LiveScheduleManage => [UserRole::Karyawan],
             self::ContentPlannerManage => [UserRole::Karyawan],
             self::ScheduleManage => [UserRole::Karyawan],
+            self::AffiliateAutoChat => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }
@@ -109,6 +113,7 @@ enum Permission: string
         $t = mb_strtolower($text);
 
         return match (true) {
+            (bool) preg_match('/\b(auto\s*chat|autochat|auto\s*reply|balas\s*otomatis|outreach\s*kreator|inbox\s*kreator)\b/u', $t) => self::AffiliateAutoChat,
             (bool) preg_match('/\b(event|acara|booth|bazar|bazaar)\b/u', $t) => self::OrdersEventInput,
             (bool) preg_match('/\b(tim ai|ai marketing|agent ai|agen ai)\b/u', $t) => self::AiMarketingRun,
             (bool) preg_match('/\bjadwal\b.*\b(live|host)\b|\b(host|live)\b.*\bjadwal\b|\bshift\b/u', $t) => self::LiveScheduleManage,

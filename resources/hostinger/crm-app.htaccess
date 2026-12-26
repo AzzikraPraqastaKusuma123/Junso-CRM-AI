@@ -1,0 +1,9 @@
+# Proteksi penuh direktori aplikasi Laravel pada shared hosting (Apache / LiteSpeed).
+# Mencegah akses HTTP langsung ke .env, storage, vendor, app, config, dan database.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

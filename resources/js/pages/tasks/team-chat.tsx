@@ -42,6 +42,7 @@ import {
     VIDEO_MAX_MB,
 } from "@/components/not/file-rules";
 import { MessageActionMenu } from "@/components/not/message-action-menu";
+import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { findUrls, isShortTikTok, videosInText } from "@/components/not/video-links";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
@@ -99,6 +100,21 @@ export default function TeamUpdateChatPage({
             setMobileChatOpen(true);
         }
     }, [selectedRoomId, allRooms]);
+
+    useEffect(() => {
+        if (typeof window === "undefined") {
+            return;
+        }
+        const open = !showSidebar || mobileChatOpen;
+        if (open) {
+            document.body.dataset.mobileChatOpen = "1";
+        } else {
+            delete document.body.dataset.mobileChatOpen;
+        }
+        return () => {
+            delete document.body.dataset.mobileChatOpen;
+        };
+    }, [showSidebar, mobileChatOpen]);
 
     const activeRoom = useMemo(
         () => allRooms.find((r) => r.id === activeRoomId) ?? room,
@@ -605,7 +621,7 @@ export default function TeamUpdateChatPage({
             <Head title="Update Tim — Junso CRM" />
 
             <div
-                className={`h-[calc(100dvh-11.75rem)] min-h-[380px] overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[460px] ${
+                className={`min-h-0 flex-1 overflow-hidden rounded-none border-0 bg-surface shadow-none md:rounded-[10px] md:border md:border-border-subtle md:shadow-2xs ${
                     showSidebar
                         ? "grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)]"
                         : "flex flex-col"
@@ -734,7 +750,7 @@ export default function TeamUpdateChatPage({
                         setDraggingFile(false);
                         handlePickedFiles(Array.from(e.dataTransfer.files ?? []));
                     }}
-                    className={`relative min-h-0 flex-1 flex-col overflow-hidden bg-[#F3F5F9] ${
+                    className={`relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#F3F5F9] ${
                         showSidebar && !mobileChatOpen ? "hidden lg:flex" : "flex"
                     }`}
                 >
@@ -891,7 +907,7 @@ export default function TeamUpdateChatPage({
                                     el.clientHeight <
                                 110;
                         }}
-                        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4"
+                        className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-3 sm:p-4"
                         style={{
                             backgroundImage:
                                 "radial-gradient(#DFE3EC 1px, transparent 1px)",
@@ -1036,10 +1052,10 @@ export default function TeamUpdateChatPage({
                                                                 : ""}
                                                         </span>
                                                     </div>
-                                                    <RichMessage
+                                                    <AssistantBotMessage
                                                         text={msg.message}
-                                                        collapseAfter={16}
-                                                        className="mt-2 text-left text-[12.5px] leading-relaxed text-text-primary"
+                                                        collapseAfter={18}
+                                                        className="mt-2.5"
                                                     />
                                                 </div>
                                             </div>
@@ -1060,7 +1076,7 @@ export default function TeamUpdateChatPage({
                                             </div>
                                         )}
                                         <div
-                                            className={`group flex items-end gap-1.5 ${
+                                            className={`group flex min-w-0 max-w-full items-end gap-1.5 ${
                                                 msg.is_mine
                                                     ? "justify-end"
                                                     : "justify-start"
@@ -1091,7 +1107,7 @@ export default function TeamUpdateChatPage({
                                             {msg.is_mine && menuNode}
 
                                             <div
-                                                className={`w-fit min-w-[92px] max-w-[85%] rounded-[12px] px-3 py-2 text-xs shadow-2xs sm:max-w-[70%] ${
+                                                className={`w-fit min-w-0 max-w-[84%] overflow-hidden rounded-[12px] px-3 py-2 text-xs shadow-2xs [overflow-wrap:anywhere] sm:max-w-[70%] ${
                                                     msg.is_mine
                                                         ? `${bubbleMine} rounded-br-sm`
                                                         : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -1554,7 +1570,7 @@ export default function TeamUpdateChatPage({
                     )}
 
                     {isReadOnlyBotRoom ? (
-                        <div className="flex items-center justify-center gap-2 border-t border-border-subtle bg-surface px-4 py-3 text-center text-[12px] text-text-muted">
+                        <div className="pb-safe flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-surface px-4 pt-3 text-center text-[12px] text-text-muted sm:py-3">
                             <Bell className="h-3.5 w-3.5 shrink-0 text-navy" />
                             <span>
                                 Saluran Notifikasi Otomatis · Hanya{" "}
@@ -1565,7 +1581,7 @@ export default function TeamUpdateChatPage({
                     ) : (
                     <form
                         onSubmit={submit}
-                        className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-20"
+                        className="pb-safe flex shrink-0 flex-col gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 sm:flex-row sm:items-end sm:gap-2 sm:p-3 md:pr-20"
                     >
                         <input
                             ref={fileInputRef}
@@ -1651,13 +1667,13 @@ export default function TeamUpdateChatPage({
                                         ? "Tulis update terbaru untuk semua tim..."
                                         : `Kirim pesan ke ${activeRoom.title}...`
                                 }
-                                className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none rounded-lg border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[13.5px] leading-5 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface"
+                                className="max-h-28 min-h-[40px] min-w-0 flex-1 resize-none rounded-lg border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[15px] leading-5 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface sm:min-h-[36px] sm:text-[13.5px]"
                             />
 
                             <button
                                 type="submit"
                                 disabled={!draft.trim() && files.length === 0}
-                                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-4 text-[13px] font-medium text-white transition-colors duration-150 disabled:opacity-50 ${accentBg}`}
+                                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white transition-colors duration-150 disabled:opacity-50 sm:h-9 sm:px-4 ${accentBg}`}
                             >
                                 <Send className="h-4 w-4" />
                                 <span>

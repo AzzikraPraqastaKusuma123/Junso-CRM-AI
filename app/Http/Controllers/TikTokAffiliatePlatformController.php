@@ -338,8 +338,28 @@ class TikTokAffiliatePlatformController extends Controller
         if (! in_array($status, ['ALL', 'UNREAD', 'UNREPLIED'], true)) {
             $status = 'ALL';
         }
+        $search = trim((string) $request->query('search', ''));
+        $fresh = $request->boolean('fresh');
 
-        return response()->json($platform->listConversations($status));
+        return response()->json($platform->listConversations(
+            status: $status,
+            search: $search !== '' ? $search : null,
+            fresh: $fresh,
+        ));
+    }
+
+    public function hydrateConversationPreviews(Request $request, TikTokAffiliatePlatformService $platform): JsonResponse
+    {
+        $validated = $request->validate([
+            'conversation_ids' => ['required', 'array', 'min:1', 'max:20'],
+            'conversation_ids.*' => ['string', 'max:120'],
+            'force' => ['nullable', 'boolean'],
+        ]);
+
+        return response()->json($platform->hydrateConversationPreviews(
+            conversationIds: array_values(array_map('strval', $validated['conversation_ids'])),
+            force: (bool) ($validated['force'] ?? false),
+        ));
     }
 
     public function startConversation(Request $request, TikTokAffiliatePlatformService $platform): JsonResponse
@@ -356,6 +376,7 @@ class TikTokAffiliatePlatformController extends Controller
     }
 
     public function conversationMessages(
+        Request $request,
         string $conversationId,
         TikTokAffiliatePlatformService $platform,
     ): JsonResponse {
@@ -363,7 +384,14 @@ class TikTokAffiliatePlatformController extends Controller
             return response()->json(['ok' => false, 'message' => 'ID percakapan tidak valid.', 'messages' => []], 422);
         }
 
-        return response()->json($platform->listConversationMessages($conversationId));
+        $pageToken = trim((string) $request->query('page_token', ''));
+        $creatorImId = trim((string) $request->query('creator_im_id', ''));
+
+        return response()->json($platform->listConversationMessages(
+            conversationId: $conversationId,
+            pageToken: $pageToken !== '' ? $pageToken : null,
+            creatorImId: $creatorImId !== '' ? $creatorImId : null,
+        ));
     }
 
     public function sendMessage(

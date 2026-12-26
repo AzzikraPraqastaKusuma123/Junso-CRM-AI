@@ -52,9 +52,12 @@ class WaGroupWebhookController extends Controller
         try {
             $parsed = $factory->parse($payload);
             if ($parsed === null) {
-                $setup->recordWebhook('not_group', $payload, $provider);
+                // Chat pribadi ke nomor bot: hanya kata CEK untuk status pesanan yang dijawab.
+                $private = $factory->parsePrivate($payload);
+                $status = $private !== null ? $bot->handlePrivate($private) : 'ignored';
+                $setup->recordWebhook($status === 'ignored' ? 'not_group' : 'private_check', $payload, $provider);
 
-                return response()->json(['ok' => true, 'skipped' => 'not_group']);
+                return response()->json(['ok' => true, 'skipped' => 'not_group', 'private' => $status]);
             }
 
             $received = $bot->receive($parsed, $provider);

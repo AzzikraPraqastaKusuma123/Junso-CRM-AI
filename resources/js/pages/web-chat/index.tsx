@@ -139,6 +139,7 @@ function waLink(phone: string | null): string | null {
 
 export default function WebChatIndex() {
     const props = usePage<WebChatPageProps>().props;
+    const canOpenCustomerAndOrder = props.auth.user?.role !== "administrator";
     const [filter, setFilter] = useState(props.filter || "all");
     const [counts, setCounts] = useState(props.counts);
     const [sessions, setSessions] = useState<WebChatSessionRow[]>(
@@ -174,6 +175,14 @@ export default function WebChatIndex() {
         }
         return "website";
     });
+    const initialTikTokConv = useMemo(() => {
+        if (typeof window === "undefined") return null;
+        return new URLSearchParams(window.location.search).get("conversation");
+    }, []);
+    const initialTikTokBuyer = useMemo(() => {
+        if (typeof window === "undefined") return null;
+        return new URLSearchParams(window.location.search).get("buyer");
+    }, []);
     const bottomRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -347,7 +356,11 @@ export default function WebChatIndex() {
                 />
 
                 {csChannel !== "website" ? (
-                    <OmnichannelCsPanel channel={csChannel} />
+                    <OmnichannelCsPanel
+                        channel={csChannel}
+                        initialConversationId={initialTikTokConv}
+                        initialBuyerQuery={initialTikTokBuyer}
+                    />
                 ) : (
                     <>
                 {/* Filter bar */}
@@ -397,8 +410,8 @@ export default function WebChatIndex() {
                     </div>
                 </div>
 
-                {/* Layout 3 Kolom — di HP/Tablet berganti antara daftar & ruang chat */}
-                <div className="grid h-[calc(100dvh-14rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:grid-cols-12">
+                {/* Layout 3 Kolom — di HP/Tablet berganti antara daftar dan ruang chat */}
+                <div className="grid h-[calc(100dvh-14.5rem)] min-h-[280px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[340px] lg:min-h-[480px] lg:grid-cols-12">
                     {/* Kolom Kiri: Daftar Sesi */}
                     <div
                         className={`min-h-0 flex-col border-b border-border-subtle lg:col-span-4 lg:flex lg:border-r lg:border-b-0 xl:col-span-3 ${
@@ -468,7 +481,7 @@ export default function WebChatIndex() {
 
                     {/* Kolom Tengah: Ruang Percakapan */}
                     <div
-                        className={`min-h-0 flex-col lg:col-span-8 lg:flex xl:col-span-6 xl:border-r xl:border-border-subtle ${
+                        className={`min-h-0 min-w-0 flex-col overflow-hidden lg:col-span-8 lg:flex xl:col-span-6 xl:border-r xl:border-border-subtle ${
                             mobileShowChat && activeSession ? "flex" : "hidden"
                         }`}
                     >
@@ -806,12 +819,14 @@ export default function WebChatIndex() {
                                                 <UserCheck className="h-3.5 w-3.5" />
                                                 Terdaftar di CRM Pelanggan
                                             </span>
-                                            <Link
-                                                href={`/customers/${activeSession.customer.id}`}
-                                                className="text-[11px] font-semibold text-navy hover:underline"
-                                            >
-                                                Buka →
-                                            </Link>
+                                            {canOpenCustomerAndOrder && (
+                                                <Link
+                                                    href={`/customers/${activeSession.customer.id}`}
+                                                    className="text-[11px] font-semibold text-navy hover:underline"
+                                                >
+                                                    Buka →
+                                                </Link>
+                                            )}
                                         </div>
                                         <p className="text-[11px] text-text-muted">
                                             Total pesanan:{" "}
@@ -860,12 +875,18 @@ export default function WebChatIndex() {
                                                     className="py-2 first:pt-0 last:pb-0"
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <Link
-                                                            href={`/orders/${ord.id}`}
-                                                            className="truncate font-mono text-[11.5px] font-semibold text-navy hover:underline"
-                                                        >
-                                                            {ord.order_number}
-                                                        </Link>
+                                                        {canOpenCustomerAndOrder ? (
+                                                            <Link
+                                                                href={`/orders/${ord.id}`}
+                                                                className="truncate font-mono text-[11.5px] font-semibold text-navy hover:underline"
+                                                            >
+                                                                {ord.order_number}
+                                                            </Link>
+                                                        ) : (
+                                                            <span className="truncate font-mono text-[11.5px] font-semibold text-text-primary">
+                                                                {ord.order_number}
+                                                            </span>
+                                                        )}
                                                         <span className="shrink-0 rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
                                                             {ord.status_label}
                                                         </span>
@@ -965,12 +986,14 @@ export default function WebChatIndex() {
                                         <UserCheck className="h-3.5 w-3.5" />
                                         Terdaftar di CRM Pelanggan
                                     </span>
-                                    <Link
-                                        href={`/customers/${activeSession.customer.id}`}
-                                        className="text-[11px] font-semibold text-navy hover:underline"
-                                    >
-                                        Buka →
-                                    </Link>
+                                    {canOpenCustomerAndOrder && (
+                                        <Link
+                                            href={`/customers/${activeSession.customer.id}`}
+                                            className="text-[11px] font-semibold text-navy hover:underline"
+                                        >
+                                            Buka →
+                                        </Link>
+                                    )}
                                 </div>
                                 <p className="text-[11px] text-text-muted">
                                     Total pesanan:{" "}

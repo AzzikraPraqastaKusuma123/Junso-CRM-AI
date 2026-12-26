@@ -1598,14 +1598,14 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             </div>
 
                             <div className="overflow-x-auto">
-                                <div className={`grid ${notApp ? "md:min-w-[680px]" : "min-w-[680px]"} grid-cols-7 border-b border-border-subtle bg-surface-muted/60 text-center text-[11px] font-bold text-text-muted`}>
+                                <div className="grid min-w-[680px] grid-cols-7 border-b border-border-subtle bg-surface-muted/60 text-center text-[11px] font-bold text-text-muted">
                                     {DAY_HEADERS.map((d) => (
                                         <div key={d} className="py-1.5">
                                             {d}
                                         </div>
                                     ))}
                                 </div>
-                                <div className={`grid ${notApp ? "md:min-w-[680px]" : "min-w-[680px]"} grid-cols-7 divide-x divide-y divide-border-subtle`}>
+                                <div className="grid min-w-[680px] grid-cols-7 divide-x divide-y divide-border-subtle">
                                     {monthCells.map((cell) => {
                                         const list = byDate[cell.date] ?? [];
                                         const isToday =
@@ -2126,7 +2126,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 Total {r.total}
                                             </span>
                                         </div>
-                                        <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-[11px] tabular-nums">
+                                        <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[11px] tabular-nums sm:grid-cols-4">
                                             <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-center font-semibold text-emerald-700">
                                                 Done {r.done_post}
                                             </span>

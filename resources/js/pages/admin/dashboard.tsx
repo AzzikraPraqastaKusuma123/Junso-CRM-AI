@@ -27,6 +27,7 @@ import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
 import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
 import { AndroidAppReleaseCard } from "@/components/android-app-release-card";
+import { ApiConnectionsCard } from "@/components/api-connections-card";
 import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
 import { MetaCommandCard } from "@/components/meta-command-card";
 import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
@@ -621,6 +622,9 @@ export default function AdminDashboard() {
                         </span>
                     </div>
                 </SectionCard>
+
+                {/* Semua koneksi API, termasuk yang sinkronnya gagal terus */}
+                <ApiConnectionsCard />
 
                 {/* Ringkasan Kunci Login Toko (Gratis) dan Pemakaian Token AI Riil */}
                 {tokenMonitor && (

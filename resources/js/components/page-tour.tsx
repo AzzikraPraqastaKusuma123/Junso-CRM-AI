@@ -381,7 +381,7 @@ export function PageTourButton() {
             {menuOpen && (
                 <div
                     role="menu"
-                    className="absolute right-0 z-50 mt-2 w-72 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg"
+                    className="fixed inset-x-3 top-[4.25rem] z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72"
                 >
                     <button
                         type="button"

@@ -42,12 +42,86 @@ class AndroidAppReleaseService
         $disk = Storage::disk('local');
         $metaPath = $this->metaPath($package);
         if (! $disk->exists($metaPath) || ! $disk->exists($this->apkPath($package))) {
+            if (! app()->runningUnitTests() && $this->syncBundledRelease($package)) {
+                $meta = json_decode((string) $disk->get($metaPath), true);
+
+                return is_array($meta) && (int) ($meta['version_code'] ?? 0) > 0 ? $meta : null;
+            }
+
             return null;
         }
 
         $meta = json_decode((string) $disk->get($metaPath), true);
+        if (! is_array($meta) || (int) ($meta['version_code'] ?? 0) <= 0) {
+            return null;
+        }
 
-        return is_array($meta) && (int) ($meta['version_code'] ?? 0) > 0 ? $meta : null;
+        // Jika paket deploy baru membawa APK bawaan dengan version_code lebih tinggi,
+        // otomatis promosikan ke disk aktif tanpa menunggu script installer ulang.
+        if (! app()->runningUnitTests()) {
+            $bundledMetaPath = resource_path('android/'.$package.'.json');
+            if (is_file($bundledMetaPath)) {
+                $bundled = json_decode((string) @file_get_contents($bundledMetaPath), true);
+                if (is_array($bundled) && (int) ($bundled['version_code'] ?? 0) > (int) $meta['version_code']) {
+                    if ($this->syncBundledRelease($package)) {
+                        $refreshed = json_decode((string) $disk->get($metaPath), true);
+                        if (is_array($refreshed) && (int) ($refreshed['version_code'] ?? 0) > 0) {
+                            return $refreshed;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $meta;
+    }
+
+    /**
+     * Salin APK bawaan dari `resources/android/{package}.apk` ke penyimpanan aktif
+     * hanya jika belum ada rilis terpasang atau versi bawaan lebih baru (tidak pernah menurunkan versi).
+     */
+    public function syncBundledRelease(string $package = self::DEFAULT_PACKAGE): bool
+    {
+        if (! array_key_exists($package, self::PACKAGES)) {
+            return false;
+        }
+
+        $bundledApk = resource_path('android/'.$package.'.apk');
+        $bundledMeta = resource_path('android/'.$package.'.json');
+        if (! is_file($bundledApk) || ! is_file($bundledMeta)) {
+            return false;
+        }
+
+        $meta = json_decode((string) file_get_contents($bundledMeta), true);
+        if (! is_array($meta) || (int) ($meta['version_code'] ?? 0) <= 0) {
+            return false;
+        }
+
+        $disk = Storage::disk('local');
+        $metaPath = $this->metaPath($package);
+        $apkPath = $this->apkPath($package);
+
+        if ($disk->exists($metaPath) && $disk->exists($apkPath)) {
+            $current = json_decode((string) $disk->get($metaPath), true);
+            if (is_array($current) && (int) ($current['version_code'] ?? 0) >= (int) $meta['version_code']) {
+                return false;
+            }
+        }
+
+        $bytes = file_get_contents($bundledApk);
+        if ($bytes === false || $bytes === '') {
+            return false;
+        }
+
+        $meta['package'] = $package;
+        $meta['label'] = self::PACKAGES[$package];
+        $meta['size'] = strlen($bytes);
+        $meta['sha256'] = hash('sha256', $bytes);
+
+        $disk->put($apkPath, $bytes);
+        $disk->put($metaPath, (string) json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
+        return true;
     }
 
     public function apkPath(string $package): string

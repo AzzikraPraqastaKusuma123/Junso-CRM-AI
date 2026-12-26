@@ -30,27 +30,28 @@ class LiveHostRecapService
 
         $sessions = LiveSession::query()
             ->official()
-            ->where('platform', 'tiktok')
+            ->whereIn('platform', ['tiktok', 'shopee'])
             ->where('is_live', false)
             ->whereBetween('started_at', [$start->utc(), $end->utc()])
             ->orderBy('started_at')
-            ->get(['id', 'host_name', 'started_at', 'ended_at', 'is_live', 'views_total', 'viewers_total', 'peak_viewers', 'orders_count', 'units_sold', 'gmv', 'product_clicks']);
+            ->get(['id', 'platform', 'host_name', 'started_at', 'ended_at', 'is_live', 'views_total', 'viewers_total', 'peak_viewers', 'orders_count', 'units_sold', 'gmv', 'product_clicks']);
 
         $slots = LiveHostSlot::query()
             ->with('crew:id,name,role')
-            ->where('lane', 'tiktok')
+            ->whereIn('lane', ['tiktok', 'shopee'])
             ->whereNotNull('live_crew_id')
             ->whereBetween('slot_date', [$start->toDateString(), $end->toDateString()])
             ->orderBy('start_hour')
-            ->get(['id', 'slot_date', 'start_hour', 'end_hour', 'live_crew_id'])
+            ->get(['id', 'lane', 'slot_date', 'start_hour', 'end_hour', 'live_crew_id'])
             ->filter(fn (LiveHostSlot $s): bool => $s->crew !== null && $s->crew->role === LiveCrew::ROLE_HOST)
-            ->groupBy(fn (LiveHostSlot $s): string => $s->slot_date->format('Y-m-d'));
+            ->groupBy(fn (LiveHostSlot $s): string => $s->lane.'|'.$s->slot_date->format('Y-m-d'));
 
         $groups = [];
         $matched = 0;
         foreach ($sessions as $s) {
             $wib = CarbonImmutable::parse($s->started_at)->setTimezone(self::TZ);
-            $slot = $this->slotFor($slots->get($wib->toDateString(), collect()), $wib->hour);
+            $lane = $s->platform === 'shopee' ? 'shopee' : 'tiktok';
+            $slot = $this->slotFor($slots->get($lane.'|'.$wib->toDateString(), collect()), $wib->hour);
 
             if ($slot !== null) {
                 $matched++;

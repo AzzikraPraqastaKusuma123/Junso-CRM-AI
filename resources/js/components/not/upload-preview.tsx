@@ -278,7 +278,7 @@ export function PostPreview({
 
     if (platform === "instagram") {
         return (
-            <div className={`mx-auto overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${wide ? "w-[440px]" : "w-[330px]"}`}>
+            <div className={`mx-auto w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${wide ? "max-w-[440px]" : "max-w-[330px]"}`}>
                 <div className="flex items-center gap-2.5 px-3 py-2.5">
                     <Avatar name={account} platform={platform} />
                     <span className="text-[12.5px] font-semibold text-slate-900">{handle}</span>
@@ -305,7 +305,7 @@ export function PostPreview({
 
     if (platform === "threads") {
         return (
-            <div className={`mx-auto rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm ${wide ? "w-[460px]" : "w-[330px]"}`}>
+            <div className={`mx-auto w-full rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm ${wide ? "max-w-[460px]" : "max-w-[330px]"}`}>
                 <div className="flex gap-2.5">
                     <Avatar name={account} platform={platform} size="h-9 w-9" />
                     <div className="min-w-0 flex-1">
@@ -340,7 +340,7 @@ export function PostPreview({
 
     // Facebook: caption di atas media.
     return (
-        <div className={`mx-auto overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${wide ? "w-[500px]" : "w-[330px]"}`}>
+        <div className={`mx-auto w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${wide ? "max-w-[500px]" : "max-w-[330px]"}`}>
             <div className="flex items-center gap-2.5 px-3 pt-3">
                 <Avatar name={account} platform={platform} size="h-9 w-9" />
                 <div className="min-w-0">

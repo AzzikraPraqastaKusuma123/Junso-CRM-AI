@@ -26,10 +26,18 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/analytics/diagnose', [MetaPlatformController::class, 'diagnoseContent'])->middleware('throttle:15,1')->name('analytics.diagnose');
         Route::get('/comments', [MetaPlatformController::class, 'comments'])->name('comments.index');
         Route::post('/comments/ai-reply', [MetaPlatformController::class, 'aiReplyComment'])->middleware('throttle:20,1')->name('comments.ai-reply');
-        Route::post('/comments/{commentId}/reply', [MetaPlatformController::class, 'replyComment'])->middleware('throttle:30,1')->name('comments.reply');
-        Route::post('/comments/{commentId}/hide', [MetaPlatformController::class, 'hideComment'])->middleware('throttle:30,1')->name('comments.hide');
+        Route::post('/comments/{commentId}/reply', [MetaPlatformController::class, 'replyComment'])
+            ->where('commentId', '[A-Za-z0-9_.-]{1,120}')
+            ->middleware('throttle:30,1')
+            ->name('comments.reply');
+        Route::post('/comments/{commentId}/hide', [MetaPlatformController::class, 'hideComment'])
+            ->where('commentId', '[A-Za-z0-9_.-]{1,120}')
+            ->middleware('throttle:30,1')
+            ->name('comments.hide');
         Route::get('/inbox/conversations', [MetaPlatformController::class, 'inboxConversations'])->name('inbox.index');
-        Route::get('/inbox/conversations/{conversationId}/messages', [MetaPlatformController::class, 'inboxMessages'])->name('inbox.messages');
+        Route::get('/inbox/conversations/{conversationId}/messages', [MetaPlatformController::class, 'inboxMessages'])
+            ->where('conversationId', '[A-Za-z0-9_.-]{1,160}')
+            ->name('inbox.messages');
         Route::post('/inbox/messages/send', [MetaPlatformController::class, 'sendInboxMessage'])->middleware('throttle:30,1')->name('inbox.send');
         Route::post('/inbox/ai-reply', [MetaPlatformController::class, 'aiReplyDm'])->middleware('throttle:20,1')->name('inbox.ai-reply');
         Route::post('/inbox/save-customer', [MetaPlatformController::class, 'saveInboxCustomer'])->middleware('throttle:20,1')->name('inbox.save-customer');
@@ -43,7 +51,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         });
 
         Route::middleware('role:owner')->group(function (): void {
-            Route::post('/ads/campaigns/{campaignId}/status', [MetaPlatformController::class, 'toggleCampaignStatus'])->middleware('throttle:20,1')->name('ads.campaigns.status');
+            Route::post('/ads/campaigns/{campaignId}/status', [MetaPlatformController::class, 'toggleCampaignStatus'])
+                ->where('campaignId', '[A-Za-z0-9_-]{1,64}')
+                ->middleware('throttle:20,1')
+                ->name('ads.campaigns.status');
         });
     });
 

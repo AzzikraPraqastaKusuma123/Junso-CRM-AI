@@ -22,25 +22,38 @@ class MarketingImportService
 {
     /** @var array<string, list<string>> */
     public const LIVE_COLUMNS = [
+        'platform' => ['platform', 'kanal', 'channel'],
         'host_name' => ['host', 'nama host', 'creator', 'kreator', 'host name', 'nama kreator'],
         'title' => ['judul', 'title', 'nama live', 'live name', 'judul live', 'live title'],
         'started_at' => ['mulai', 'waktu mulai', 'start time', 'tanggal mulai', 'start', 'launched time', 'waktu tayang', 'tanggal'],
         'ended_at' => ['selesai', 'waktu selesai', 'end time', 'end', 'waktu berakhir'],
         'duration' => ['durasi', 'durasi menit', 'duration', 'duration min', 'duration minutes', 'live duration'],
         'views_total' => ['views live', 'total views', 'views', 'live views', 'tayangan', 'jumlah tayangan', 'penayangan'],
+        'live_impressions' => ['impressions', 'impresi', 'live impressions', 'tayangan impresi'],
+        'enter_room_rate_pct' => ['enter room rate', 'tap through rate', 'rasio masuk room'],
         'unique_viewers' => ['penonton unik', 'unique viewers', 'unique visitors', 'uv', 'room users'],
         'viewers_total' => ['penonton', 'total penonton', 'viewers', 'total viewers'],
         'peak_viewers' => ['puncak penonton', 'peak viewers', 'pcu', 'peak concurrent viewers', 'max concurrent viewers', 'penonton tertinggi'],
+        'engaged_viewers' => ['engaged viewer', 'engaged viewers', 'penonton terlibat', 'over 1m views'],
         'avg_watch_seconds' => ['rata rata durasi tonton', 'rata rata durasi tonton detik', 'avg watch time', 'average viewing duration', 'avg viewing duration', 'rata rata waktu tonton'],
         'new_followers' => ['follower baru', 'pengikut baru', 'new followers', 'followers gained'],
         'likes_count' => ['likes', 'suka', 'jumlah suka'],
         'comments_count' => ['komentar', 'comments'],
+        'comment_rate_pct' => ['comments rate', 'comment rate', 'rasio komentar'],
         'shares_count' => ['share', 'shares', 'dibagikan', 'bagikan'],
         'product_clicks' => ['klik produk', 'product clicks', 'klik keranjang', 'product click', 'klik keranjang kuning'],
-        'orders_count' => ['pesanan', 'orders', 'sku orders', 'jumlah pesanan', 'order', 'pesanan dibuat', 'created orders'],
+        'add_to_cart_count' => ['atc', 'add to cart', 'tambah keranjang', 'masuk keranjang'],
+        'ctr_pct' => ['ctr', 'click through rate', 'product click rate'],
+        'click_to_order_pct' => ['click to order rate', 'ctor', 'cor', 'co', 'ctor main orders'],
+        'ctor_sku_pct' => ['ctor sku orders', 'ctor sku', 'sku order ctor'],
+        'orders_count' => ['pesanan', 'orders', 'sku orders', 'jumlah pesanan', 'order', 'pesanan dibuat', 'created orders', 'created sku orders'],
+        'main_orders_count' => ['main orders', 'pesanan utama'],
         'buyers_count' => ['pembeli', 'pembeli unik', 'buyers', 'paying users', 'customers'],
         'units_sold' => ['unit terjual', 'items sold', 'pcs', 'terjual', 'pcs terjual', 'produk terjual', 'units sold'],
-        'gmv' => ['gmv', 'omzet', 'revenue', 'gmv rp', 'penjualan'],
+        'gmv' => ['gmv', 'direct gmv', 'omzet', 'revenue', 'gmv rp', 'sales', 'sales rp', 'penjualan'],
+        'attributed_gmv' => ['attributed gmv', 'gmv teratribusi'],
+        'watch_gpm' => ['watch gpm', 'gpm', 'gpm rp'],
+        'aov' => ['abs', 'abs rp', 'aov', 'avg price', 'average basket size'],
         'ad_spend' => ['biaya iklan', 'ad spend', 'cost', 'biaya iklan rp', 'ads cost'],
         'notes' => ['catatan', 'notes', 'note'],
         'products' => ['sku', 'produk sku', 'sku produk', 'produk'],
@@ -157,27 +170,54 @@ class MarketingImportService
             $views = $viewsRaw > 0 ? $viewsRaw : ($viewersRaw > 0 ? $viewersRaw : $unique);
             $viewers = $viewersRaw > 0 ? $viewersRaw : ($unique > 0 ? $unique : $views);
 
+            $plat = mb_strtolower($get('platform'));
+            $plat = str_contains($plat, 'shopee') ? 'shopee' : 'tiktok';
+            $gmvVal = $isOwner ? $this->parseInt($get('gmv')) : 0;
+            $ordersVal = $this->parseInt($get('orders_count'));
+            $watchGpmVal = $isOwner ? $this->parseInt($get('watch_gpm')) : 0;
+            if ($isOwner && $watchGpmVal === 0 && $gmvVal > 0 && $views > 0) {
+                $watchGpmVal = (int) round($gmvVal / ($views / 1000));
+            }
+            $aovVal = $isOwner ? $this->parseInt($get('aov')) : 0;
+            if ($isOwner && $aovVal === 0 && $gmvVal > 0 && $ordersVal > 0) {
+                $aovVal = (int) round($gmvVal / $ordersVal);
+            }
+            $durMin = max(1, (int) $start->diffInMinutes($end));
+
             $session = LiveSession::query()->create([
                 'created_by' => $user->id,
-                'platform' => 'tiktok',
+                'platform' => $plat,
                 'host_name' => mb_substr($host, 0, 120),
                 'title' => $get('title') !== '' ? mb_substr($get('title'), 0, 180) : null,
                 'started_at' => $start,
                 'ended_at' => $end,
                 'views_total' => $views,
+                'live_impressions' => $this->parseInt($get('live_impressions')),
+                'enter_room_rate_pct' => $this->parsePercent($get('enter_room_rate_pct')),
                 'unique_viewers' => $unique,
                 'viewers_total' => $viewers,
                 'peak_viewers' => $this->parseInt($get('peak_viewers')),
+                'engaged_viewers' => $this->parseInt($get('engaged_viewers')),
                 'avg_watch_seconds' => $this->parseDurationSeconds($get('avg_watch_seconds')),
                 'new_followers' => $this->parseInt($get('new_followers')),
                 'likes_count' => $this->parseInt($get('likes_count')),
                 'comments_count' => $this->parseInt($get('comments_count')),
+                'comment_rate_pct' => $this->parsePercent($get('comment_rate_pct')),
                 'shares_count' => $this->parseInt($get('shares_count')),
                 'product_clicks' => $this->parseInt($get('product_clicks')),
-                'orders_count' => $this->parseInt($get('orders_count')),
+                'add_to_cart_count' => $this->parseInt($get('add_to_cart_count')),
+                'ctr_pct' => $this->parsePercent($get('ctr_pct')),
+                'click_to_order_pct' => $this->parsePercent($get('click_to_order_pct')),
+                'ctor_sku_pct' => $this->parsePercent($get('ctor_sku_pct')),
+                'orders_count' => $ordersVal,
+                'main_orders_count' => $this->parseInt($get('main_orders_count')) ?: $ordersVal,
                 'buyers_count' => $this->parseInt($get('buyers_count')),
                 'units_sold' => $this->parseInt($get('units_sold')) ?: (int) array_sum(array_column($products, 'units_sold')),
-                'gmv' => $isOwner ? $this->parseInt($get('gmv')) : 0,
+                'gmv' => $gmvVal,
+                'attributed_gmv' => $isOwner ? max($gmvVal, $this->parseInt($get('attributed_gmv'))) : 0,
+                'watch_gpm' => $watchGpmVal,
+                'gmv_per_hour' => $isOwner && $gmvVal > 0 ? (int) round($gmvVal / ($durMin / 60)) : 0,
+                'aov' => $aovVal,
                 'ad_spend' => $isOwner ? $this->parseInt($get('ad_spend')) : 0,
                 'notes' => $get('notes') !== '' ? $get('notes') : null,
                 'source' => 'csv',
@@ -352,6 +392,25 @@ class MarketingImportService
         $value = preg_replace('/[.,]\d{1,2}$/', '', $value) ?? $value;
 
         return (int) preg_replace('/\D/', '', $value);
+    }
+
+    private function parsePercent(string $value): float
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '-') {
+            return 0.0;
+        }
+        $hasSign = str_ends_with($value, '%');
+        $clean = str_replace(',', '.', preg_replace('/[^0-9.,\-]/', '', $value) ?? '');
+        if ($clean === '' || ! is_numeric($clean)) {
+            return 0.0;
+        }
+        $num = max(0.0, (float) $clean);
+        if (! $hasSign && $num > 0.0 && $num <= 1.0) {
+            $num *= 100.0;
+        }
+
+        return round(min(999.99, $num), 2);
     }
 
     private function parseDate(string $value): Carbon

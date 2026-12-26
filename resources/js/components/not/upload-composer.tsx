@@ -1493,11 +1493,11 @@ export function UploadComposer({
     );
 
     const timeRow = (value: When, onChange: (w: When) => void, idPrefix: string) => (
-        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <label className="sr-only" htmlFor={`${idPrefix}-date`}>
                 Tanggal
             </label>
-            <input id={`${idPrefix}-date`} type="date" className={fieldCls} value={value.date} min={whenFromNow(0, zoneInfo.offset).date} onChange={(e) => onChange({ ...value, date: e.target.value })} />
+            <input id={`${idPrefix}-date`} type="date" className={`${fieldCls} col-span-2 sm:col-span-1`} value={value.date} min={whenFromNow(0, zoneInfo.offset).date} onChange={(e) => onChange({ ...value, date: e.target.value })} />
             <label className="sr-only" htmlFor={`${idPrefix}-hour`}>
                 Jam
             </label>

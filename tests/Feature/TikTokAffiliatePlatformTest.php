@@ -1019,4 +1019,194 @@ class TikTokAffiliatePlatformTest extends TestCase
             ->assertJsonPath('orders.0.estimated_commission', null)
             ->assertJsonPath('orders.0.actual_commission', null);
     }
+
+    public function test_affiliate_inbox_paginates_all_conversations_detects_seller_vs_creator_and_parses_rich_cards(): void
+    {
+        $channel = $this->seedTikTokChannel();
+        $sku = MasterSku::query()->create([
+            'sku' => 'JUNSO-FW-100',
+            'name' => 'Junso Daily Face Cleanser',
+            'product_name' => 'Junso Daily Face Cleanser',
+            'is_active' => true,
+            'is_sellable' => true,
+            'stock_on_hand' => 40,
+        ]);
+        ChannelListing::query()->create([
+            'channel_id' => $channel->id,
+            'master_sku_id' => $sku->id,
+            'external_product_id' => '1732555666777',
+            'external_sku' => 'JUNSO-FW-100',
+            'external_name' => 'Junso Daily Face Cleanser 100ml',
+            'is_active' => true,
+        ]);
+        $staff = $this->createUser(UserRole::Karyawan, 'inbox-fix@junso.id');
+
+        Http::fake(function (Request $req) {
+            $url = $req->url();
+
+            if (str_contains($url, '/conversations') && $req->method() === 'GET' && ! str_contains($url, '/messages')) {
+                if (str_contains($url, 'page_token=tok_page_2')) {
+                    return Http::response([
+                        'code' => 0,
+                        'data' => [
+                            'has_more' => false,
+                            'next_page_token' => '',
+                            'conversations' => [
+                                [
+                                    'id' => 'conv_rich_2',
+                                    'username' => 'haikal_creator',
+                                    'creator_im_id' => '5847427805107077385',
+                                    'avatar' => 'https://cdn.tiktok.test/av2.webp',
+                                    'unread_count' => 1,
+                                ],
+                            ],
+                        ],
+                    ]);
+                }
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'has_more' => true,
+                        'next_page_token' => 'tok_page_2',
+                        'conversations' => [
+                            [
+                                'id' => 'conv_empty_1',
+                                'username' => 'bladestore.id',
+                                'creator_im_id' => '8681930733149556650',
+                                'avatar' => 'https://cdn.tiktok.test/av1.webp',
+                                'unread_count' => 0,
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            if (str_contains($url, '/conv_empty_1/messages')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'has_more' => false,
+                        'next_page_token' => '',
+                        'messages' => [
+                            [
+                                'conversation_index' => '1797912404348031',
+                                'message_body' => [
+                                    'id' => 'm_noti_1',
+                                    'type' => 'NOTIFICATION',
+                                    'sender_id' => '8681930733149556650',
+                                    'content' => '{"content":"im_threshold_seller_five_before_respond"}',
+                                    'create_time' => 1797912404,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            if (str_contains($url, '/conv_rich_2/messages')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'has_more' => true,
+                        'next_page_token' => 'older_tok_1',
+                        'messages' => [
+                            [
+                                'conversation_index' => '1786008583807304',
+                                'message_body' => [
+                                    'id' => 'm_sys',
+                                    'type' => 'NOTIFICATION',
+                                    'sender_id' => '5847427805107077385',
+                                    'content' => '{"content":"im_threshold_seller_five_before_respond"}',
+                                    'create_time' => 1786008583,
+                                ],
+                            ],
+                            [
+                                'conversation_index' => '1786008627881122',
+                                'message_body' => [
+                                    'id' => 'm_img',
+                                    'type' => 'IMAGE',
+                                    'sender_id' => '3078124394043966799',
+                                    'content' => '{"height":"1350","url":"https://p16-oec-sg.ibyteimg.com/sample.jpeg","width":"1080"}',
+                                    'create_time' => 1786008627,
+                                ],
+                            ],
+                            [
+                                'conversation_index' => '1786008628000001',
+                                'message_body' => [
+                                    'id' => 'm_collab',
+                                    'type' => 'TARGET_COLLABORATION_CARD',
+                                    'sender_id' => '3078124394043966799',
+                                    'content' => '{"invitation_group_id":"7721973581912213269"}',
+                                    'create_time' => 1786008628,
+                                ],
+                            ],
+                            [
+                                'conversation_index' => '1786008629000001',
+                                'message_body' => [
+                                    'id' => 'm_prod',
+                                    'type' => 'PRODUCT_CARD',
+                                    'sender_id' => '3078124394043966799',
+                                    'content' => '{"product_id":"1732555666777"}',
+                                    'create_time' => 1786008629,
+                                ],
+                            ],
+                            [
+                                'conversation_index' => '1786008632747940',
+                                'message_body' => [
+                                    'id' => 'm_reply',
+                                    'type' => 'TEXT',
+                                    'sender_id' => '5847427805107077385',
+                                    'content' => '{"content":"Halo kak, boleh banget kirim sampelnya ya!"}',
+                                    'create_time' => 1786008632,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            return Http::response(['code' => 0, 'data' => []]);
+        });
+
+        // 1. Memuat seluruh halaman percakapan (page 1 + page 2).
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/conversations?status=ALL')
+            ->assertOk()
+            ->assertJsonPath('total_count', 2)
+            ->assertJsonPath('conversations.0.creator_username', '@bladestore.id')
+            ->assertJsonPath('conversations.1.creator_username', '@haikal_creator')
+            ->assertJsonPath('conversations.1.creator_im_id', '5847427805107077385');
+
+        // 2. Hydrate pratinjau pesan terakhir untuk kedua percakapan.
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/conversations/hydrate-previews', [
+                'conversation_ids' => ['conv_empty_1', 'conv_rich_2'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('previews.conv_empty_1.has_real_messages', false)
+            ->assertJsonPath('previews.conv_rich_2.has_real_messages', true)
+            ->assertJsonPath('previews.conv_rich_2.creator_replied', true)
+            ->assertJsonPath('previews.conv_rich_2.last_sender_role', 'CREATOR')
+            ->assertJsonPath('previews.conv_rich_2.message_count', 4);
+
+        // 3. Baca isi chat lengkap: deteksi SELLER vs CREATOR via sender_id, parsing IMAGE, TARGET_COLLABORATION_CARD, PRODUCT_CARD + SKU.
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/conversations/conv_rich_2/messages')
+            ->assertOk()
+            ->assertJsonPath('has_more', true)
+            ->assertJsonPath('next_page_token', 'older_tok_1')
+            ->assertJsonPath('messages.0.sender_role', 'SYSTEM')
+            ->assertJsonPath('messages.1.sender_role', 'SELLER')
+            ->assertJsonPath('messages.1.image_url', 'https://p16-oec-sg.ibyteimg.com/sample.jpeg')
+            ->assertJsonPath('messages.2.sender_role', 'SELLER')
+            ->assertJsonPath('messages.2.card.kind', 'target_collaboration')
+            ->assertJsonPath('messages.2.card.id', '7721973581912213269')
+            ->assertJsonPath('messages.3.sender_role', 'SELLER')
+            ->assertJsonPath('messages.3.card.kind', 'product')
+            ->assertJsonPath('messages.3.card.title', 'Junso Daily Face Cleanser 100ml')
+            ->assertJsonPath('messages.3.card.sku', 'JUNSO-FW-100')
+            ->assertJsonPath('messages.4.sender_role', 'CREATOR')
+            ->assertJsonPath('messages.4.content', 'Halo kak, boleh banget kirim sampelnya ya!');
+    }
 }

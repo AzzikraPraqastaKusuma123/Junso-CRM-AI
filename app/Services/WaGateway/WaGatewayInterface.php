@@ -27,7 +27,15 @@ interface WaGatewayInterface
      * Baca payload webhook masuk menjadi bentuk baku, atau null bila bukan pesan grup yang relevan.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool, message_id: string, from_me: bool}|null
+     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool, message_id: string, from_me: bool, media_type: string|null}|null
      */
     public function parseInbound(array $payload): ?array;
+
+    /**
+     * Baca chat pribadi ke nomor bot, misalnya anggota mengirim CEK untuk status pesanan.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{sender_phone: string, sender_name: string, body: string, message_id: string, from_me: bool}|null
+     */
+    public function parsePrivate(array $payload): ?array;
 }

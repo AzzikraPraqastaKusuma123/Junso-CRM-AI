@@ -5,6 +5,18 @@
 
     RewriteEngine On
 
+    # Paksa HTTPS di domain produksi (abaikan localhost / 127.0.0.1 untuk pengembangan lokal)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Blokir akses langsung ke folder aplikasi internal Laravel, dotfile (.env/.git), dan arsip sensitif
+    RewriteRule (^|/)crm-app(/|$) - [F,L,NC]
+    RewriteRule (^|/)\. - [F,L]
+    RewriteRule \.(env|sql|log|bak|zip|tar|gz|ini|sh|ps1|lock)$ - [F,L,NC]
+    RewriteRule ^(composer\.json|package\.json|artisan|phpunit\.xml)$ - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

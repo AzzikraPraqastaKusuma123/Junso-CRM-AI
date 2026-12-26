@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AndroidAppController;
+use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\WaGroupSetupController;
 use App\Http\Controllers\NotAppController;
@@ -12,6 +13,10 @@ use Illuminate\Support\Facades\Route;
 | Dipisah dari web.php agar tidak bentrok dengan perubahan lain di file itu.
 */
 
+// Halaman unduh aplikasi Android: terbuka untuk siapa saja, file APK tetap butuh login.
+Route::get('/unduh-aplikasi', [AppDownloadController::class, 'show'])->middleware('throttle:60,1')->name('app-download.show');
+Route::get('/unduh-aplikasi/masuk', [AppDownloadController::class, 'login'])->middleware('throttle:30,1')->name('app-download.login');
+
 Route::middleware(['auth', 'role'])->group(function (): void {
     Route::middleware('role:owner,karyawan')
         ->prefix('/not-app')
@@ -21,9 +26,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::get('/push', [NotAppController::class, 'pushKey'])->middleware('throttle:60,1')->name('push.key');
             Route::post('/push', [NotAppController::class, 'subscribe'])->middleware('throttle:20,1')->name('push.subscribe');
             Route::delete('/push', [NotAppController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('push.unsubscribe');
-            // Aplikasi Android mengambil notifikasinya sendiri, karena tidak bisa menerima notifikasi web.
-            Route::get('/notifications', [NotAppController::class, 'notifications'])->middleware('throttle:60,1')->name('notifications');
         });
+
+    // Aplikasi Android mengambil notifikasinya sendiri, karena tidak bisa menerima notifikasi web.
+    // Semua akun: Administrator menerima kabar Chat Semua Orang dan grup yang ia ikuti.
+    Route::get('/not-app/notifications', [NotAppController::class, 'notifications'])
+        ->middleware(['role:owner,karyawan,administrator', 'throttle:60,1'])
+        ->name('not-app.notifications');
 
     // Update otomatis aplikasi Android CRM Junso untuk semua akun yang login.
     Route::prefix('/app/android')->name('android-app.')->group(function (): void {
@@ -32,9 +41,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/', [AndroidAppController::class, 'store'])->middleware(['role:administrator', 'throttle:10,1'])->name('store');
     });
 
-    // Notifikasi Bot Grup WA untuk aplikasi Android, khusus Owner dan Administrator.
+    // Notifikasi Bot Grup WA untuk aplikasi Android: Owner, Administrator, dan Karyawan yang ditunjuk sebagai CS grup.
     Route::get('/admin/wa-groups/notifications', [WaGroupSetupController::class, 'notifications'])
-        ->middleware(['role:owner,administrator', 'throttle:60,1'])
+        ->middleware(['role:owner,administrator,karyawan', 'throttle:60,1'])
         ->name('admin.wa-groups.notifications');
 
     // Bot grup komunitas WA: kirim pesan uji ke grup yang disetujui untuk memastikan sambungan di hosting.

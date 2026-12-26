@@ -36,7 +36,7 @@ class WaGatewayFactory
      * untuk membaca pesan masuk, jadi tetap bisa walau belum dikonfigurasi penuh.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool, message_id: string, from_me: bool}|null
+     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool, message_id: string, from_me: bool, media_type: string|null}|null
      */
     public function parse(array $payload): ?array
     {
@@ -46,5 +46,21 @@ class WaGatewayFactory
         };
 
         return $parser->parseInbound($payload);
+    }
+
+    /**
+     * Baca chat pribadi ke nomor bot memakai adaptor provider aktif.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{sender_phone: string, sender_name: string, body: string, message_id: string, from_me: bool}|null
+     */
+    public function parsePrivate(array $payload): ?array
+    {
+        $parser = match ($this->activeProvider()) {
+            'wablas' => new WablasGateway('', trim((string) $this->settings->get('wa_group_base_url'))),
+            default => new FonnteGateway(''),
+        };
+
+        return $parser->parsePrivate($payload);
     }
 }

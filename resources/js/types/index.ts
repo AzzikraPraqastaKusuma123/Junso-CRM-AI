@@ -182,11 +182,12 @@ export type ApiConnectionItem = {
     group: "store" | "social" | "ai" | string;
     configured: boolean;
     connected: boolean;
-    status: "connected" | "needs_oauth" | "not_configured" | "token_expired" | string;
+    status: "connected" | "needs_oauth" | "not_configured" | "token_expired" | "sync_error" | string;
     status_label: string;
     detail: string;
     action_url: string;
     action_label: string;
+    optional?: boolean;
 };
 
 export type ApiConnectionStatusSummary = {
@@ -196,6 +197,8 @@ export type ApiConnectionStatusSummary = {
     all_connected: boolean;
     disconnected_names: string[];
     items: ApiConnectionItem[];
+    /** Integrasi tambahan yang ditampilkan tanpa memicu peringatan. */
+    optional_items?: ApiConnectionItem[];
 };
 
 export type PermissionCode =
@@ -210,7 +213,8 @@ export type PermissionCode =
     | "ai_marketing.run"
     | "live_schedule.manage"
     | "content_planner.manage"
-    | "schedule.manage";
+    | "schedule.manage"
+    | "affiliate.auto_chat";
 
 export type PermissionOption = {
     value: PermissionCode;
@@ -278,6 +282,7 @@ export type SharedProps = {
             can_view_reports: boolean;
             can_manage_users: boolean;
             can_manage_settings: boolean;
+            wa_group_cs?: boolean;
             /** Pusat Panduan: welcome true untuk akun baru; release_seen versi Yang baru terakhir yang sudah tampil. */
             guide?: { welcome: boolean; release_seen: string | null };
             /** Izin ubah data yang dimiliki (diberikan Administrator). */

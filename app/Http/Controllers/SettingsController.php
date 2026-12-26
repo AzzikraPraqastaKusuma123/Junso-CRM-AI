@@ -340,4 +340,185 @@ class SettingsController extends Controller
 
         return response()->json($shopee->fetchWarehouses($channel));
     }
+
+    /** Cek daftar webhook TikTok Shop yang saat ini terdaftar di TikTok (`GET /event/202309/webhooks`). */
+    public function checkTikTokWebhooks(TikTokShopAdapter $tiktok): JsonResponse
+    {
+        $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $targetUrl = url('/webhooks/tiktok');
+        $isHttpsPublic = $this->isPublicHttpsUrl($targetUrl);
+
+        if ($channel === null || (string) $channel->access_token === '' || (string) $channel->external_shop_id === '') {
+            return response()->json([
+                'ok' => false,
+                'message' => 'TikTok Shop belum terhubung. Sambungkan akun toko terlebih dahulu di menu Toko Online.',
+                'webhook_url' => $targetUrl,
+                'is_https_public' => $isHttpsPublic,
+                'expected_topics' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'registered_count' => 0,
+                'missing' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'webhooks' => [],
+                'cs_scope_granted' => false,
+            ]);
+        }
+
+        $list = $tiktok->listWebhooks($channel);
+        $grantedScopes = array_map('strval', (array) ($channel->credentials['granted_scopes'] ?? []));
+        $csScopeGranted = in_array('seller.customer_service', $grantedScopes, true);
+
+        if (! $list['ok']) {
+            return response()->json([
+                'ok' => false,
+                'message' => (string) ($list['message'] ?? 'Gagal membaca daftar webhook dari TikTok Shop.'),
+                'webhook_url' => $targetUrl,
+                'is_https_public' => $isHttpsPublic,
+                'expected_topics' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'registered_count' => 0,
+                'missing' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'webhooks' => [],
+                'cs_scope_granted' => $csScopeGranted,
+            ]);
+        }
+
+        $webhooks = (array) ($list['webhooks'] ?? []);
+        $registeredMap = [];
+        foreach ($webhooks as $hook) {
+            $type = (string) ($hook['event_type'] ?? '');
+            if ($type !== '') {
+                $registeredMap[$type] = (string) ($hook['address'] ?? '');
+            }
+        }
+
+        $expected = TikTokShopAdapter::WEBHOOK_EVENT_TYPES;
+        $missing = array_values(array_diff($expected, array_keys($registeredMap)));
+        $registeredCount = count($expected) - count($missing);
+
+        $message = $missing === []
+            ? "Semua {$registeredCount}/".count($expected).' webhook utama TikTok Shop sudah terdaftar aktif.'
+            : "{$registeredCount}/".count($expected).' webhook utama terdaftar. Masih ada '.count($missing).' topik yang belum didaftarkan.';
+
+        return response()->json([
+            'ok' => true,
+            'message' => $message,
+            'webhook_url' => $targetUrl,
+            'is_https_public' => $isHttpsPublic,
+            'expected_topics' => $expected,
+            'registered_count' => $registeredCount,
+            'missing' => $missing,
+            'webhooks' => $webhooks,
+            'cs_scope_granted' => $csScopeGranted,
+            'cs_webhook_registered' => array_key_exists('NEW_MESSAGE', $registeredMap),
+        ]);
+    }
+
+    /** Daftarkan seluruh 10 webhook utama TikTok Shop (plus NEW_MESSAGE bila scope CS aktif) langsung dari UI Admin. */
+    public function registerTikTokWebhooks(Request $request, TikTokShopAdapter $tiktok): JsonResponse
+    {
+        $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $targetUrl = url('/webhooks/tiktok');
+        $isHttpsPublic = $this->isPublicHttpsUrl($targetUrl);
+
+        if ($channel === null || (string) $channel->access_token === '' || (string) $channel->external_shop_id === '') {
+            return response()->json([
+                'ok' => false,
+                'message' => 'TikTok Shop belum terhubung. Sambungkan akun toko terlebih dahulu di menu Toko Online.',
+                'webhook_url' => $targetUrl,
+                'is_https_public' => $isHttpsPublic,
+                'expected_topics' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'registered_count' => 0,
+                'missing' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'webhooks' => [],
+            ], 422);
+        }
+
+        if (! $isHttpsPublic) {
+            return response()->json([
+                'ok' => false,
+                'message' => "Alamat webhook ({$targetUrl}) harus HTTPS publik di domain hosting (misalnya https://crm.junso.id/webhooks/tiktok). Klik tombol ini setelah CRM dibuka di domain produksi.",
+                'webhook_url' => $targetUrl,
+                'is_https_public' => false,
+                'expected_topics' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'registered_count' => 0,
+                'missing' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+                'webhooks' => [],
+            ], 422);
+        }
+
+        $grantedScopes = array_map('strval', (array) ($channel->credentials['granted_scopes'] ?? []));
+        $csScopeGranted = in_array('seller.customer_service', $grantedScopes, true);
+
+        $results = [];
+        $okCount = 0;
+        $failedTopics = [];
+
+        foreach (TikTokShopAdapter::WEBHOOK_EVENT_TYPES as $eventType) {
+            $res = $tiktok->registerWebhook($channel, $eventType, $targetUrl);
+            $results[] = [
+                'event_type' => $eventType,
+                'ok' => (bool) ($res['ok'] ?? false),
+                'message' => (string) ($res['message'] ?? ''),
+            ];
+            if (! empty($res['ok'])) {
+                $okCount++;
+            } else {
+                $failedTopics[] = $eventType;
+            }
+        }
+
+        $csWebhookRegistered = false;
+        if ($csScopeGranted) {
+            $csRes = $tiktok->registerWebhook($channel, 'NEW_MESSAGE', $targetUrl);
+            $csWebhookRegistered = ! empty($csRes['ok']);
+            $results[] = [
+                'event_type' => 'NEW_MESSAGE',
+                'ok' => $csWebhookRegistered,
+                'message' => (string) ($csRes['message'] ?? ''),
+            ];
+        }
+
+        $list = $tiktok->listWebhooks($channel);
+        $webhooks = (array) ($list['webhooks'] ?? []);
+        $registeredTypes = array_values(array_filter(array_map(
+            static fn ($h): string => is_array($h) ? (string) ($h['event_type'] ?? '') : '',
+            $webhooks,
+        )));
+        $missing = array_values(array_diff(TikTokShopAdapter::WEBHOOK_EVENT_TYPES, $registeredTypes));
+
+        $request->attributes->set(
+            'activity_message',
+            "Mendaftarkan {$okCount}/".count(TikTokShopAdapter::WEBHOOK_EVENT_TYPES)." webhook TikTok Shop ke {$targetUrl}.",
+        );
+
+        $allOk = $failedTopics === [];
+        $message = $allOk
+            ? "Berhasil mendaftarkan semua {$okCount}/".count(TikTokShopAdapter::WEBHOOK_EVENT_TYPES)." webhook TikTok Shop ke {$targetUrl}."
+            : "Terdaftar {$okCount}/".count(TikTokShopAdapter::WEBHOOK_EVENT_TYPES).' webhook. Gagal pada: '.implode(', ', $failedTopics).'.';
+
+        return response()->json([
+            'ok' => $allOk,
+            'message' => $message,
+            'webhook_url' => $targetUrl,
+            'is_https_public' => true,
+            'expected_topics' => TikTokShopAdapter::WEBHOOK_EVENT_TYPES,
+            'registered_count' => count(TikTokShopAdapter::WEBHOOK_EVENT_TYPES) - count($missing),
+            'missing' => $missing,
+            'webhooks' => $webhooks,
+            'results' => $results,
+            'cs_scope_granted' => $csScopeGranted,
+            'cs_webhook_registered' => $csWebhookRegistered || in_array('NEW_MESSAGE', $registeredTypes, true),
+        ]);
+    }
+
+    private function isPublicHttpsUrl(string $url): bool
+    {
+        if (! str_starts_with(strtolower($url), 'https://')) {
+            return false;
+        }
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === 'localhost' || $host === '127.0.0.1' || $host === '::1') {
+            return false;
+        }
+
+        return ! str_ends_with($host, '.local') && ! str_ends_with($host, '.test');
+    }
 }

@@ -1,4 +1,5 @@
 import {
+    ArrowLeft,
     MessageCircle,
     RefreshCw,
     Send,
@@ -6,6 +7,7 @@ import {
     Store,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { TikTokBuyerCsInbox } from "@/components/tiktok-buyer-cs-inbox";
 import { btn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
@@ -42,9 +44,26 @@ type WaQueueItem = {
     suggested_message: string;
 };
 
-export function OmnichannelCsPanel({ channel }: { channel: CsChannel }) {
+export function OmnichannelCsPanel({
+    channel,
+    initialConversationId = null,
+    initialBuyerQuery = null,
+}: {
+    channel: CsChannel;
+    initialConversationId?: string | null;
+    initialBuyerQuery?: string | null;
+}) {
     if (channel === "whatsapp") {
         return <WaFollowupPanel />;
+    }
+
+    if (channel === "tiktok") {
+        return (
+            <TikTokBuyerCsInbox
+                initialConversationId={initialConversationId}
+                initialBuyerQuery={initialBuyerQuery}
+            />
+        );
     }
 
     return <MarketplaceChatPanel channel={channel} />;
@@ -56,6 +75,7 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
     const [notice, setNotice] = useState<string | null>(null);
     const [conversations, setConversations] = useState<BuyerConversation[]>([]);
     const [active, setActive] = useState<BuyerConversation | null>(null);
+    const [mobileShowChat, setMobileShowChat] = useState(false);
     const [messages, setMessages] = useState<BuyerMessage[]>([]);
     const [loadingMsg, setLoadingMsg] = useState(false);
     const [draft, setDraft] = useState("");
@@ -226,8 +246,12 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                 </div>
             )}
 
-            <div className="grid grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:grid-cols-[20rem_minmax(0,1fr)]">
-                <div className="max-h-[34rem] divide-y divide-border-subtle overflow-y-auto border-b border-border-subtle lg:border-r lg:border-b-0">
+            <div className="grid h-[calc(100dvh-14.5rem)] min-h-[280px] max-h-[720px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[340px] lg:min-h-[480px] lg:grid-cols-[20rem_minmax(0,1fr)]">
+                <div
+                    className={`min-h-0 flex-col divide-y divide-border-subtle overflow-y-auto border-border-subtle lg:flex lg:border-r ${
+                        mobileShowChat && active ? "hidden" : "flex"
+                    }`}
+                >
                     {conversations.length === 0 ? (
                         <div className="p-6 text-center text-xs text-text-muted">
                             {loading
@@ -239,7 +263,10 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                             <button
                                 key={conv.conversation_id}
                                 type="button"
-                                onClick={() => setActive(conv)}
+                                onClick={() => {
+                                    setActive(conv);
+                                    setMobileShowChat(true);
+                                }}
                                 className={`flex w-full items-start justify-between gap-2 px-3.5 py-3 text-left transition-colors ${
                                     active?.conversation_id ===
                                     conv.conversation_id
@@ -265,7 +292,11 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                     )}
                 </div>
 
-                <div className="flex min-h-[28rem] flex-col">
+                <div
+                    className={`min-h-0 min-w-0 flex-col overflow-hidden lg:flex ${
+                        mobileShowChat && active ? "flex" : "hidden lg:flex"
+                    }`}
+                >
                     {!active ? (
                         <div className="flex flex-1 items-center justify-center p-8 text-xs text-text-muted">
                             Pilih percakapan pembeli di sebelah kiri untuk
@@ -273,14 +304,24 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                         </div>
                     ) : (
                         <>
-                            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-                                <div>
-                                    <p className="text-sm font-semibold text-text-primary">
-                                        {active.buyer_name}
-                                    </p>
-                                    <p className="text-[11px] text-text-muted">
-                                        Kanal {label}
-                                    </p>
+                            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setMobileShowChat(false)}
+                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-primary lg:hidden"
+                                        aria-label="Kembali ke daftar chat"
+                                    >
+                                        <ArrowLeft className="h-4 w-4" />
+                                    </button>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-text-primary">
+                                            {active.buyer_name}
+                                        </p>
+                                        <p className="text-[11px] text-text-muted">
+                                            Kanal {label}
+                                        </p>
+                                    </div>
                                 </div>
                                 <button
                                     type="button"

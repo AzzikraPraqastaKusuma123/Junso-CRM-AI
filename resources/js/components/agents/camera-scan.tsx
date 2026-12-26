@@ -118,7 +118,7 @@ function CameraScanner({ onClose, onResult }: { onClose: () => void; onResult: (
 
     return (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" role="dialog" aria-modal="true" aria-label="Scan resi">
-            <div className="w-full max-w-md overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
+            <div className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
                 <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
                     <p className="text-sm font-semibold text-text-primary">Scan resi</p>
                     <button type="button" onClick={onClose} className="rounded-lg p-1 text-text-muted hover:bg-surface-muted" aria-label="Tutup">
@@ -129,7 +129,7 @@ function CameraScanner({ onClose, onResult }: { onClose: () => void; onResult: (
                     <p className="px-4 py-6 text-[13px] text-text-secondary">{message}</p>
                 ) : (
                     <div className="relative bg-black">
-                        <video ref={video} className="aspect-[3/4] w-full object-cover sm:aspect-video" playsInline muted />
+                        <video ref={video} className="aspect-[3/4] max-h-[55dvh] w-full object-cover sm:aspect-video" playsInline muted />
                         <div className="pointer-events-none absolute inset-x-8 top-1/2 h-24 -translate-y-1/2 rounded-xl border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
                         {status === "start" && (
                             <p className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 text-xs text-white">

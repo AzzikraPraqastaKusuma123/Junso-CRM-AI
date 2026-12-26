@@ -24,6 +24,8 @@ class WaGroupSession extends Model
         'unread_for_admin',
         'last_message_preview',
         'last_message_at',
+        'auto_admin',
+        'admin_replied_at',
     ];
 
     protected function casts(): array
@@ -32,6 +34,8 @@ class WaGroupSession extends Model
             'is_allowed' => 'boolean',
             'unread_for_admin' => 'integer',
             'last_message_at' => 'datetime',
+            'auto_admin' => 'boolean',
+            'admin_replied_at' => 'datetime',
         ];
     }
 

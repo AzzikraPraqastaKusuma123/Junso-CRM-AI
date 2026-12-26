@@ -109,6 +109,15 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 icon: FileSpreadsheet,
             },
             {
+                id: "nav-affiliate-auto-chat-admin",
+                group: "Navigasi Cepat",
+                title: "Auto-Chat Kreator TikTok",
+                subtitle: "Otomasi pesan outreach dan balasan AI kreator",
+                href: "/affiliates/auto-chat",
+                keywords: "auto chat kreator affiliate tiktok ai",
+                icon: Sparkles,
+            },
+            {
                 id: "nav-inventory",
                 group: "Navigasi Cepat",
                 title: "Produk, Stok dan Pemetaan SKU",
@@ -330,6 +339,15 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 href: "/accurate",
                 keywords: "accurate akuntansi faktur impor excel analisis ai bank biaya",
                 icon: FileSpreadsheet,
+            },
+            {
+                id: "nav-affiliate-auto-chat-owner",
+                group: "Navigasi Cepat",
+                title: "Auto-Chat Kreator TikTok",
+                subtitle: "Otomasi pesan outreach dan balasan AI kreator",
+                href: "/affiliates/auto-chat",
+                keywords: "auto chat kreator affiliate tiktok ai",
+                icon: Sparkles,
             },
             {
                 id: "nav-audit",

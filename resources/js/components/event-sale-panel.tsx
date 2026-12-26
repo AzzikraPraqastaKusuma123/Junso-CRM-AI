@@ -334,8 +334,8 @@ export function EventSalePanel({
                                             <Trash2 className="h-4 w-4" />
                                         </button>
                                     </div>
-                                    <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
-                                        <div>
+                                    <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[auto_1fr_1fr]">
+                                        <div className="col-span-2 sm:col-span-1">
                                             <span className="mb-1 block text-[11px] font-semibold text-text-muted">
                                                 Jumlah ({row.unit || "PCS"})
                                             </span>
@@ -632,7 +632,7 @@ export function EventSalePanel({
                                 Acara.
                             </p>
                         ) : null}
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <p className="text-[11px] text-text-muted">
                                     Total bayar · {unitSummary}
@@ -641,7 +641,7 @@ export function EventSalePanel({
                                     {rupiah(total)}
                                 </p>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <button
                                     type="button"
                                     onClick={onClose}

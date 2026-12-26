@@ -160,7 +160,9 @@ class WaGroupBotTest extends TestCase
 
         $this->assertSame(1, WaGroupMessage::query()->where('sender_type', 'bot')->count());
         $skips = WaGroupMessage::query()->where('sender_type', 'member')->orderBy('id')->get()->map(fn ($m) => $m->meta['skipped'] ?? null)->all();
-        $this->assertSame([null, 'group_cooldown', 'sender_cooldown'], $skips);
+        // Pertanyaan yang kena jeda grup atau jeda pengirim diantre, bukan dibuang.
+        $this->assertSame([null, 'queued', 'queued'], $skips);
+        $this->assertSame(2, WaGroupMessage::query()->whereNotNull('reply_due_at')->count());
     }
 
     public function test_obrolan_santai_tidak_disela_bot_tetapi_pertanyaan_tanpa_tanda_tanya_tetap_dijawab(): void

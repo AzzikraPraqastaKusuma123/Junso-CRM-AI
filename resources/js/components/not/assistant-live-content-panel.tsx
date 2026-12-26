@@ -26,9 +26,17 @@ export type AssistantInsightsData = {
     live: {
         sessions_7d: number;
         sessions_30d: number;
+        tiktok_sessions_30d?: number;
+        shopee_sessions_30d?: number;
         total_views_7d: number;
         avg_views_30d: number;
         peak_max_30d: number;
+        avg_enter_room_rate_pct?: number | null;
+        avg_watch_seconds?: number | null;
+        avg_ctr_pct?: number | null;
+        avg_ctor_pct?: number | null;
+        total_clicks_7d?: number;
+        total_atc_7d?: number;
         orders_7d: number;
         units_7d: number;
         orders_per_1000: number | null;
@@ -47,6 +55,11 @@ export type AssistantInsightsData = {
             likes: number;
             orders: number;
             units: number;
+            avg_watch_seconds?: number;
+            enter_room_rate_pct?: number | null;
+            ctr_pct?: number | null;
+            atc?: number;
+            clicks?: number;
         } | null;
         analysis_note: string;
     };
@@ -60,9 +73,20 @@ export type AssistantInsightsData = {
         total_comments_7d: number;
         total_shares_7d: number;
         engagement_rate_pct: number;
+        clicks_7d?: number;
+        avg_ctr_pct?: number | null;
         orders_7d: number;
         units_7d: number;
+        ramai_sepi_count?: number;
         best_pillar: string | null;
+        platform_breakdown?: Array<{
+            key: string;
+            platform: string;
+            posts: number;
+            views: number;
+            er_pct: number;
+            orders: number;
+        }>;
         top_post: {
             id: number;
             title: string;
@@ -74,7 +98,10 @@ export type AssistantInsightsData = {
             comments: number;
             shares: number;
             er_pct: number;
+            clicks?: number;
+            ctr_pct?: number | null;
             orders: number;
+            status_label?: string;
             posted_label: string | null;
         } | null;
         recent_posts: Array<{
@@ -88,7 +115,10 @@ export type AssistantInsightsData = {
             comments: number;
             shares: number;
             er_pct: number;
+            clicks?: number;
+            ctr_pct?: number | null;
             orders: number;
+            status_label?: string;
             posted_label: string | null;
         }>;
         analysis_note: string;

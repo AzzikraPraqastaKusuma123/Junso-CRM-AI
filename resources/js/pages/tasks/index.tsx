@@ -63,6 +63,7 @@ import {
     NotOnboarding,
     useNotOnboarding,
 } from "@/components/not/not-onboarding";
+import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { ForwardModal } from "@/components/not/forward-modal";
 import { MessageActionMenu } from "@/components/not/message-action-menu";
@@ -237,9 +238,7 @@ export default function TasksIndex() {
     } = usePage<TasksPageProps>().props;
     const mode = filters.mode ?? "chat";
     const notApp = isNotAppMode();
-    const boardHeightClass = notApp
-        ? "min-h-0 flex-1"
-        : "h-[calc(100dvh-10.5rem)] min-h-[420px] md:h-auto md:min-h-0 md:flex-1";
+    const boardHeightClass = "min-h-0 flex-1";
     const boardFrameClass = notApp
         ? "rounded-none border-0 bg-surface lg:rounded-[10px] lg:border lg:border-border-subtle lg:shadow-xs"
         : "bg-surface";
@@ -300,21 +299,31 @@ export default function TasksIndex() {
     const openingTokenRef = useRef(0);
     const shownMode = openingMode ?? mode;
 
-    // Aplikasi HP: sembunyikan header global "NOT Junso" saat masuk ruang chat agar tidak double header.
+    // Mode HP: sembunyikan bar navigasi bawah & header ganda saat masuk ruang chat agar input & tombol Kirim tidak terpotong.
     useEffect(() => {
-        if (!notApp || typeof window === "undefined") {
+        if (typeof window === "undefined") {
             return;
         }
         const open = shownMode === "chat" && mobileChatOpen;
-        window.dispatchEvent(
-            new CustomEvent("junso:not-mobile-chat", { detail: { open } }),
-        );
-        return () => {
+        if (open) {
+            document.body.dataset.mobileChatOpen = "1";
+        } else {
+            delete document.body.dataset.mobileChatOpen;
+        }
+        if (notApp) {
             window.dispatchEvent(
-                new CustomEvent("junso:not-mobile-chat", {
-                    detail: { open: false },
-                }),
+                new CustomEvent("junso:not-mobile-chat", { detail: { open } }),
             );
+        }
+        return () => {
+            delete document.body.dataset.mobileChatOpen;
+            if (notApp) {
+                window.dispatchEvent(
+                    new CustomEvent("junso:not-mobile-chat", {
+                        detail: { open: false },
+                    }),
+                );
+            }
         };
     }, [notApp, shownMode, mobileChatOpen]);
     const [cameraOpen, setCameraOpen] = useState(false);
@@ -1552,17 +1561,19 @@ export default function TasksIndex() {
                 className={
                     notApp
                         ? "relative flex min-h-0 flex-1 flex-col sm:gap-2"
-                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
+                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-surface md:rounded-[10px] md:border md:border-border-subtle"
                 }
             >
-                {/* Bar Navigasi Workspace Executive Minimal. Di aplikasi HP digantikan Bottom Navigation Bar pada layar ponsel. */}
+                {/* Bar Navigasi Workspace Executive Minimal. Saat chat dibuka di HP disembunyikan agar ruang chat lega. */}
                 <div
-                    className={`items-center justify-between gap-2 ${
+                    className={`items-center justify-between gap-1.5 sm:gap-2 ${
                         notApp
                             ? shownMode === "chat" && mobileChatOpen
                                 ? "hidden lg:flex"
                                 : "hidden flex-wrap sm:flex sm:px-3 sm:pt-2 lg:px-0 lg:pt-0"
-                            : "flex shrink-0 flex-wrap border-b border-slate-200/80 bg-surface px-3 sm:px-4"
+                            : shownMode === "chat" && mobileChatOpen
+                              ? "hidden shrink-0 flex-nowrap border-b border-slate-200/80 bg-surface px-2.5 sm:px-4 lg:flex"
+                              : "flex shrink-0 flex-nowrap border-b border-slate-200/80 bg-surface px-2.5 sm:px-4"
                     }`}
                 >
                     <div
@@ -1571,7 +1582,7 @@ export default function TasksIndex() {
                         className={
                             notApp
                                 ? "grid w-full max-w-full min-w-0 grid-cols-5 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs sm:inline-flex sm:w-auto"
-                                : "no-scrollbar -mb-px flex min-w-0 items-center gap-0.5 overflow-x-auto"
+                                : "no-scrollbar -mb-px flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
                         }
                     >
                         {(
@@ -1624,7 +1635,7 @@ export default function TasksIndex() {
                                                       ? `${accentBg} text-white shadow-xs`
                                                       : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
                                               }`
-                                            : `inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] whitespace-nowrap transition-colors ${
+                                            : `inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] whitespace-nowrap transition-colors sm:px-3 sm:text-[13px] ${
                                                   active
                                                       ? "border-navy font-semibold text-navy"
                                                       : "border-transparent font-medium text-text-muted hover:border-slate-300 hover:text-text-primary"
@@ -3054,7 +3065,7 @@ export default function TasksIndex() {
                                     handlePickedFiles(dropped);
                                 }
                             }}
-                            className={`relative flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex 2xl:col-span-9 ${
+                            className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F3F5F9] lg:col-span-8 lg:flex 2xl:col-span-9 ${
                                 mobileChatOpen ? "flex" : "hidden"
                             }`}
                         >
@@ -3616,9 +3627,7 @@ export default function TasksIndex() {
                                                     el.clientHeight <
                                                 110;
                                         }}
-                                        className={`min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F5F7FA] p-3.5 sm:p-5 ${
-                                            notApp ? "overflow-x-hidden" : ""
-                                        }`}
+                                        className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto bg-[#F5F7FA] px-3 py-3 sm:p-5"
                                     >
                                         {activeTask.room_kind === "direct" ? (
                                             <div className="flex justify-center">
@@ -3845,14 +3854,14 @@ export default function TasksIndex() {
                                                                                     : ""}
                                                                             </span>
                                                                         </div>
-                                                                        <RichMessage
+                                                                        <AssistantBotMessage
                                                                             text={
                                                                                 msg.message
                                                                             }
                                                                             collapseAfter={
-                                                                                16
+                                                                                18
                                                                             }
-                                                                            className="mt-2 text-left text-[12.5px] leading-relaxed text-text-primary"
+                                                                            className="mt-2.5"
                                                                         />
                                                                     </div>
                                                                 </div>
@@ -3949,7 +3958,7 @@ export default function TasksIndex() {
                                                                 );
                                                             }
                                                         }}
-                                                        className={`group flex scroll-mt-24 items-end gap-2 rounded-[10px] transition-colors ${
+                                                        className={`group flex min-w-0 max-w-full scroll-mt-24 items-end gap-1.5 sm:gap-2 rounded-[10px] transition-colors ${
                                                             msg.is_mine
                                                                 ? "justify-end"
                                                                 : "justify-start"
@@ -4123,7 +4132,7 @@ export default function TasksIndex() {
                                                             />
                                                         )}
                                                         <div
-                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-[10px] px-3.5 py-2.5 sm:max-w-[75%] ${
+                                                            className={`w-fit min-w-0 max-w-[84%] overflow-hidden rounded-[10px] px-3 py-2 [overflow-wrap:anywhere] sm:max-w-[75%] sm:px-3.5 sm:py-2.5 ${
                                                                 msg.is_mine
                                                                     ? `${bubbleMine} rounded-br-sm`
                                                                     : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -5149,13 +5158,7 @@ export default function TasksIndex() {
                                         )}
 
                                     {isReadOnlyBotRoom ? (
-                                        <div
-                                            className={`flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-surface px-3.5 py-2.5 text-center text-[12px] text-text-muted sm:px-4 ${
-                                                notApp
-                                                    ? "pb-[max(env(safe-area-inset-bottom),0.55rem)]"
-                                                    : ""
-                                            }`}
-                                        >
+                                        <div className="pb-safe flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-surface px-3.5 pt-2.5 text-center text-[12px] text-text-muted sm:px-4 sm:py-2.5">
                                             <Bell className="h-3.5 w-3.5 shrink-0 text-navy" />
                                             <span>
                                                 Saluran Notifikasi Otomatis ·
@@ -5168,8 +5171,8 @@ export default function TasksIndex() {
                                         onSubmit={sendChatMessage}
                                         className={
                                             notApp
-                                                ? "flex flex-row items-end gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
-                                                : "flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-20"
+                                                ? "pb-safe flex shrink-0 flex-row items-end gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 sm:gap-2 sm:p-3"
+                                                : "pb-safe flex shrink-0 flex-col gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 sm:flex-row sm:items-end sm:gap-2 sm:p-3 md:pr-20"
                                         }
                                     >
                                         <input
@@ -5203,7 +5206,7 @@ export default function TasksIndex() {
                                                 className={
                                                     notApp
                                                         ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-navy transition-colors duration-150 hover:bg-navy/10 sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:border-border-subtle sm:bg-surface sm:px-3 sm:text-[12.5px] sm:font-medium"
-                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
+                                                        : "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-9 sm:px-3 sm:text-[12.5px]"
                                                 }
                                             >
                                                 <Camera className={notApp ? "h-[18px] w-[18px] sm:h-4 sm:w-4" : "h-4 w-4"} />
@@ -5222,7 +5225,7 @@ export default function TasksIndex() {
                                                 className={
                                                     notApp
                                                         ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-text-primary transition-colors duration-150 hover:text-navy sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:border-border-subtle sm:bg-surface sm:px-3 sm:text-[12.5px] sm:font-medium"
-                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
+                                                        : "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-9 sm:px-3 sm:text-[12.5px]"
                                                 }
                                             >
                                                 <Paperclip className={notApp ? "h-[18px] w-[18px] sm:h-4 sm:w-4" : "h-4 w-4"} />
@@ -5274,7 +5277,7 @@ export default function TasksIndex() {
                                                 className={`${
                                                     notApp
                                                         ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:px-3 sm:text-[12.5px] sm:font-medium"
-                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150"
+                                                        : "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors duration-150 sm:h-9 sm:px-3 sm:text-[12.5px]"
                                                 } ${
                                                     isDailyNoteChecked ||
                                                     (activeTask.is_system_room &&
@@ -5341,7 +5344,7 @@ export default function TasksIndex() {
                                                 className={`max-h-28 min-w-0 flex-1 resize-none border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface ${
                                                     notApp
                                                         ? "min-h-[40px] rounded-lg text-[15px] leading-5 sm:min-h-[36px] sm:text-[14px]"
-                                                        : "min-h-[36px] rounded-lg text-[13.5px] leading-5"
+                                                        : "min-h-[40px] rounded-lg text-[15px] leading-5 sm:min-h-[36px] sm:text-[13.5px]"
                                                 }`}
                                             />
 
@@ -5355,7 +5358,7 @@ export default function TasksIndex() {
                                                 className={`inline-flex shrink-0 items-center justify-center font-medium text-white transition-colors duration-150 disabled:opacity-45 ${
                                                     notApp
                                                         ? "h-10 w-10 rounded-lg sm:h-9 sm:w-auto sm:gap-1.5 sm:px-4 sm:text-[13px]"
-                                                        : "h-9 gap-1.5 rounded-lg px-4 text-[13px]"
+                                                        : "h-10 gap-1.5 rounded-lg px-3.5 text-[13px] sm:h-9 sm:px-4"
                                                 } ${accentBg}`}
                                             >
                                                 <Send className="h-4 w-4" />

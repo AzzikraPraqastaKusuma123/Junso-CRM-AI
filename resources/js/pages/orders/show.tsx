@@ -1,5 +1,14 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
-import { ExternalLink, Pencil, Plus, Trash2, Truck, X } from "lucide-react";
+import {
+    ExternalLink,
+    Loader2,
+    MessageSquare,
+    Pencil,
+    Plus,
+    Trash2,
+    Truck,
+    X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
 import { PageHeader, SectionCard } from "@/components/ui";
@@ -9,6 +18,7 @@ import {
     formatRupiah,
     statusBadgeClass,
 } from "@/lib/format";
+import { csrfHeaders } from "@/lib/instant-chat";
 import type { SharedProps } from "@/types";
 
 type OrderDetailProps = SharedProps & {
@@ -38,6 +48,7 @@ type OrderDetailProps = SharedProps & {
         airwaybill_number: string | null;
         buyer_name: string;
         buyer_phone: string | null;
+        tiktok_buyer_user_id?: string | null;
         shipping_city: string | null;
         ordered_at: string;
         shipped_at: string | null;
@@ -81,6 +92,68 @@ export default function OrderShow() {
     const { can, guard } = useAccess();
     const [shipping, setShipping] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
+    const [startingChat, setStartingChat] = useState(false);
+    const [trackingOpen, setTrackingOpen] = useState(false);
+    const [trackingLoading, setTrackingLoading] = useState(false);
+    const [trackingEvents, setTrackingEvents] = useState<
+        Array<{ timestamp: string | null; description: string; status: string }>
+    >([]);
+    const [trackingMsg, setTrackingMsg] = useState<string | null>(null);
+
+    const handleStartTikTokChat = async () => {
+        if (startingChat) return;
+        setStartingChat(true);
+        try {
+            const res = await fetch("/cs/tiktok/conversations/start", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify({
+                    order_id: order.id,
+                    buyer_user_id: order.tiktok_buyer_user_id ?? undefined,
+                }),
+            });
+            const data = await res.json();
+            if (res.ok && data.ok && data.conversation_id) {
+                router.visit(
+                    `/web-chat?channel=tiktok&conversation=${encodeURIComponent(String(data.conversation_id))}`,
+                );
+                return;
+            }
+            router.visit(
+                `/web-chat?channel=tiktok&buyer=${encodeURIComponent(order.buyer_name || "")}`,
+            );
+        } catch {
+            router.visit(
+                `/web-chat?channel=tiktok&buyer=${encodeURIComponent(order.buyer_name || "")}`,
+            );
+        } finally {
+            setStartingChat(false);
+        }
+    };
+
+    const handleLoadTikTokTracking = async () => {
+        setTrackingOpen(true);
+        setTrackingLoading(true);
+        setTrackingMsg(null);
+        try {
+            const res = await fetch(`/cs/tiktok/orders/${order.id}/tracking`, {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const data = await res.json();
+            setTrackingEvents(Array.isArray(data.tracking) ? data.tracking : []);
+            setTrackingMsg(String(data.message || ""));
+        } catch {
+            setTrackingMsg("Gagal mengambil pelacakan paket dari TikTok Shop.");
+        } finally {
+            setTrackingLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (typeof window === "undefined" || !order.can_edit) return;
@@ -141,6 +214,21 @@ export default function OrderShow() {
                                 >
                                     <Pencil className="h-4 w-4" />
                                     Edit Data
+                                </button>
+                            )}
+                            {order.channel_code === "tiktok" && (
+                                <button
+                                    type="button"
+                                    disabled={startingChat}
+                                    onClick={() => void handleStartTikTokChat()}
+                                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 text-[13.5px] font-medium text-navy transition-colors hover:bg-navy hover:text-white disabled:opacity-60 sm:h-9 sm:text-[13px]"
+                                >
+                                    {startingChat ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <MessageSquare className="h-4 w-4" />
+                                    )}
+                                    Chat Pembeli TikTok
                                 </button>
                             )}
                             {order.status_unified === "ready_to_ship" && (
@@ -374,6 +462,60 @@ export default function OrderShow() {
                                     <dd>{formatDateTime(order.ordered_at)}</dd>
                                 </div>
                             </dl>
+                            {order.channel_code === "tiktok" && (
+                                <div className="mt-4 border-t border-border-subtle pt-3.5">
+                                    <button
+                                        type="button"
+                                        disabled={trackingLoading}
+                                        onClick={() =>
+                                            void handleLoadTikTokTracking()
+                                        }
+                                        className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/50 px-3 text-xs font-semibold text-navy transition-colors hover:bg-surface-muted disabled:opacity-60"
+                                    >
+                                        {trackingLoading ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                            <Truck className="h-3.5 w-3.5" />
+                                        )}
+                                        Lacak Paket TikTok Real-Time
+                                    </button>
+                                    {trackingOpen && (
+                                        <div className="mt-2.5 rounded-lg border border-border-subtle bg-surface-muted/40 p-3 text-xs">
+                                            {trackingLoading ? (
+                                                <p className="text-text-muted">
+                                                    Mengambil riwayat kurir...
+                                                </p>
+                                            ) : trackingEvents.length === 0 ? (
+                                                <p className="text-text-muted">
+                                                    {trackingMsg ||
+                                                        "Belum ada titik pelacakan dari kurir TikTok Shop."}
+                                                </p>
+                                            ) : (
+                                                <ol className="space-y-2 border-l-2 border-navy/25 pl-3">
+                                                    {trackingEvents.map(
+                                                        (ev, idx) => (
+                                                            <li key={idx}>
+                                                                <p className="font-medium text-text-primary">
+                                                                    {
+                                                                        ev.description
+                                                                    }
+                                                                </p>
+                                                                {ev.timestamp && (
+                                                                    <p className="text-[10.5px] text-text-muted">
+                                                                        {formatDateTime(
+                                                                            ev.timestamp,
+                                                                        )}
+                                                                    </p>
+                                                                )}
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                </ol>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </SectionCard>
 
                         {canViewReports && order.raw_payload !== null && (

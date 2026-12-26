@@ -172,8 +172,8 @@ export function PackingScanModal({
             aria-label="Scan Packing Barcode dan Resi"
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
         >
-            <div className="w-full max-w-2xl rounded-[12px] border border-border-subtle bg-surface shadow-lg">
-                <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3.5">
+            <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-border-subtle bg-surface shadow-lg">
+                <div className="flex shrink-0 items-center justify-between border-b border-border-subtle px-5 py-3.5">
                     <div className="flex items-center gap-2">
                         <ScanBarcode className="h-4 w-4 text-navy" />
                         <h2 className="text-sm font-semibold text-text-primary">
@@ -190,7 +190,7 @@ export function PackingScanModal({
                     </button>
                 </div>
 
-                <div className="space-y-4 p-5">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                     <form
                         onSubmit={handleLookup}
                         className="flex flex-wrap gap-2"

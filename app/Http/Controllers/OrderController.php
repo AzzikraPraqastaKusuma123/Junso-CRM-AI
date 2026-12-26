@@ -18,6 +18,7 @@ use App\Services\RfmAnalyzerService;
 use App\Services\WarehouseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -121,22 +122,33 @@ class OrderController extends Controller
             UnifiedOrderStatus::Completed->value,
         ];
 
+        $paidPlaceholders = implode(',', array_fill(0, count($paidStatuses), '?'));
+        $orderAgg = DB::table('omnichannel_orders')
+            ->selectRaw(
+                "channel_id,
+                 COUNT(*) AS orders_count,
+                 SUM(CASE WHEN status_unified IN ({$paidPlaceholders}) THEN 1 ELSE 0 END) AS paid_orders_count,
+                 SUM(CASE WHEN status_unified = ? THEN 1 ELSE 0 END) AS ready_count,
+                 SUM(CASE WHEN status_unified IN ({$paidPlaceholders}) THEN gross_amount ELSE 0 END) AS gross_amount",
+                [...$paidStatuses, UnifiedOrderStatus::ReadyToShip->value, ...$paidStatuses]
+            )
+            ->groupBy('channel_id')
+            ->get()
+            ->keyBy('channel_id');
+
+        $unitsAgg = DB::table('omnichannel_order_items')
+            ->join('omnichannel_orders', 'omnichannel_orders.id', '=', 'omnichannel_order_items.omnichannel_order_id')
+            ->where('omnichannel_orders.status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
+            ->selectRaw('omnichannel_orders.channel_id AS channel_id, COALESCE(SUM(omnichannel_order_items.qty), 0) AS units_count')
+            ->groupBy('omnichannel_orders.channel_id')
+            ->pluck('units_count', 'channel_id');
+
         $channelSummary = Channel::query()
             ->withCount('listings')
             ->orderBy('id')
             ->get()
-            ->map(function (Channel $ch) use ($canViewFinancials, $paidStatuses): array {
-                $orders = OmnichannelOrder::query()
-                    ->with('items:id,omnichannel_order_id,qty')
-                    ->where('channel_id', $ch->id)
-                    ->get();
-
-                $paidOrders = $orders->filter(
-                    fn (OmnichannelOrder $o): bool => in_array($o->status_unified->value, $paidStatuses, true)
-                );
-                $unitsCount = (int) $orders
-                    ->filter(fn (OmnichannelOrder $o): bool => $o->status_unified !== UnifiedOrderStatus::Cancelled)
-                    ->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty'));
+            ->map(function (Channel $ch) use ($canViewFinancials, $orderAgg, $unitsAgg): array {
+                $row = $orderAgg->get($ch->id);
 
                 return [
                     'id' => $ch->id,
@@ -145,11 +157,11 @@ class OrderController extends Controller
                     'name' => $ch->name,
                     'mode' => $ch->mode,
                     'listings_count' => $ch->listings_count,
-                    'orders_count' => $orders->count(),
-                    'paid_orders_count' => $paidOrders->count(),
-                    'ready_count' => $orders->where('status_unified', UnifiedOrderStatus::ReadyToShip)->count(),
-                    'units_count' => $unitsCount,
-                    'gross_amount' => $canViewFinancials ? (int) $paidOrders->sum('gross_amount') : null,
+                    'orders_count' => (int) ($row->orders_count ?? 0),
+                    'paid_orders_count' => (int) ($row->paid_orders_count ?? 0),
+                    'ready_count' => (int) ($row->ready_count ?? 0),
+                    'units_count' => (int) ($unitsAgg[$ch->id] ?? 0),
+                    'gross_amount' => $canViewFinancials ? (int) ($row->gross_amount ?? 0) : null,
                 ];
             })
             ->values()
@@ -314,6 +326,9 @@ class OrderController extends Controller
                 'airwaybill_number' => $order->airwaybill_number,
                 'buyer_name' => $order->buyer_name,
                 'buyer_phone' => $order->buyer_phone,
+                'tiktok_buyer_user_id' => $order->channel?->code === ChannelCode::TikTok
+                    ? (trim((string) ($rawPayload['buyer_uid'] ?? $rawPayload['buyer_user_id'] ?? $rawPayload['user_id'] ?? '')) ?: null)
+                    : null,
                 'shipping_city' => $order->shipping_city,
                 'ordered_at' => $order->ordered_at->toIso8601String(),
                 'shipped_at' => $order->shipped_at?->toIso8601String(),

@@ -42,10 +42,15 @@ class LivePageController extends Controller
         $financial = $user->canViewFinancialReports();
         $tab = in_array($request->query('tab'), self::TABS, true) ? (string) $request->query('tab') : 'now';
 
+        $platformFilter = in_array($request->query('platform'), ['tiktok', 'shopee'], true)
+            ? (string) $request->query('platform')
+            : null;
+
         $filters = [
             'q' => mb_substr(trim((string) $request->query('q', '')), 0, 80),
             'from' => $this->dateOrNull($request->query('from')),
             'to' => $this->dateOrNull($request->query('to')),
+            'platform' => $platformFilter,
         ];
 
         $shopeeLive = $shopeeMedia->liveStatus();
@@ -81,16 +86,66 @@ class LivePageController extends Controller
         return response()->json($health->probeAll($isAdmin));
     }
 
-    /** Detail satu LIVE: angka akhir + "story" (potret angka dari menit ke menit). */
+    /** Detail satu LIVE: angka akhir resmi TikTok/Shopee + sumber trafik + produk pin + "story" per menit. */
     public function show(Request $request, LiveSession $liveSession): JsonResponse
     {
         $financial = $this->user($request)->canViewFinancialReports();
         $liveSession->loadMissing(['products:id,sku,name', 'creator:id,name']);
 
+        $trafficSources = array_map(function (array $t) use ($financial): array {
+            return [
+                'code' => (string) ($t['code'] ?? ''),
+                'name' => (string) ($t['name'] ?? ''),
+                'parent' => $t['parent'] ?? null,
+                'impressions' => (int) ($t['impressions'] ?? 0),
+                'views' => (int) ($t['views'] ?? 0),
+                'enter_room_rate_pct' => round((float) ($t['enter_room_rate_pct'] ?? 0), 2),
+                'product_click_rate_pct' => round((float) ($t['product_click_rate_pct'] ?? 0), 2),
+                'ctor_sku_pct' => round((float) ($t['ctor_sku_pct'] ?? 0), 2),
+                'impressions_share_pct' => round((float) ($t['impressions_share_pct'] ?? 0), 2),
+                'views_share_pct' => round((float) ($t['views_share_pct'] ?? 0), 2),
+                'gmv_share_pct' => round((float) ($t['gmv_share_pct'] ?? 0), 2),
+                'gmv_idr' => $financial ? (int) ($t['gmv_idr'] ?? 0) : null,
+            ];
+        }, array_values(array_filter((array) ($liveSession->traffic_sources_json ?? []), 'is_array')));
+
+        $pinnedProducts = array_map(function (array $p) use ($financial): array {
+            return [
+                'product_id' => (string) ($p['product_id'] ?? ''),
+                'sku' => (string) ($p['sku'] ?? ''),
+                'name' => (string) ($p['name'] ?? ''),
+                'impressions' => (int) ($p['impressions'] ?? 0),
+                'clicks' => (int) ($p['clicks'] ?? 0),
+                'atc' => (int) ($p['atc'] ?? 0),
+                'ctr_pct' => round((float) ($p['ctr_pct'] ?? 0), 2),
+                'ctor_main_pct' => round((float) ($p['ctor_main_pct'] ?? 0), 2),
+                'ctor_sku_pct' => round((float) ($p['ctor_sku_pct'] ?? 0), 2),
+                'main_orders' => (int) ($p['main_orders'] ?? 0),
+                'sku_orders' => (int) ($p['sku_orders'] ?? 0),
+                'created_sku_orders' => (int) ($p['created_sku_orders'] ?? 0),
+                'items_sold' => (int) ($p['items_sold'] ?? 0),
+                'customers' => (int) ($p['customers'] ?? 0),
+                'payment_rate_pct' => round((float) ($p['payment_rate_pct'] ?? 0), 2),
+                'pinned' => (bool) ($p['pinned'] ?? true),
+                'direct_gmv' => $financial ? (int) ($p['direct_gmv'] ?? 0) : null,
+                'avg_price' => $financial ? (int) ($p['avg_price'] ?? 0) : null,
+                'watch_gpm' => $financial ? (int) ($p['watch_gpm'] ?? 0) : null,
+            ];
+        }, array_values(array_filter((array) ($liveSession->pinned_products_json ?? []), 'is_array')));
+
+        $extra = is_array($liveSession->extra_metrics_json) ? $liveSession->extra_metrics_json : [];
+        if (! $financial) {
+            unset($extra['raw_usd_gmv'], $extra['gmv_with_coupons'], $extra['live_indirect_gmv']);
+        }
+
         return response()->json([
             ...$this->sessionRow($liveSession, $financial),
             'notes' => $liveSession->notes,
             'created_by' => $liveSession->creator?->name,
+            'traffic_sources' => $trafficSources,
+            'pinned_products' => $pinnedProducts,
+            'audience_profile' => is_array($liveSession->audience_profile_json) ? $liveSession->audience_profile_json : null,
+            'extra_metrics' => $extra,
             'products' => $liveSession->products->map(fn ($p): array => [
                 'sku' => $p->sku,
                 'name' => $p->name,
@@ -100,12 +155,28 @@ class LivePageController extends Controller
                 ->map(fn (LiveSessionSnapshot $p): array => [
                     't' => $p->captured_at->toIso8601String(),
                     'viewers' => $p->current_viewers,
+                    'engaged' => (int) $p->engaged_viewers,
+                    'entering' => (int) $p->entering_viewers,
                     'views' => $p->views_total,
+                    'impressions' => (int) $p->impressions,
                     'likes' => $p->likes_count,
+                    'comments' => (int) $p->comments_count,
+                    'shares' => (int) $p->shares_count,
+                    'clicks' => (int) $p->product_clicks,
+                    'atc' => (int) $p->add_to_cart_count,
                     'orders' => $p->orders_count,
+                    'units' => (int) $p->units_sold,
                     'gmv' => $financial ? $p->gmv : null,
                 ])->values()->all(),
         ]);
+    }
+
+    /** Analisis AI gaya manusia marketing untuk satu sesi LIVE (TikTok atau Shopee). */
+    public function sessionAnalysis(Request $request, LiveSession $liveSession, LiveInsightService $insight): JsonResponse
+    {
+        $financial = $this->user($request)->canViewFinancialReports();
+
+        return response()->json($insight->analyzeSession($liveSession, $financial, $request->boolean('refresh')));
     }
 
     public function insight(Request $request, LiveInsightService $insight): JsonResponse
@@ -116,13 +187,14 @@ class LivePageController extends Controller
     }
 
     /**
-     * @param  array{q: string, from: ?string, to: ?string}  $f
+     * @param  array{q: string, from: ?string, to: ?string, platform?: ?string}  $f
      */
     private function sessionQuery(array $f): Builder
     {
         return LiveSession::query()
             ->official()
             ->where('is_live', false)
+            ->when(($f['platform'] ?? null) !== null, fn (Builder $q) => $q->where('platform', $f['platform']))
             ->when($f['q'] !== '', function (Builder $q) use ($f): void {
                 $like = '%'.addcslashes($f['q'], '%_\\').'%';
                 $q->where(fn (Builder $w) => $w->where('host_name', 'like', $like)->orWhere('title', 'like', $like));
@@ -284,9 +356,18 @@ class LivePageController extends Controller
     private function sessionRow(LiveSession $s, bool $financial): array
     {
         $views = (int) ($s->views_total > 0 ? $s->views_total : $s->viewers_total);
+        $minutes = $s->durationMinutes();
+        $hours = $minutes > 0 ? $minutes / 60 : 0.0;
+        $gmv = (int) $s->gmv;
+        $watchGpm = (int) $s->watch_gpm ?: ($views > 0 && $gmv > 0 ? (int) round($gmv / ($views / 1000)) : 0);
+        $showGpm = (int) $s->show_gpm ?: ((int) $s->live_impressions > 0 && $gmv > 0 ? (int) round($gmv / ((int) $s->live_impressions / 1000)) : 0);
+        $gmvPerHour = (int) $s->gmv_per_hour ?: ($hours > 0 && $gmv > 0 ? (int) round($gmv / $hours) : 0);
+        $aovDenom = (int) $s->main_orders_count > 0 ? (int) $s->main_orders_count : (int) $s->orders_count;
+        $aov = (int) $s->aov ?: ($aovDenom > 0 && $gmv > 0 ? (int) round($gmv / $aovDenom) : 0);
 
         return [
             'id' => $s->id,
+            'external_id' => $s->external_id,
             'host_name' => $s->host_name,
             'title' => $s->title,
             'platform' => $s->platform,
@@ -294,24 +375,44 @@ class LivePageController extends Controller
             'live_url' => $s->live_url,
             'started_at' => $s->started_at->toIso8601String(),
             'ended_at' => $s->ended_at?->toIso8601String(),
-            'minutes' => $s->durationMinutes(),
+            'minutes' => $minutes,
             'views' => $views,
+            'live_impressions' => (int) $s->live_impressions,
+            'enter_room_rate_pct' => round((float) $s->enter_room_rate_pct, 2),
             'unique_viewers' => (int) $s->unique_viewers,
             'peak' => (int) $s->peak_viewers,
+            'acu' => (int) $s->acu,
+            'engaged_viewers' => (int) $s->engaged_viewers,
+            'over_1m_view_rate_pct' => round((float) $s->over_1m_view_rate_pct, 2),
             'avg_watch_seconds' => (int) $s->avg_watch_seconds,
             'likes' => (int) $s->likes_count,
             'comments' => (int) $s->comments_count,
+            'comment_rate_pct' => round((float) $s->comment_rate_pct, 2),
             'shares' => (int) $s->shares_count,
             'new_followers' => (int) $s->new_followers,
             'product_clicks' => (int) $s->product_clicks,
+            'add_to_cart_count' => (int) $s->add_to_cart_count,
             'product_impressions' => (int) $s->product_impressions,
             'products_pinned' => (int) $s->products_pinned,
             'ctr_pct' => round((float) $s->ctr_pct, 2),
             'click_to_order_pct' => round((float) $s->click_to_order_pct, 2),
+            'ctor_sku_pct' => round((float) $s->ctor_sku_pct, 2),
+            'order_rate_sku_pct' => round((float) $s->order_rate_sku_pct, 2),
+            'payment_rate_pct' => round((float) $s->payment_rate_pct, 2),
             'orders' => (int) $s->orders_count,
+            'main_orders' => (int) $s->main_orders_count,
+            'created_sku_orders' => (int) $s->created_sku_orders_count,
+            'buyers' => (int) $s->buyers_count,
             'units' => (int) $s->units_sold,
-            'gmv' => $financial ? (int) $s->gmv : null,
+            'gmv' => $financial ? $gmv : null,
+            'attributed_gmv' => $financial ? max($gmv, (int) $s->attributed_gmv) : null,
+            'watch_gpm' => $financial ? $watchGpm : null,
+            'show_gpm' => $financial ? $showGpm : null,
+            'gmv_per_hour' => $financial ? $gmvPerHour : null,
             'avg_price' => $financial ? (int) $s->avg_price : null,
+            'aov' => $financial ? $aov : null,
+            'ad_spend' => $financial ? (int) $s->ad_spend : null,
+            'roas' => $financial && (int) $s->ad_spend > 0 ? round($gmv / (int) $s->ad_spend, 2) : null,
             'orders_per_1000' => $views > 0 ? round($s->orders_count / $views * 1000, 1) : null,
             'snapshots' => (int) ($s->snapshots_count ?? 0),
         ];

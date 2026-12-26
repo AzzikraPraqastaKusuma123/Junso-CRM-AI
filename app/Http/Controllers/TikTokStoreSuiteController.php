@@ -29,6 +29,17 @@ class TikTokStoreSuiteController extends Controller
         return response()->json($suite->productDetail($productId, $canViewFinancials));
     }
 
+    public function diagnoseProduct(
+        string $productId,
+        TikTokStoreIntelligenceService $suite,
+    ): JsonResponse {
+        if (! preg_match('/^[0-9A-Za-z_\-]{1,64}$/', $productId)) {
+            return response()->json(['ok' => false, 'message' => 'ID produk tidak valid.', 'diagnosis' => null], 422);
+        }
+
+        return response()->json($suite->diagnoseProduct($productId));
+    }
+
     public function generateAiProductCopy(
         Request $request,
         TikTokStoreIntelligenceService $suite,
@@ -107,6 +118,60 @@ class TikTokStoreSuiteController extends Controller
     ): JsonResponse {
         $days = max(7, min(90, $request->integer('days', 30)));
         $res = $suite->syncReturnsToQc($days, $request->user());
+
+        return response()->json($res, $res['ok'] ? 200 : 422);
+    }
+
+    public function reviewReturn(
+        Request $request,
+        string $returnId,
+        TikTokStoreIntelligenceService $suite,
+    ): JsonResponse {
+        if (! preg_match('/^[0-9A-Za-z_\-]{1,80}$/', $returnId)) {
+            return response()->json(['ok' => false, 'message' => 'ID retur tidak valid.'], 422);
+        }
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'decision' => ['nullable', 'string', 'max:60'],
+            'reject_reason' => ['nullable', 'string', 'max:120'],
+            'comment' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $res = $suite->reviewReturn(
+            returnId: $returnId,
+            action: (string) $validated['action'],
+            decision: isset($validated['decision']) ? (string) $validated['decision'] : null,
+            rejectReason: isset($validated['reject_reason']) ? (string) $validated['reject_reason'] : null,
+            comment: isset($validated['comment']) ? (string) $validated['comment'] : null,
+            actor: $request->user(),
+        );
+
+        return response()->json($res, $res['ok'] ? 200 : 422);
+    }
+
+    public function reviewCancellation(
+        Request $request,
+        string $cancelId,
+        TikTokStoreIntelligenceService $suite,
+    ): JsonResponse {
+        if (! preg_match('/^[0-9A-Za-z_\-]{1,80}$/', $cancelId)) {
+            return response()->json(['ok' => false, 'message' => 'ID pembatalan tidak valid.'], 422);
+        }
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'reject_reason' => ['nullable', 'string', 'max:120'],
+            'comment' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $res = $suite->reviewCancellation(
+            cancelId: $cancelId,
+            action: (string) $validated['action'],
+            rejectReason: isset($validated['reject_reason']) ? (string) $validated['reject_reason'] : null,
+            comment: isset($validated['comment']) ? (string) $validated['comment'] : null,
+            actor: $request->user(),
+        );
 
         return response()->json($res, $res['ok'] ? 200 : 422);
     }

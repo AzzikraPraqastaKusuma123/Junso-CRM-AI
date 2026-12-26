@@ -11,7 +11,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
 import {
-    BoldText,
     clock,
     compact,
     duration,
@@ -24,11 +23,11 @@ import {
     ScheduleLiveForm,
     TikTokSyncBanner,
     useLiveMonitor,
-    ViewerChart,
 } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
 import { HostRecap } from "@/components/live/host-recap";
 import type { HostRecapData } from "@/components/live/host-recap";
+import { LiveSessionInsightDrawer } from "@/components/live/live-session-insight-drawer";
 import { PageHeader, Pagination, Tabs } from "@/components/ui";
 import type { Paginated, SharedProps } from "@/types";
 
@@ -45,38 +44,35 @@ type SessionRow = {
     ended_at: string | null;
     minutes: number;
     views: number;
+    live_impressions?: number;
+    enter_room_rate_pct?: number;
     unique_viewers: number;
     peak: number;
+    acu?: number;
+    engaged_viewers?: number;
     avg_watch_seconds: number;
     likes: number;
     comments: number;
+    comment_rate_pct?: number;
     shares: number;
     new_followers: number;
     product_clicks: number;
+    add_to_cart_count?: number;
     product_impressions?: number;
     products_pinned?: number;
     ctr_pct?: number;
     click_to_order_pct?: number;
+    ctor_sku_pct?: number;
     orders: number;
+    buyers?: number;
     units: number;
     gmv: number | null;
+    watch_gpm?: number | null;
+    gmv_per_hour?: number | null;
     avg_price?: number | null;
+    aov?: number | null;
     orders_per_1000: number | null;
     snapshots: number;
-};
-
-type SessionDetail = SessionRow & {
-    notes: string | null;
-    created_by: string | null;
-    products: { sku: string; name: string; units: number }[];
-    story: {
-        t: string;
-        viewers: number;
-        views: number;
-        likes: number;
-        orders: number;
-        gmv: number | null;
-    }[];
 };
 
 type ContentRow = {
@@ -131,7 +127,12 @@ type ConnectionItem = {
 
 type PageProps = SharedProps & {
     tab: Tab;
-    filters: { q: string; from: string | null; to: string | null };
+    filters: {
+        q: string;
+        from: string | null;
+        to: string | null;
+        platform?: string | null;
+    };
     monitor: LiveMonitorData;
     connections?: ConnectionItem[];
     canCheckConnections?: boolean;
@@ -590,7 +591,7 @@ export default function LivePage() {
             </div>
 
             {sessionId !== null && (
-                <SessionStory
+                <LiveSessionInsightDrawer
                     id={sessionId}
                     financial={financial}
                     onClose={closeStory}
@@ -612,18 +613,29 @@ function FilterBar({
     filters,
     placeholder,
     tab,
+    showPlatform = false,
 }: {
     filters: PageProps["filters"];
     placeholder: string;
     tab: Tab;
+    showPlatform?: boolean;
 }) {
     const [q, setQ] = useState(filters.q);
     const [from, setFrom] = useState(filters.from ?? "");
     const [to, setTo] = useState(filters.to ?? "");
+    const [platform, setPlatform] = useState(filters.platform ?? "");
     const active =
-        filters.q !== "" || filters.from !== null || filters.to !== null;
+        filters.q !== "" ||
+        filters.from !== null ||
+        filters.to !== null ||
+        Boolean(filters.platform);
 
-    const apply = (next: { q: string; from: string; to: string }) =>
+    const apply = (next: {
+        q: string;
+        from: string;
+        to: string;
+        platform?: string;
+    }) =>
         router.get(
             "/live",
             {
@@ -631,6 +643,7 @@ function FilterBar({
                 ...(next.q ? { q: next.q } : {}),
                 ...(next.from ? { from: next.from } : {}),
                 ...(next.to ? { to: next.to } : {}),
+                ...(next.platform ? { platform: next.platform } : {}),
             },
             {
                 preserveState: true,
@@ -651,9 +664,34 @@ function FilterBar({
             className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end"
             onSubmit={(e) => {
                 e.preventDefault();
-                apply({ q, from, to });
+                apply({ q, from, to, platform });
             }}
         >
+            {showPlatform && (
+                <div className="inline-flex h-11 items-center rounded-lg border border-border-subtle bg-surface-muted/60 p-0.5 text-xs sm:h-9">
+                    {[
+                        ["", "Semua"],
+                        ["tiktok", "TikTok"],
+                        ["shopee", "Shopee"],
+                    ].map(([val, label]) => (
+                        <button
+                            key={val || "all"}
+                            type="button"
+                            onClick={() => {
+                                setPlatform(val);
+                                apply({ q, from, to, platform: val });
+                            }}
+                            className={`h-full rounded-md px-2.5 font-medium transition-colors ${
+                                platform === val
+                                    ? "bg-navy text-white"
+                                    : "text-text-secondary hover:text-text-primary"
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
             <label className="relative sm:min-w-56 sm:flex-1">
                 <span className="sr-only">Cari</span>
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
@@ -697,7 +735,8 @@ function FilterBar({
                             setQ("");
                             setFrom("");
                             setTo("");
-                            apply({ q: "", from: "", to: "" });
+                            setPlatform("");
+                            apply({ q: "", from: "", to: "", platform: "" });
                         }}
                         className="h-11 rounded-lg border border-border-subtle px-3.5 text-[14px] text-text-muted hover:bg-surface-muted sm:h-9 sm:px-3 sm:text-xs"
                     >
@@ -739,6 +778,7 @@ function HistoryTab({
                 filters={filters}
                 placeholder="Cari host atau judul LIVE..."
                 tab="history"
+                showPlatform
             />
 
             <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-3 xl:grid-cols-6">
@@ -790,7 +830,7 @@ function HistoryTab({
                                             WIB · {duration(s.minutes)}
                                         </p>
                                     </div>
-                                    <div className="mt-2 grid grid-cols-4 gap-1 text-center tabular-nums">
+                                    <div className="mt-2 grid grid-cols-2 gap-1 text-center tabular-nums min-[400px]:grid-cols-4">
                                         {[
                                             ["View", compact(s.views)],
                                             ["Like", compact(s.likes)],
@@ -866,6 +906,17 @@ function HistoryTab({
                                     >
                                         <td className="sticky left-0 z-10 max-w-56 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] group-hover:bg-surface-muted">
                                             <div className="flex items-center gap-1.5">
+                                                <span
+                                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                        s.platform === "shopee"
+                                                            ? "bg-orange-50 text-orange-800 border border-orange-200"
+                                                            : "bg-surface-muted text-navy border border-border-subtle"
+                                                    }`}
+                                                >
+                                                    {s.platform === "shopee"
+                                                        ? "Shopee"
+                                                        : "TikTok"}
+                                                </span>
                                                 <p className="truncate font-medium text-text-primary">
                                                     {s.host_name}
                                                 </p>
@@ -926,7 +977,7 @@ function HistoryTab({
                                         )}
                                         <td className="px-3 py-2 text-right whitespace-nowrap">
                                             <span className="inline-flex items-center rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-navy group-hover:border-navy">
-                                                Detail Story
+                                                Detail dan AI
                                             </span>
                                         </td>
                                     </tr>
@@ -1108,8 +1159,8 @@ function ContentTab({
                                         )}
                                     </div>
                                 </div>
-                                <div className="mt-2 flex items-center justify-between gap-2">
-                                    <div className="grid flex-1 grid-cols-4 gap-1 text-center tabular-nums">
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="grid min-w-[200px] flex-1 grid-cols-2 gap-1 text-center tabular-nums min-[400px]:grid-cols-4">
                                         {[
                                             ["View", compact(c.views)],
                                             ["Like", compact(c.likes)],
@@ -1492,330 +1543,6 @@ function ContentPreviewDrawer({
                                 ))}
                             </ul>
                         </div>
-                    )}
-                </div>
-            </aside>
-        </div>
-    );
-}
-
-/** Story satu LIVE: angka akhir + perjalanan angka dari menit ke menit. */
-function SessionStory({
-    id,
-    financial,
-    onClose,
-}: {
-    id: number;
-    financial: boolean;
-    onClose: () => void;
-}) {
-    const [data, setData] = useState<SessionDetail | null>(null);
-    const [error, setError] = useState(false);
-
-    useEffect(() => {
-        const ctrl = new AbortController();
-        setData(null);
-        setError(false);
-        fetch(`/live/sessions/${id}`, {
-            headers: { Accept: "application/json" },
-            credentials: "same-origin",
-            signal: ctrl.signal,
-        })
-            .then((r) => {
-                if (!r.ok) {
-                    throw new Error(String(r.status));
-                }
-                return r.json() as Promise<SessionDetail>;
-            })
-            .then(setData)
-            .catch((e: unknown) => {
-                if (!(e instanceof DOMException && e.name === "AbortError")) {
-                    setError(true);
-                }
-            });
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => {
-            ctrl.abort();
-            window.removeEventListener("keydown", onKey);
-        };
-    }, [id, onClose]);
-
-    const audienceStats: [string, string][] = data
-        ? [
-              ["Total view", fmt(data.views)],
-              ["Penonton unik", fmt(data.unique_viewers)],
-              [
-                  "Puncak penonton",
-                  data.peak > 0 ? fmt(data.peak) : "– (belum ada data TikTok)",
-              ],
-              ["Rata-rata tonton", watchDuration(data.avg_watch_seconds)],
-              ["Like", fmt(data.likes)],
-              ["Komentar", fmt(data.comments)],
-              ["Share", fmt(data.shares)],
-              ["Follower baru", fmt(data.new_followers)],
-          ]
-        : [];
-
-    const salesStats: [string, string][] = data
-        ? [
-              ["Impresi produk", fmt(data.product_impressions ?? 0)],
-              ["Klik produk", fmt(data.product_clicks)],
-              [
-                  "CTR produk",
-                  (data.ctr_pct ?? 0) > 0
-                      ? `${(data.ctr_pct ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
-                      : "–",
-              ],
-              [
-                  "Klik → Order",
-                  (data.click_to_order_pct ?? 0) > 0
-                      ? `${(data.click_to_order_pct ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
-                      : "–",
-              ],
-              ["Produk dipin", fmt(data.products_pinned ?? 0)],
-              ["Pesanan", fmt(data.orders)],
-              ["Pcs terjual", fmt(data.units)],
-              ...(financial && data.gmv !== null
-                  ? ([
-                        ["Omzet", rupiah(data.gmv)],
-                        ...(data.avg_price && data.avg_price > 0
-                            ? [["Harga rata-rata", rupiah(data.avg_price)]]
-                            : []),
-                    ] as [string, string][])
-                  : ([
-                        [
-                            "Per 1.000 view",
-                            data.orders_per_1000 !== null
-                                ? `${data.orders_per_1000} pesanan`
-                                : "–",
-                        ],
-                    ] as [string, string][])),
-          ]
-        : [];
-
-    return (
-        <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-stretch sm:justify-end"
-            onClick={onClose}
-        >
-            <aside
-                role="dialog"
-                aria-modal="true"
-                aria-label="Story LIVE"
-                onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[12px] bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
-            >
-                <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
-                    <div className="min-w-0">
-                        <p className="text-[11px] font-semibold tracking-wide text-rose-600 uppercase">
-                            Story LIVE
-                        </p>
-                        <h2 className="truncate text-base font-semibold text-text-primary">
-                            {data ? data.host_name : "Memuat..."}
-                        </h2>
-                        {data && (
-                            <p className="text-xs text-text-muted">
-                                {data.title ? `${data.title} · ` : ""}
-                                {dateLong(data.started_at)},{" "}
-                                {clock(data.started_at)}
-                                {data.ended_at
-                                    ? `–${clock(data.ended_at)}`
-                                    : ""}{" "}
-                                · {duration(data.minutes)}
-                            </p>
-                        )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                        {data?.live_url && (
-                            <a
-                                href={data.live_url}
-                                target="_blank"
-                                rel="noreferrer noopener"
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover"
-                            >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                                Buka TikTok
-                            </a>
-                        )}
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            aria-label="Tutup"
-                            className="rounded-lg p-1.5 text-text-muted hover:bg-surface-muted hover:text-text-primary"
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
-                    </div>
-                </div>
-
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                    {error ? (
-                        <p className="text-sm text-text-muted">
-                            LIVE ini tidak ditemukan atau gagal dimuat.
-                        </p>
-                    ) : data === null ? (
-                        <div className="space-y-2" aria-busy="true">
-                            {[0, 1, 2].map((i) => (
-                                <div
-                                    key={i}
-                                    className="h-14 animate-pulse rounded-lg bg-surface-muted"
-                                />
-                            ))}
-                        </div>
-                    ) : (
-                        <>
-                            <div>
-                                <h3 className="mb-1.5 text-[12px] font-semibold text-text-secondary">
-                                    Penonton dan Interaksi LIVE
-                                </h3>
-                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                    {audienceStats.map(([l, v]) => (
-                                        <div
-                                            key={l}
-                                            className="rounded-lg border border-border-subtle px-2.5 py-1.5"
-                                        >
-                                            <p className="text-[10px] text-text-muted">
-                                                {l}
-                                            </p>
-                                            <p className="text-[15px] font-semibold text-text-primary tabular-nums">
-                                                {v}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div>
-                                <h3 className="mb-1.5 text-[12px] font-semibold text-text-secondary">
-                                    Konversi dan Penjualan LIVE
-                                </h3>
-                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                    {salesStats.map(([l, v]) => (
-                                        <div
-                                            key={l}
-                                            className="rounded-lg border border-border-subtle bg-surface-muted/35 px-2.5 py-1.5"
-                                        >
-                                            <p className="text-[10px] text-text-muted">
-                                                {l}
-                                            </p>
-                                            <p className="text-[15px] font-semibold text-text-primary tabular-nums">
-                                                {v}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div>
-                                <h3 className="text-[13px] font-semibold text-text-primary">
-                                    Perjalanan LIVE
-                                </h3>
-                                <p className="text-[11px] text-text-muted">
-                                    {data.story.length > 0
-                                        ? `${data.story.length} catatan angka selama LIVE${data.source === "api" ? " dari TikTok Shop" : " dari tim"}.`
-                                        : "LIVE ini hanya punya angka akhir, tanpa catatan per menit."}
-                                </p>
-                                <ViewerChart
-                                    points={data.story.map((p) => ({
-                                        t: p.t,
-                                        viewers: p.viewers,
-                                        views: p.views,
-                                        orders: p.orders,
-                                    }))}
-                                />
-                            </div>
-
-                            {data.story.length > 0 && (
-                                <div className="max-h-64 overflow-auto rounded-lg border border-border-subtle">
-                                    <table className="w-full text-xs tabular-nums">
-                                        <thead className="sticky top-0 bg-surface-muted text-[11px] text-text-muted">
-                                            <tr>
-                                                <th className="px-2 py-1.5 text-left font-medium">
-                                                    Jam
-                                                </th>
-                                                <th className="px-2 py-1.5 text-right font-medium">
-                                                    Penonton
-                                                </th>
-                                                <th className="px-2 py-1.5 text-right font-medium">
-                                                    Total view
-                                                </th>
-                                                <th className="px-2 py-1.5 text-right font-medium">
-                                                    Like
-                                                </th>
-                                                <th className="px-2 py-1.5 text-right font-medium">
-                                                    Pesanan
-                                                </th>
-                                                {financial && (
-                                                    <th className="px-2 py-1.5 text-right font-medium">
-                                                        Omzet
-                                                    </th>
-                                                )}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border-subtle/60">
-                                            {[...data.story]
-                                                .reverse()
-                                                .map((p) => (
-                                                    <tr key={p.t}>
-                                                        <td className="px-2 py-1.5">
-                                                            {clock(p.t)}
-                                                        </td>
-                                                        <td className="px-2 py-1.5 text-right">
-                                                            {fmt(p.viewers)}
-                                                        </td>
-                                                        <td className="px-2 py-1.5 text-right">
-                                                            {fmt(p.views)}
-                                                        </td>
-                                                        <td className="px-2 py-1.5 text-right">
-                                                            {fmt(p.likes)}
-                                                        </td>
-                                                        <td className="px-2 py-1.5 text-right">
-                                                            {fmt(p.orders)}
-                                                        </td>
-                                                        {financial && (
-                                                            <td className="px-2 py-1.5 text-right whitespace-nowrap">
-                                                                {rupiah(
-                                                                    p.gmv ?? 0,
-                                                                )}
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-
-                            {data.products.length > 0 && (
-                                <div>
-                                    <h3 className="mb-1 text-[13px] font-semibold text-text-primary">
-                                        Produk terjual
-                                    </h3>
-                                    <ul className="divide-y divide-border-subtle/60 rounded-lg border border-border-subtle">
-                                        {data.products.map((p) => (
-                                            <li
-                                                key={p.sku}
-                                                className="flex justify-between gap-2 px-3 py-1.5 text-xs"
-                                            >
-                                                <span className="min-w-0 truncate text-text-primary">
-                                                    {p.sku} · {p.name}
-                                                </span>
-                                                <span className="shrink-0 tabular-nums text-text-secondary">
-                                                    {fmt(p.units)} pcs
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-
-                            {data.notes && (
-                                <p className="rounded-lg bg-surface-muted/70 px-3 py-2 text-xs text-text-secondary">
-                                    <BoldText text={data.notes} />
-                                </p>
-                            )}
-                        </>
                     )}
                 </div>
             </aside>

@@ -4,10 +4,16 @@ namespace App\Services;
 
 use App\Enums\UserRole;
 use App\Models\ActivityEvent;
+use App\Models\PushSubscription;
 use App\Models\User;
+use App\Services\Push\WebPushService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
  * Catatan perubahan data untuk lonceng notifikasi. Setiap perubahan oleh
@@ -206,6 +212,34 @@ class ActivityService
     /** Akun tim hanya diberitahukan ke Administrator lain. */
     private const ADMIN_ONLY = ['users.store', 'users.update', 'users.destroy', 'users.reset-password'];
 
+    /** Modul penting yang langsung mendorong notifikasi Web Push ke layar HP/browser saat ada kejadian baru. */
+    private const PUSH_MODULES = [
+        'Asisten AI',
+        'Asisten',
+        'Live dan Konten',
+        'Inbox CS Pembeli',
+        'Pesanan',
+        'Stok',
+        'Website junso.id',
+        'Grup WA',
+        'QC',
+        'QC dan Komplain',
+        'Affiliate',
+        'Tim AI Marketing',
+        'Akses',
+        'Sistem',
+        'Peringatan',
+    ];
+
+    /** Aksi sinkronisasi massal atau yang sudah dikirim NotPushNotifier agar tidak dobel/spam. */
+    private const PUSH_SKIP_PREFIXES = [
+        'not.assistant.',
+        'tasks.',
+        'orders.sync-all',
+        'sales-analytics.sync-live',
+        'customers.recalculate-rfm',
+    ];
+
     public function record(
         ?User $actor,
         string $module,
@@ -217,7 +251,7 @@ class ActivityService
         ?string $action = null,
     ): ?ActivityEvent {
         try {
-            return ActivityEvent::query()->create([
+            $event = ActivityEvent::query()->create([
                 'actor_id' => $actor?->id,
                 'module' => $module,
                 'action' => $action,
@@ -227,9 +261,99 @@ class ActivityService
                 'target_user_id' => $targetUser?->id,
                 'target_role' => $targetRole?->value,
             ]);
+
+            $this->scheduleWebPush($event);
+
+            return $event;
         } catch (Throwable) {
             return null; // Notifikasi tidak boleh menggagalkan perubahan datanya.
         }
+    }
+
+    private function scheduleWebPush(ActivityEvent $event): void
+    {
+        if (! in_array($event->module, self::PUSH_MODULES, true)) {
+            return;
+        }
+        $action = (string) ($event->action ?? '');
+        foreach (self::PUSH_SKIP_PREFIXES as $prefix) {
+            if ($action !== '' && str_starts_with($action, $prefix)) {
+                return;
+            }
+        }
+
+        $eventId = (int) $event->id;
+        defer(function () use ($eventId): void {
+            try {
+                if (! Schema::hasTable('push_subscriptions') || ! PushSubscription::query()->exists()) {
+                    return;
+                }
+                $ev = ActivityEvent::query()->find($eventId);
+                if ($ev === null) {
+                    return;
+                }
+                $query = User::query()
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+                    ->whereExists(fn ($q) => $q->selectRaw('1')->from('push_subscriptions')->whereColumn('push_subscriptions.user_id', 'users.id'));
+
+                if ($ev->actor_id !== null) {
+                    $query->where('id', '!=', (int) $ev->actor_id);
+                }
+                if ($ev->target_user_id !== null) {
+                    $query->where('id', (int) $ev->target_user_id);
+                } elseif ($ev->target_role !== null) {
+                    $query->where('role', $ev->target_role);
+                }
+
+                $recipients = $query->get(['id', 'role']);
+                if ($recipients->isEmpty()) {
+                    return;
+                }
+
+                $push = app(WebPushService::class);
+                $ownerIds = [];
+                $otherIds = [];
+                foreach ($recipients as $u) {
+                    if ($u->userRole() === UserRole::Owner) {
+                        $ownerIds[] = (int) $u->id;
+                    } else {
+                        $otherIds[] = (int) $u->id;
+                    }
+                }
+
+                $url = is_string($ev->link) && str_starts_with($ev->link, '/')
+                    ? $ev->link
+                    : '/riwayat-aktivitas';
+
+                // Modul khusus Owner/Admin tidak boleh dikirim dengan link 403 ke Karyawan biasa.
+                $ownerOnlyModules = ['Website junso.id', 'Akses', 'Sistem', 'Peringatan'];
+                $isOwnerOnlyUrl = str_starts_with($url, '/website-admin')
+                    || str_starts_with($url, '/settings')
+                    || str_starts_with($url, '/users')
+                    || str_starts_with($url, '/admin');
+
+                if ($ownerIds !== []) {
+                    $push->sendToUsers($ownerIds, [
+                        'title' => $ev->module,
+                        'body' => Str::limit((string) $ev->message, 160),
+                        'url' => $url,
+                        'tag' => 'act-'.$ev->id,
+                    ]);
+                }
+                if ($otherIds !== [] && ! in_array($ev->module, $ownerOnlyModules, true)) {
+                    $staffUrl = $isOwnerOnlyUrl ? '/riwayat-aktivitas' : $url;
+                    $push->sendToUsers($otherIds, [
+                        'title' => $ev->module,
+                        'body' => Str::limit((string) ($ev->public_message ?: $ev->message), 160),
+                        'url' => $staffUrl,
+                        'tag' => 'act-'.$ev->id,
+                    ]);
+                }
+            } catch (Throwable) {
+                // Jangan pernah mengganggu respons utama.
+            }
+        });
     }
 
     /** Dipanggil middleware setelah permintaan ubah data berhasil. */

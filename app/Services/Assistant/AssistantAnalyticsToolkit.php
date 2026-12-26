@@ -257,6 +257,31 @@ class AssistantAnalyticsToolkit
 
         $totalLiveViews = (int) $officialLives->sum($liveViews);
         $totalLiveOrders = (int) $officialLives->sum('orders_count');
+        $totalLiveImpressions = (int) $officialLives->sum('live_impressions');
+        $watchRows = $officialLives->filter(fn (LiveSession $s): bool => (int) $s->avg_watch_seconds > 0);
+        $enterRows = $officialLives->filter(fn (LiveSession $s): bool => (float) $s->enter_room_rate_pct > 0);
+        $ctrRows = $officialLives->filter(fn (LiveSession $s): bool => (float) $s->ctr_pct > 0);
+        $ctorRows = $officialLives->filter(fn (LiveSession $s): bool => (float) $s->click_to_order_pct > 0 || (float) $s->ctor_sku_pct > 0);
+
+        $livePerPlatform = $officialLives->groupBy(fn (LiveSession $s): string => $s->platform === 'shopee' ? 'shopee' : 'tiktok')
+            ->map(function ($g, string $plat) use ($liveViews, $isOwner): array {
+                $v = (int) $g->sum($liveViews);
+                $gmv = (int) $g->sum('gmv');
+                $min = (int) $g->sum(fn (LiveSession $s): int => $s->durationMinutes());
+
+                return array_filter([
+                    'platform' => $plat === 'shopee' ? 'Shopee LIVE' : 'TikTok LIVE',
+                    'sesi' => $g->count(),
+                    'total_views' => $v,
+                    'total_impressions' => (int) $g->sum('live_impressions'),
+                    'total_atc' => (int) $g->sum('add_to_cart_count'),
+                    'total_klik_produk' => (int) $g->sum('product_clicks'),
+                    'total_order' => (int) $g->sum('orders_count'),
+                    'gmv_rp' => $isOwner ? $gmv : null,
+                    'watch_gpm_rp' => $isOwner && $v > 0 && $gmv > 0 ? (int) round($gmv / ($v / 1000)) : null,
+                    'gmv_per_jam_rp' => $isOwner && $min > 0 && $gmv > 0 ? (int) round($gmv / ($min / 60)) : null,
+                ], fn ($val) => $val !== null);
+            })->values()->all();
 
         $out = [
             'periode' => $label,
@@ -265,14 +290,24 @@ class AssistantAnalyticsToolkit
                 'total_sesi' => $officialLives->count(),
                 'sedang_live' => $officialLives->where('is_live', true)->count(),
                 'total_menit' => (int) $officialLives->sum(fn (LiveSession $s): int => $s->durationMinutes()),
+                'total_impressions' => $totalLiveImpressions,
                 'total_views' => $totalLiveViews,
                 'rata_views_per_sesi' => $officialLives->count() > 0 ? (int) round($totalLiveViews / $officialLives->count()) : 0,
+                'rata_enter_room_rate_pct' => $enterRows->isNotEmpty() ? round((float) $enterRows->avg('enter_room_rate_pct'), 2) : null,
+                'rata_durasi_tonton_detik' => $watchRows->isNotEmpty() ? (int) round((float) $watchRows->avg('avg_watch_seconds')) : null,
                 'puncak_penonton_tertinggi' => (int) $officialLives->max('peak_viewers'),
+                'engaged_viewers' => (int) $officialLives->sum('engaged_viewers'),
                 'total_likes' => (int) $officialLives->sum('likes_count'),
                 'total_komentar' => (int) $officialLives->sum('comments_count'),
+                'total_klik_produk' => (int) $officialLives->sum('product_clicks'),
+                'total_atc' => (int) $officialLives->sum('add_to_cart_count'),
+                'rata_ctr_pct' => $ctrRows->isNotEmpty() ? round((float) $ctrRows->avg('ctr_pct'), 2) : null,
+                'rata_ctor_pct' => $ctorRows->isNotEmpty() ? round((float) $ctorRows->avg(fn (LiveSession $s): float => max((float) $s->click_to_order_pct, (float) $s->ctor_sku_pct)), 2) : null,
                 'total_order' => $totalLiveOrders,
                 'order_per_1000_views' => $totalLiveViews > 0 ? round($totalLiveOrders / $totalLiveViews * 1000, 2) : null,
                 'gmv_rp' => $isOwner ? (int) $officialLives->sum('gmv') : null,
+                'watch_gpm_rp' => $isOwner && $totalLiveViews > 0 && (int) $officialLives->sum('gmv') > 0 ? (int) round((int) $officialLives->sum('gmv') / ($totalLiveViews / 1000)) : null,
+                'per_platform' => $livePerPlatform,
                 'jam_terbaik' => $byHour,
             ], fn ($v) => $v !== null),
             'konten' => [

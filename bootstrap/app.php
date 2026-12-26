@@ -28,7 +28,25 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Percayai reverse proxy lokal/internal hosting (atau daftar IP/CIDR dari TRUSTED_PROXIES di .env)
+        // agar header X-Forwarded-For tidak bisa dipalsukan langsung dari klien luar.
+        $rawProxies = trim((string) env('TRUSTED_PROXIES', ''));
+        $trustedProxies = $rawProxies === '*'
+            ? '*'
+            : ($rawProxies !== ''
+                ? array_values(array_filter(array_map('trim', explode(',', $rawProxies))))
+                : ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']);
+
+        $middleware->trustProxies(
+            at: $trustedProxies,
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+        );
+
+        // Tautan unduh APK langsung yang dibuka tamu diarahkan ke halaman khusus unduh aplikasi, bukan ke login.
+        $middleware->redirectGuestsTo(fn (Request $request): string => $request->is('app/android/download') ? '/unduh-aplikasi' : route('login'));
 
         $middleware->validateCsrfTokens(except: [
             'webhooks/junso',

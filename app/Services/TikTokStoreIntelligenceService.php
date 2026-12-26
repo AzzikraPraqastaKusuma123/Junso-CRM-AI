@@ -210,6 +210,106 @@ class TikTokStoreIntelligenceService
         return $res;
     }
 
+    /**
+     * Diagnosa kualitas listing 1 produk TikTok Shop: gabungkan API resmi TikTok (`diagnoseProductListings`)
+     * dengan audit otomatis SEO judul, struktur deskripsi HTML, kelengkapan foto, dan kepatuhan BPOM.
+     *
+     * @return array<string, mixed>
+     */
+    public function diagnoseProduct(string $productId): array
+    {
+        $channel = $this->activeChannel();
+        if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.', 'diagnosis' => null];
+        }
+
+        $apiDiag = $this->tiktok->diagnoseProductListings($channel, [$productId]);
+        $detail = $this->tiktok->fetchProductDetail($channel, $productId);
+        $product = is_array($detail['product'] ?? null) ? $detail['product'] : null;
+
+        $official = $apiDiag['diagnoses'][0] ?? null;
+        $issues = is_array($official['issues'] ?? null) ? $official['issues'] : [];
+        $tier = strtoupper((string) ($official['quality_tier'] ?? 'GOOD'));
+
+        if ($product !== null) {
+            $title = trim((string) ($product['title'] ?? ''));
+            $descPlain = trim(strip_tags((string) ($product['description'] ?? '')));
+            $imgCount = count((array) ($product['main_images'] ?? []));
+
+            if (mb_strlen($title) < 40) {
+                $issues[] = [
+                    'field' => 'TITLE',
+                    'code' => 'title_too_short',
+                    'how_to_solve' => 'Judul terlalu pendek (< 40 karakter). Tambahkan manfaat utama, isi kemasan, dan kata kunci pencarian pria agar CTR naik.',
+                    'quality_tier' => 'FAIR',
+                ];
+            } elseif (mb_strlen($title) > 125) {
+                $issues[] = [
+                    'field' => 'TITLE',
+                    'code' => 'title_too_long',
+                    'how_to_solve' => 'Judul terlalu panjang (> 125 karakter) sehingga terpotong di layar HP pembeli. Ringkas kata kunci utama di 70 karakter pertama.',
+                    'quality_tier' => 'FAIR',
+                ];
+            }
+
+            if (mb_strlen($descPlain) < 220) {
+                $issues[] = [
+                    'field' => 'DESCRIPTION',
+                    'code' => 'description_thin',
+                    'how_to_solve' => 'Deskripsi masih singkat (< 220 karakter). Tambahkan poin keunggulan, cara pakai, isi paket, dan info resmi BPOM.',
+                    'quality_tier' => 'POOR',
+                ];
+            }
+
+            if ($imgCount < 5) {
+                $issues[] = [
+                    'field' => 'IMAGE',
+                    'code' => 'images_below_optimal',
+                    'how_to_solve' => "Baru ada {$imgCount} foto produk. TikTok Shop merekomendasikan minimal 5 foto (produk utama, tekstur, cara pakai, manfaat, dan nomor BPOM).",
+                    'quality_tier' => 'FAIR',
+                ];
+            }
+
+            if (preg_match('/\b(sembuh|menyembuhkan|100%\s*hilang|permanen|instan\s*putih|obat\s*jerawat)\b/iu', $title.' '.$descPlain)) {
+                $issues[] = [
+                    'field' => 'COMPLIANCE',
+                    'code' => 'bpom_claim_risk',
+                    'how_to_solve' => 'Terdeteksi kata berisiko melanggar aturan iklan kosmetik BPOM/TikTok (klaim medis/instan). Ubah menjadi frasa aman seperti "membantu merawat".',
+                    'quality_tier' => 'POOR',
+                ];
+            }
+
+            if ($official === null) {
+                $hasPoor = collect($issues)->contains(fn ($i): bool => ($i['quality_tier'] ?? '') === 'POOR');
+                $tier = $hasPoor ? 'POOR' : (count($issues) > 0 ? 'FAIR' : 'GOOD');
+            }
+        }
+
+        if ($official === null && $product === null) {
+            return [
+                'ok' => false,
+                'scope_missing' => (bool) ($apiDiag['scope_missing'] ?? $detail['scope_missing'] ?? false),
+                'message' => (string) ($apiDiag['message'] ?? $detail['message'] ?? 'Gagal mendiagnosa produk TikTok Shop.'),
+                'diagnosis' => null,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'scope_missing' => false,
+            'source' => $official !== null ? 'tiktok_api_plus_audit' : 'local_audit',
+            'message' => count($issues) > 0
+                ? 'Ditemukan '.count($issues).' saran optimasi kualitas listing produk.'
+                : 'Kualitas listing produk sudah sangat baik (GOOD).',
+            'diagnosis' => [
+                'product_id' => $productId,
+                'quality_tier' => $tier,
+                'issues_count' => count($issues),
+                'issues' => $issues,
+            ],
+        ];
+    }
+
     // =========================================================================
     // 2. ANALISIS PERFORMA TOKO, PRODUK, TRAFIK, DAN BESTSELLING + DIAGNOSIS AI
     // =========================================================================
@@ -587,6 +687,91 @@ class TikTokStoreIntelligenceService
         ];
     }
 
+    /**
+     * Setujui atau tolak pengajuan retur/refund langsung ke TikTok Shop API dan catat ke QC/Aktivitas.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string}
+     */
+    public function reviewReturn(
+        string $returnId,
+        string $action,
+        ?string $decision,
+        ?string $rejectReason,
+        ?string $comment,
+        ?User $actor,
+    ): array {
+        $channel = $this->activeChannel();
+        if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $res = $this->tiktok->reviewReturnRequest($channel, $returnId, $action, $decision, $rejectReason, $comment);
+        if ($res['ok']) {
+            $verb = strtolower($action) === 'approve' ? 'Menyetujui' : 'Menolak';
+            if (Schema::hasTable('qc_complaints')) {
+                QcComplaint::query()
+                    ->where('batch_code', 'TT-RET-'.$returnId)
+                    ->update([
+                        'follow_up' => mb_substr("{$verb} retur langsung di TikTok Shop oleh ".($actor?->name ?? 'Admin').($comment ? ": {$comment}" : ''), 0, 500),
+                        'status' => strtolower($action) === 'approve' ? 'proses' : 'terbuka',
+                    ]);
+            }
+
+            $this->activity->record(
+                actor: $actor,
+                module: 'QC dan Komplain',
+                message: "{$verb} pengajuan retur TikTok Shop #{$returnId}",
+                publicMessage: "{$verb} pengajuan retur di TikTok Shop",
+                link: '/agen/qc',
+                action: 'tiktok.return.review',
+            );
+        }
+
+        return $res;
+    }
+
+    /**
+     * Setujui atau tolak permintaan pembatalan pesanan langsung ke TikTok Shop API.
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string}
+     */
+    public function reviewCancellation(
+        string $cancelId,
+        string $action,
+        ?string $rejectReason,
+        ?string $comment,
+        ?User $actor,
+    ): array {
+        $channel = $this->activeChannel();
+        if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
+            return ['ok' => false, 'scope_missing' => false, 'message' => 'TikTok Shop belum terhubung ke Live API.'];
+        }
+
+        $res = $this->tiktok->reviewCancellationRequest($channel, $cancelId, $action, $rejectReason, $comment);
+        if ($res['ok']) {
+            $verb = strtolower($action) === 'approve' ? 'Menyetujui' : 'Menolak';
+            if (Schema::hasTable('qc_complaints')) {
+                QcComplaint::query()
+                    ->where('batch_code', 'TT-CAN-'.$cancelId)
+                    ->update([
+                        'follow_up' => mb_substr("{$verb} pembatalan di TikTok Shop oleh ".($actor?->name ?? 'Admin').($comment ? ": {$comment}" : ''), 0, 500),
+                        'status' => 'selesai',
+                    ]);
+            }
+
+            $this->activity->record(
+                actor: $actor,
+                module: 'Pesanan',
+                message: "{$verb} pembatalan pesanan TikTok Shop #{$cancelId}",
+                publicMessage: "{$verb} permintaan pembatalan di TikTok Shop",
+                link: '/orders?channel=tiktok',
+                action: 'tiktok.cancellation.review',
+            );
+        }
+
+        return $res;
+    }
+
     // =========================================================================
     // 4. PANTAUAN KONTEN KREATOR DAN PENGINGAT SAMPEL BELUM UPLOAD VIDEO
     // =========================================================================
@@ -872,7 +1057,11 @@ class TikTokStoreIntelligenceService
 
     private function sanitizeTikTokHtml(string $html): string
     {
-        $clean = strip_tags($html, '<p><br><ul><ol><li><strong><b><em><i><h3><h4>');
+        // Hapus blok <script> dan <style> beserta isinya terlebih dahulu.
+        $clean = (string) preg_replace('/<\s*(script|style)\b[^>]*>.*?<\s*\/\s*\1\s*>/is', '', $html);
+        $clean = strip_tags($clean, '<p><br><ul><ol><li><strong><b><em><i><h3><h4>');
+        // Hapus seluruh atribut (on*, style, javascript:, dll.) dari tag HTML yang diizinkan.
+        $clean = (string) preg_replace('/<(\/?)(p|br|ul|ol|li|strong|b|em|i|h3|h4)\b[^>]*>/i', '<$1$2>', $clean);
 
         return trim($clean);
     }

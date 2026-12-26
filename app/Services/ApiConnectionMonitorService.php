@@ -13,7 +13,12 @@ use App\Services\Channels\TikTokShopAdapter;
 use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\Push\WebPushService;
 use App\Services\Social\MetaConnectionService;
+use App\Services\Social\ThreadsConnectionService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -23,12 +28,31 @@ use Throwable;
  *
  * Memberi notifikasi otomatis bila belum semua API terhubung, dan otomatis
  * menutup peringatan begitu seluruh koneksi lengkap & aktif.
+ *
+ * Koneksi yang kuncinya lengkap tetapi sinkronnya gagal terus ditandai "Sinkron Gagal",
+ * bukan "Terhubung". Integrasi tambahan seperti Threads, iklan, gudang, Accurate, WA Gateway,
+ * dan Telegram ikut ditampilkan sebagai daftar opsional tanpa memicu peringatan.
  */
 class ApiConnectionMonitorService
 {
     public const ALERT_CODE = 'api.incomplete_connections';
 
     private const NOTIFY_COOLDOWN_HOURS = 12;
+
+    /** Topik sinkron dianggap gagal terus bila gagal minimal sekian kali sejak sukses terakhir. */
+    public const SYNC_FAIL_MIN = 3;
+
+    /** Gagal yang terjadi kurang dari sekian jam setelah sukses terakhir dianggap gangguan sesaat. */
+    public const SYNC_GRACE_HOURS = 2;
+
+    /** Hanya topik yang masih gagal dalam rentang ini yang dilaporkan, supaya topik lama tidak terus muncul. */
+    public const SYNC_ACTIVE_HOURS = 6;
+
+    /** Topik yang bukan sinkron rutin: webhook, uji coba, impor manual, dan pengisian riwayat. */
+    private const SYNC_IGNORED_TOPICS = ['channel.test', 'orders.csv_import', 'eskalasi', 'affiliate.marketplace_probe'];
+
+    /** Koneksi tanpa toko yang punya topik sinkron sendiri. */
+    private const TOPIC_ITEM = ['tiktok_content.sync' => 'tiktok_content', 'meta.organic_feeds_sync' => 'meta'];
 
     public function __construct(
         private readonly CrmSettingsService $settings,
@@ -41,6 +65,7 @@ class ApiConnectionMonitorService
         private readonly SystemAlertService $alerts,
         private readonly ActivityService $activity,
         private readonly WebPushService $webPush,
+        private readonly ThreadsConnectionService $threads,
     ) {}
 
     /**
@@ -203,6 +228,14 @@ class ApiConnectionMonitorService
             'action_label' => 'Atur AI',
         ];
 
+        // Kunci lengkap belum tentu jalan: tandai koneksi yang sinkronnya gagal terus.
+        $failing = $this->failingSyncs($channels->map(fn (Channel $c): int => (int) $c->id)->all()); // kunci = kode toko
+        foreach ($items as $i => $item) {
+            if ($item['connected'] && isset($failing[$item['key']])) {
+                $items[$i] = $this->syncErrorItem($item, $failing[$item['key']]);
+            }
+        }
+
         $connectedCount = 0;
         $disconnectedNames = [];
         foreach ($items as $item) {
@@ -223,6 +256,170 @@ class ApiConnectionMonitorService
             'all_connected' => $disconnectedCount === 0,
             'disconnected_names' => $disconnectedNames,
             'items' => $items,
+            'optional_items' => $this->optionalItems(),
+        ];
+    }
+
+    /**
+     * Integrasi tambahan yang ditampilkan tanpa memicu peringatan, karena tidak semua bisnis memakainya.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function optionalItems(): array
+    {
+        $filled = fn (string ...$keys): bool => collect($keys)->every(fn (string $k): bool => trim((string) $this->settings->get($k)) !== '');
+        $metaConnected = $this->metaConnection->isConfigured() && $this->metaConnection->isConnected();
+        $tiktokShopKey = $filled('tiktok_app_key', 'tiktok_app_secret');
+        $shopeeKey = $filled('shopee_partner_id', 'shopee_partner_key');
+        $item = function (string $key, string $name, bool $configured, bool $connected, string $missing, string $needs, string $url): array {
+            $built = $this->buildOAuthItem(key: $key, name: $name, group: 'optional', configured: $configured, connected: $connected, expired: false, missingKeyMsg: $missing, needsOauthMsg: $needs, oauthUrl: $url);
+            if ($built['status'] === 'needs_oauth') {
+                $built['status_label'] = 'Belum Lengkap';
+                $built['action_label'] = 'Lengkapi';
+            }
+
+            return [...$built, 'optional' => true];
+        };
+
+        $waReady = $filled('wa_group_token', 'wa_group_webhook_secret');
+
+        return [
+            $item('threads', 'Threads', $this->threads->isConfigured(), $this->threads->isConfigured() && $this->threads->isConnected(),
+                'Threads App ID dan App Secret belum diisi.', 'Kunci Threads sudah diisi, akun Threads belum disambungkan.', '/settings'),
+            $item('meta_ads', 'Meta Ads', $filled('meta_ad_account_id'), $filled('meta_ad_account_id') && $metaConnected,
+                'Meta Ad Account ID belum diisi.', 'Ad Account ID sudah diisi, akun Meta belum disambungkan.', '/settings'),
+            $item('meta_capi', 'Meta Pixel dan CAPI', $filled('meta_pixel_id', 'meta_capi_access_token'), $filled('meta_pixel_id', 'meta_capi_access_token') && (bool) $this->settings->get('meta_capi_enabled'),
+                'Pixel ID dan token CAPI belum diisi.', 'Pixel dan token sudah diisi, CAPI belum dinyalakan.', '/settings'),
+            $item('tiktok_ads', 'TikTok Ads', $filled('tiktok_ads_advertiser_id', 'tiktok_ads_access_token'), $filled('tiktok_ads_advertiser_id', 'tiktok_ads_access_token'),
+                'Advertiser ID dan Access Token TikTok Ads belum diisi.', '', '/settings'),
+            $item('tiktok_warehouse', 'Gudang TikTok Shop', $tiktokShopKey || $filled('tiktok_warehouse_app_key', 'tiktok_warehouse_app_secret'), ($tiktokShopKey || $filled('tiktok_warehouse_app_key', 'tiktok_warehouse_app_secret')) && $filled('tiktok_warehouse_id'),
+                'Kunci TikTok Shop atau kunci gudang belum diisi.', 'Kunci sudah ada, Warehouse ID TikTok belum diisi.', '/settings'),
+            $item('shopee_warehouse', 'Gudang Shopee', $shopeeKey || $filled('shopee_warehouse_partner_id', 'shopee_warehouse_partner_key'), ($shopeeKey || $filled('shopee_warehouse_partner_id', 'shopee_warehouse_partner_key')) && $filled('shopee_warehouse_location_id'),
+                'Kunci Shopee atau kunci gudang belum diisi.', 'Kunci sudah ada, Location ID gudang Shopee belum diisi.', '/settings'),
+            $item('accurate', 'Accurate Online', $filled('accurate_client_id', 'accurate_client_secret'), $filled('accurate_client_id', 'accurate_client_secret', 'accurate_access_token'),
+                'Client ID dan Client Secret Accurate belum diisi.', 'Kunci sudah diisi, akun Accurate belum disambungkan.', '/settings'),
+            $item('wa_gateway', 'WA Gateway bot grup', $waReady, $waReady && (bool) $this->settings->get('wa_group_enabled'),
+                'Token gerbang dan kunci pengaman webhook belum diisi.', 'Kunci sudah diisi, bot grup belum dinyalakan.', '/admin/wa-groups'),
+            $item('telegram', 'Peringatan Telegram', $filled('alert_telegram_bot_token', 'alert_telegram_chat_id'), $filled('alert_telegram_bot_token', 'alert_telegram_chat_id'),
+                'Token bot dan Chat ID Telegram belum diisi.', '', '/settings'),
+        ];
+    }
+
+    /**
+     * Topik sinkron yang gagal terus per koneksi, disimpan 5 menit karena dipanggil di setiap halaman.
+     *
+     * @param  array<string, int>  $channelIds  kode toko ke ID toko
+     * @return array<string, array{topic: string, failures: int, last_success: string|null, message: string}>
+     */
+    public function failingSyncs(array $channelIds): array
+    {
+        if (! Schema::hasTable('sync_logs')) {
+            return [];
+        }
+
+        try {
+            return Cache::remember('api-monitor:failing-syncs:'.md5(json_encode($channelIds)), 300, fn (): array => $this->computeFailingSyncs($channelIds));
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @param  array<string, int>  $channelIds
+     * @return array<string, array{topic: string, failures: int, last_success: string|null, message: string}>
+     */
+    private function computeFailingSyncs(array $channelIds): array
+    {
+        $itemByChannel = [];
+        foreach ([ChannelCode::WebJunso->value => 'web_junso', ChannelCode::TikTok->value => 'tiktok_shop', ChannelCode::Shopee->value => 'shopee_shop'] as $code => $key) {
+            if (isset($channelIds[$code])) {
+                $itemByChannel[$channelIds[$code]] = $key;
+            }
+        }
+
+        $rows = DB::table('sync_logs')
+            ->where('created_at', '>=', now()->subHours(48))
+            ->whereIn('status', ['success', 'failed'])
+            ->selectRaw('channel_id, topic, status, max(id) as last_id, max(created_at) as last_at')
+            ->groupBy('channel_id', 'topic', 'status')
+            ->get();
+
+        $pairs = [];
+        foreach ($rows as $r) {
+            $pairs[($r->channel_id ?? '-').'|'.$r->topic][$r->status] = $r;
+        }
+
+        $out = [];
+        foreach ($pairs as $id => $byStatus) {
+            [$channelId, $topic] = explode('|', $id, 2);
+            // Topik konten punya koneksi sendiri walau lognya memakai ID toko TikTok.
+            $key = self::TOPIC_ITEM[$topic] ?? ($channelId === '-' ? null : ($itemByChannel[(int) $channelId] ?? null));
+            $failed = $byStatus['failed'] ?? null;
+            if ($key === null || $failed === null || $this->ignoredTopic($topic)) {
+                continue;
+            }
+            $success = $byStatus['success'] ?? null;
+            if ($success !== null && (int) $success->last_id > (int) $failed->last_id) {
+                continue;
+            }
+            if (Carbon::parse($failed->last_at)->lt(now()->subHours(self::SYNC_ACTIVE_HOURS))) {
+                continue;
+            }
+
+            $scope = fn () => DB::table('sync_logs')->where('topic', $topic)
+                ->when($channelId === '-', fn ($q) => $q->whereNull('channel_id'), fn ($q) => $q->where('channel_id', (int) $channelId));
+            $lastSuccessAt = $success?->last_at ?? $scope()->where('status', 'success')->max('created_at');
+            if ($lastSuccessAt !== null && Carbon::parse($lastSuccessAt)->gt(now()->subHours(self::SYNC_GRACE_HOURS))) {
+                continue;
+            }
+            $failures = $scope()->where('status', 'failed')
+                ->when($success !== null, fn ($q) => $q->where('id', '>', (int) $success->last_id), fn ($q) => $q->where('created_at', '>=', now()->subHours(48)))
+                ->count();
+            if ($failures < self::SYNC_FAIL_MIN) {
+                continue;
+            }
+
+            if (! isset($out[$key]) || $failures > $out[$key]['failures']) {
+                $message = (string) $scope()->where('id', (int) $failed->last_id)->value('message');
+                $out[$key] = [
+                    'topic' => $topic,
+                    'failures' => $failures,
+                    'last_success' => $lastSuccessAt !== null ? Carbon::parse($lastSuccessAt)->toIso8601String() : null,
+                    // Pesan dipotong dan deretan karakter panjang disamarkan agar token tidak ikut tampil.
+                    'message' => Str::limit((string) preg_replace('/[A-Za-z0-9_\-]{28,}/', '[...]', $message), 160),
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    private function ignoredTopic(string $topic): bool
+    {
+        return in_array($topic, self::SYNC_IGNORED_TOPICS, true)
+            || str_starts_with($topic, 'webhook.')
+            || str_ends_with($topic, '_history');
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @param  array{topic: string, failures: int, last_success: string|null, message: string}  $fail
+     * @return array<string, mixed>
+     */
+    private function syncErrorItem(array $item, array $fail): array
+    {
+        $since = $fail['last_success'] !== null
+            ? 'Terakhir berhasil '.Carbon::parse($fail['last_success'])->setTimezone('Asia/Jakarta')->translatedFormat('j M H.i').' WIB.'
+            : 'Belum pernah berhasil dalam 2 hari terakhir.';
+        $reconnect = in_array($item['key'], ['tiktok_content', 'meta', 'shopee_video', 'shopee_live'], true);
+
+        return [
+            ...$item,
+            'connected' => false,
+            'status' => 'sync_error',
+            'status_label' => 'Sinkron Gagal',
+            'detail' => "Kunci lengkap, tetapi sinkron {$fail['topic']} gagal terus: {$fail['failures']} kali dalam 2 hari terakhir. {$since} Pesan terakhir: {$fail['message']}",
+            'action_label' => $reconnect ? 'Sambungkan Ulang' : 'Cek Koneksi',
         ];
     }
 

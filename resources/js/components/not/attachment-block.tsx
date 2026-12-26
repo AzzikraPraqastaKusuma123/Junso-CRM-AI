@@ -287,13 +287,13 @@ export function AttachmentBlock({
             <button
                 type="button"
                 onClick={() => onZoom(msg.attachment_url!, displayName)}
-                className="group relative block min-h-[48px] min-w-[140px] overflow-hidden rounded-xl border border-black/10 bg-surface-muted/60"
+                className="group relative block min-h-[48px] max-w-full overflow-hidden rounded-xl border border-black/10 bg-surface-muted/60"
             >
                 <img
                     src={msg.attachment_url}
                     alt={displayName}
                     onError={() => setImgBroken(true)}
-                    className="max-h-56 w-full max-w-[260px] object-cover transition-transform group-hover:scale-[1.02]"
+                    className="max-h-56 w-full max-w-[220px] object-cover transition-transform group-hover:scale-[1.02] sm:max-w-[260px]"
                 />
                 <span className="absolute right-2 bottom-2 rounded bg-slate-950/65 px-2 py-0.5 text-[11px] font-semibold text-white">
                     Perbesar
@@ -304,7 +304,7 @@ export function AttachmentBlock({
 
     if (msg.attachment_is_video) {
         return (
-            <div className="w-full max-w-[300px] space-y-1">
+            <div className="w-full max-w-[min(300px,100%)] overflow-hidden space-y-1">
                 <video
                     src={msg.attachment_url}
                     controls
@@ -344,7 +344,7 @@ export function AttachmentBlock({
 
     return (
         <div
-            className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 text-xs ${
+            className={`flex max-w-full items-center justify-between gap-2.5 overflow-hidden rounded-xl border p-2.5 text-xs ${
                 mine
                     ? "border-white/20 bg-white/10 text-white"
                     : "border-border-subtle bg-surface-muted/70 text-text-primary"

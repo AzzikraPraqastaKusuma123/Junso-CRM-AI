@@ -138,11 +138,21 @@ class ContentAgentController extends Controller
         return back()->with('success', 'Draf diperbarui.');
     }
 
-    public function destroy(ContentBrief $brief): RedirectResponse
+    public function destroy(Request $request, ContentBrief $brief): RedirectResponse
     {
         if ($brief->status === 'tayang') {
             return back()->with('error', 'Konten yang sudah tayang disimpan sebagai arsip.');
         }
+
+        $user = $request->user();
+        $canDelete = $user !== null && (
+            $user->isOwner()
+            || $brief->created_by === null
+            || (int) $brief->created_by === (int) $user->id
+            || (int) $brief->pic_user_id === (int) $user->id
+        );
+        abort_unless($canDelete, 403, 'Hanya Owner atau pembuat/PIC draf ini yang bisa menghapus.');
+
         $brief->delete();
 
         return back()->with('success', 'Draf dihapus.');

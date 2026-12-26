@@ -203,6 +203,7 @@ export function TikTokAffiliateCard({
         label: string;
         icon: typeof FileText;
     }> = [
+        { key: "cs", label: "Chat Pembeli", icon: MessageSquare },
         { key: "editor", label: "Editor Produk", icon: FileText },
         { key: "analytics", label: "Analisis Toko", icon: BarChart3 },
         { key: "returns", label: "Retur dan QC", icon: RotateCcw },

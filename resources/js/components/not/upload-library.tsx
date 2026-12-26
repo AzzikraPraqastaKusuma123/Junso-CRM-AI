@@ -260,11 +260,11 @@ export function UploadLibrary({ canUpload, onUse }: { canUpload: boolean; onUse:
             {useErrors.length > 0 && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] text-red-800">{useErrors[0]}</p>}
 
             {canUpload && selected.length > 0 && (
-                <div className="sticky bottom-3 z-20 flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 shadow-md sm:px-4">
+                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 shadow-md sm:px-4">
                     <p className="text-[13px] text-text-primary">
                         <b>{selected.length}</b> media dipilih
                     </p>
-                    <div className="flex gap-2">
+                    <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
                         <button type="button" className={btn.ghost} onClick={() => setSelected([])} disabled={busy}>
                             Batal
                         </button>

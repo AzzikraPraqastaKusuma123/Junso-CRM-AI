@@ -30,6 +30,9 @@ class AuthController extends Controller
 
     private const EMAIL_LOCKOUT_SECONDS = 900;
 
+    /** Hash bcrypt dummy untuk menjaga waktu respons seragam saat email tidak terdaftar (anti-enumeration). */
+    private const DUMMY_PASSWORD_HASH = '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
     public function showLogin(): Response
     {
         return Inertia::render('auth/login', [
@@ -99,6 +102,8 @@ class AuthController extends Controller
         $existingUser = $existingForLimit;
 
         if ($existingUser === null) {
+            // Jalankan verifikasi bcrypt dummy agar waktu respons tidak membedakan email terdaftar vs tidak.
+            Hash::check($validated['password'], self::DUMMY_PASSWORD_HASH);
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
             RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
             $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
@@ -109,7 +114,7 @@ class AuthController extends Controller
                 : '';
 
             return back()->withErrors([
-                'email' => 'Email belum terdaftar di sistem. Periksa kembali penulisan email Anda.'.$suffix,
+                'email' => 'Email atau kata sandi salah. Periksa kembali data masuk Anda.'.$suffix,
             ])->onlyInput('email');
         }
 
@@ -128,11 +133,11 @@ class AuthController extends Controller
             }
 
             $suffix = $remaining > 0 && $remaining <= 2
-                ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
+                ? " (Sisa {$remaining} percobaan sebelum akses dikunci sementara.)"
                 : '';
 
             return back()->withErrors([
-                'password' => 'Kata sandi salah. Silakan cek kembali kata sandi Anda.'.$suffix,
+                'email' => 'Email atau kata sandi salah. Periksa kembali data masuk Anda.'.$suffix,
             ])->onlyInput('email');
         }
 
@@ -205,8 +210,22 @@ class AuthController extends Controller
         if (is_string($intended) && $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan) && $this->isNotAppUrl($request, $intended)) {
             return redirect($intended);
         }
+        // Dari halaman unduh aplikasi: kembali ke halaman itu untuk semua peran.
+        if (is_string($intended) && $this->isAppDownloadUrl($request, $intended)) {
+            return redirect('/unduh-aplikasi');
+        }
 
         return redirect($user->userRole()->homePath());
+    }
+
+    private function isAppDownloadUrl(Request $request, string $url): bool
+    {
+        $parts = parse_url($url);
+        if ($parts === false || (isset($parts['host']) && $parts['host'] !== $request->getHost())) {
+            return false;
+        }
+
+        return ($parts['path'] ?? '') === '/unduh-aplikasi';
     }
 
     /** Alamat aplikasi HP NOT Junso di situs ini sendiri: /not-app atau /tasks?app=not. */

@@ -312,6 +312,19 @@ export const GUIDE_CATEGORIES: GuideCategory[] = [
                     "Lihat pendaftar yang masuk",
                 ],
             },
+            {
+                key: "affiliate-auto-chat",
+                name: "Auto-Chat Kreator",
+                href: "/affiliates/auto-chat",
+                icon: Sparkles,
+                roles: ["owner", "administrator"],
+                summary:
+                    "Otomasi pesan outreach dan balasan AI untuk kreator TikTok Affiliate.",
+                points: [
+                    "Atur template outreach dan persetujuan pengiriman pesan",
+                    "Pantau riwayat percakapan dan status balasan kreator",
+                ],
+            },
         ],
     },
     {
@@ -710,7 +723,8 @@ export const FIRST_STEPS: Record<
         },
         {
             title: "Pasang aplikasi HP",
-            body: "Notifikasi NOT bergetar di HP dan bisa langsung dibalas.",
+            body: "Notifikasi NOT bergetar di HP dan bisa langsung dibalas. Unduh dan cara pasangnya ada di halaman Unduh Aplikasi.",
+            href: "/unduh-aplikasi",
         },
     ],
 };

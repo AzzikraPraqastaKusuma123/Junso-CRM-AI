@@ -3,6 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const DEDICATED_LIVE_PREFIXES = [
     '/tasks',
+    '/update-tim',
+    '/web-chat',
+    '/admin/wa-groups',
     '/affiliates',
     '/sales-analytics',
     '/admin/tokens',

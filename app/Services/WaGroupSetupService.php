@@ -76,7 +76,7 @@ class WaGroupSetupService
         $last = $this->lastWebhook();
         $lastAt = $last !== null ? Carbon::parse($last['at']) : null;
         $recent = $lastAt !== null && $lastAt->greaterThan(now()->subDays(7));
-        $webhookOk = $recent && in_array($last['result'], ['received', 'not_group', 'disabled', 'duplicate'], true);
+        $webhookOk = $recent && in_array($last['result'], ['received', 'not_group', 'disabled', 'duplicate', 'private_check'], true);
         $webhookWarn = match (true) {
             $last === null => null,
             $last['result'] === 'secret_wrong' => 'Pesan dari gerbang masuk, tapi kunci pengaman di alamat webhook tidak cocok dengan yang disimpan di CRM.',

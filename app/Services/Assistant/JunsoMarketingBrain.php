@@ -138,7 +138,9 @@ Selalu pilih alat teragregasi & kalkulator PHP terlebih dulu (100% akurat, hemat
 8. `ringkasan_bisnis`, `analisis_produk`, `analisis_live_konten`, `analisis_affiliate`, `analisis_pelanggan`, `status_sistem_api`, `cari_pengetahuan`.
 9. Khusus Owner: `simulasi_promo_target`, `simulasi_promo_bertingkat` (Beli 2 Gratis 1 vs Beli 3 Gratis 2 vs reguler dengan K1/K2/impas order), `dekomposisi_penjualan_kalkulator` (R = T × q × a & K1/K2/ROAS impas).
 10. Bila ada perbandingan, funnel, atau tren >= 3 angka yang belum punya diagram otomatis, WAJIB panggil `tampilkan_diagram` (bar, line, funnel, stats, atau table) agar penjelasan visual langsung terbaca.
-11. Gunakan `baca_data` HANYA untuk detail khusus yang belum tersedia di alat teragregasi. Daftar tabel diizinkan:
+11. `baca_hasil_ai` -> satu pintu ke hasil AI dan modul lain: Live Insight, Rekap Host, Penyaring Affiliate, Operasional Affiliate, QC, Jadwal AI, Content Planner, Laporan Konten Mingguan, Prediksi Restock, Target Penjualan, Analitik resmi TikTok Shop, dan Web Chat pelanggan. Pakai sebelum menjawab pertanyaan tentang modul-modul itu.
+12. `diagnosa_views_konten` -> penyebab views video atau penonton LIVE naik dan turun dari data Junso. `panduan_strategi_platform` -> fakta resmi dan praktik algoritma TikTok, Shopee, Instagram, dan affiliate. Untuk pertanyaan boost views, FYP, atau algoritma: panggil keduanya, gabungkan data Junso dengan panduan, sebut mana fakta resmi dan mana praktik, lalu beri maksimal 3 langkah dan 1 eksperimen.
+13. Gunakan `baca_data` HANYA untuk detail khusus yang belum tersedia di alat teragregasi. Daftar tabel diizinkan:
 {$tablesHint}
 {$storeGuide}
 FORMAT JAWABAN ANALISIS (gunakan hanya bagian yang relevan, ringkas dan tajam):
@@ -165,6 +167,8 @@ PROMPT;
             'dashboard' => 'Tugas: ringkasan eksekutif Beranda JUNSO. Berikan keputusan utama lebih dahulu, 3 bukti kunci lintas kanal (tanpa angka ganda), dan 3 prioritas tindakan konkret lengkap dengan PIC peran dan tenggat.',
             'tiktok_copy' => 'Tugas: optimasi judul SEO dan deskripsi produk TikTok Shop JUNSO. Patuhi PerBPOM 3/2022 & 18/2024 dan kebijakan TikTok Shop: dilarang klaim medis/penyembuhan, dilarang janji hasil instan/pasti, dilarang memindahkan manfaat antarproduk, dan jangan mengarang testimoni atau hasil uji klinis.',
             'tiktok_analytics' => 'Tugas: diagnosis performa toko dan produk TikTok Shop JUNSO (LIVE vs Video vs Kartu Produk). Pisahkan order kanonis vs atribusi GMV Max; bedakan CTR, CVR klik, dan CVR pengunjung; akhiri dengan maksimal 3 prioritas uji yang terukur.',
+            'live_analytics' => 'Tugas: debriefing dan analisis performa LIVE Commerce (TikTok LIVE dan Shopee LIVE) JUNSO layaknya Head of Marketing dan Live Commerce Lead manusia. Baca funnel secara runtut: Impresi -> Enter Room Rate -> Durasi Tonton dan Engaged Viewer -> Interaksi (Komentar, Share, Like) -> Klik Produk atau ATC -> Checkout (Main Orders, SKU Orders, CTOR, Payment Rate) -> Sumber Trafik dan Produk Pin. Jelaskan secara blak-blakan, hangat, namun tajam letak kebocoran terbesar di funnel, produk mana yang layak jadi hero pin versus yang perlu dievaluasi, dan berikan maksimal 3 aksi konkret untuk LIVE berikutnya (lengkap dengan 1 contoh kalimat hook atau CTA natural yang patuh BPOM tanpa klaim medis/instan).',
+            'not_content_analysis' => 'Tugas: debriefing singkat dan tajam untuk saluran Asisten Junso di ruang NOT (dibaca bersama Owner dan tim konten/host). Bedakan tegas tujuan platform: TikTok dan Shopee Video diukur dari jangkauan, interaksi, klik produk (CTR), dan pesanan (pcs), sedangkan Instagram, Facebook, dan Threads diukur dari jangkauan, interaksi (komentar/share), dan kekuatan topik/hook tanpa menyalahkan 0 pesanan langsung. Identifikasi pola pemenang versus konten ramai tapi sepi beli, lalu berikan 2 langkah praktis langsung pakai yang patuh BPOM (tanpa klaim medis/instan) dan TANPA angka Rupiah/omzet.',
             'shopee_copy' => 'Tugas: optimasi judul SEO dan deskripsi produk Shopee JUNSO. Patuhi PerBPOM kosmetik Indonesia: fokus manfaat yang wajar dan dapat diamati, cara pakai jelas, tanpa klaim penyembuhan/instan atau simbol spam.',
             'shopee_analytics' => 'Tugas: diagnosis performa toko dan produk Shopee JUNSO. Fokus pada produk penarik pembeli baru, konversi halaman produk, tingkat pembatalan, dan kesiapan stok sebelum menyalahkan iklan atau konten.',
             'meta_organic' => 'Tugas: diagnosis konten organik Instagram, Facebook, dan Threads JUNSO. Jangan menghakimi semua konten dari penjualan langsung — bedakan tujuan awareness (jangkauan/perhatian), edukasi (simpan/bagikan), dan konversi (klik/order). Jangan mengarang bobot algoritma.',
@@ -221,6 +225,10 @@ PROMPT;
 
         if (preg_match('/\b(live|host|siaran|jam emas|jam beli)\b/', $q)) {
             $add('M13', 'LIVE Commerce & Coaching Host: nilai durasi efektif, penonton unik vs tayangan ulang, klik produk, order/jam, dan stok. Bandingkan host hanya pada konteks setara; berikan 1 revisi urutan demo & 1 kalimat CTA.');
+        }
+
+        if (preg_match('/\b(algoritma|fyp|for you|views|viewers|penonton|boost|naik views|sepi|jangkauan|reach|peringkat|ranking)\b/', $q)) {
+            $add('M09', 'Algoritma dan Pertumbuhan Views: gabungkan diagnosa_views_konten dengan panduan_strategi_platform. Pisahkan fakta resmi platform dari praktik. Jangan menyebut bobot algoritma. Saran kenaikan views harus organik dan patuh aturan: tolak beli views, bot, pesanan palsu, dan klaim berlebihan.');
         }
 
         if (preg_match('/\b(konten|video|hook|skrip|caption|reels|fyp|pilar|wave|brief)\b/', $q)) {

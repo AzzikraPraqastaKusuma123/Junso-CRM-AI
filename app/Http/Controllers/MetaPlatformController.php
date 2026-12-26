@@ -106,7 +106,7 @@ class MetaPlatformController extends Controller
     {
         $validated = $request->validate([
             'platform' => ['required', 'in:instagram,messenger'],
-            'recipient_id' => ['required', 'string', 'max:120'],
+            'recipient_id' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9_.-]{1,120}$/'],
             'content' => ['required', 'string', 'min:1', 'max:1500'],
         ]);
 

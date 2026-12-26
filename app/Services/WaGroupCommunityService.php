@@ -12,6 +12,7 @@ use App\Models\WaGroupMessage;
 use App\Models\WaGroupSession;
 use App\Services\WaGateway\WaGatewayFactory;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -37,7 +38,38 @@ class WaGroupCommunityService
         private readonly WaGatewayFactory $gateways,
         private readonly CrmSettingsService $settings,
         private readonly ActivityService $activity,
+        private readonly WaGroupSendGuard $sendGuard,
     ) {}
+
+    /** Jeda acak antar grup saat pengumuman, dalam detik, supaya pola kirim tidak mirip spam. */
+    public const ANNOUNCE_PAUSE_MIN = 4;
+
+    public const ANNOUNCE_PAUSE_MAX = 9;
+
+    /** Kata yang dikirim anggota lewat chat pribadi ke nomor bot untuk cek pesanan. */
+    public const PRIVATE_CHECK_WORD = 'CEK';
+
+    /**
+     * Nomor anggota disembunyikan WhatsApp di grup tertentu: yang terkirim kode LID, bukan nomor HP.
+     */
+    public static function isHiddenNumber(?string $phone): bool
+    {
+        $raw = strtolower(trim((string) $phone));
+        if ($raw === '' || str_contains($raw, '@lid')) {
+            return true;
+        }
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+
+        return strlen($digits) < 9 || strlen($digits) > 15;
+    }
+
+    /** Chat pribadi berisi permintaan cek pesanan, misalnya "CEK" atau "#cekpesanan". */
+    public function isPrivateCheck(string $body): bool
+    {
+        $t = mb_strtolower(trim($body));
+
+        return in_array($t, ['cek', 'cek pesanan', 'cekpesanan', '#cekpesanan', '#cek'], true);
+    }
 
     // ------------------------------------------------------------ Perintah
 
@@ -55,6 +87,12 @@ class WaGroupCommunityService
     public function orderCheck(string $senderPhone, string $senderName): array
     {
         $who = trim($senderName) !== '' ? trim($senderName) : 'kak';
+        if (self::isHiddenNumber($senderPhone)) {
+            return [
+                'group' => "Kak {$who}, nomor kakak tersembunyi di grup ini, jadi pesanan belum bisa dicek di sini. Silakan ketuk nama bot ini lalu kirim chat pribadi berisi ".self::PRIVATE_CHECK_WORD.', nanti status pesanan dibalas di sana ya.',
+                'private' => null,
+            ];
+        }
         $customer = $this->memberFor($senderPhone);
         if ($customer === null) {
             return [
@@ -329,10 +367,16 @@ class WaGroupCommunityService
         $gateway = $this->gateways->make();
         $results = [];
         $okCount = 0;
-        foreach ($targets as $session) {
-            $sent = $gateway !== null
-                ? $this->safeSend(fn () => $gateway->sendGroupMessage($session->group_jid, $announcement->body))
-                : ['ok' => false, 'message' => 'Gerbang belum dikonfigurasi.'];
+        foreach ($targets->values() as $i => $session) {
+            // Anti blokir: jeda acak antar grup dan batas kirim harian.
+            if ($i > 0 && $gateway !== null) {
+                Sleep::for(random_int(self::ANNOUNCE_PAUSE_MIN, self::ANNOUNCE_PAUSE_MAX))->seconds();
+            }
+            $sent = match (true) {
+                $gateway === null => ['ok' => false, 'message' => 'Gerbang belum dikonfigurasi.'],
+                ! $this->sendGuard->canAutoSend() => ['ok' => false, 'message' => 'Batas kirim harian bot tercapai.'],
+                default => $this->safeSend(fn () => $gateway->sendGroupMessage($session->group_jid, $announcement->body)),
+            };
             $results[] = ['group' => $session->displayGroupName(), 'ok' => $sent['ok'], 'message' => $sent['message']];
             if ($sent['ok']) {
                 $okCount++;
@@ -346,6 +390,9 @@ class WaGroupCommunityService
                 'meta' => ['delivered' => $sent['ok'], 'delivery_message' => $sent['message'], 'announcement_id' => $announcement->id],
             ]);
             $session->update(['last_message_preview' => Str::limit($announcement->body, 200), 'last_message_at' => now()]);
+            if ($sent['ok']) {
+                $this->sendGuard->afterSend();
+            }
         }
 
         $failed = $targets->isEmpty() || $okCount < $targets->count();

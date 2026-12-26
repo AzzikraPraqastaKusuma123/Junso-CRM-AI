@@ -11,6 +11,7 @@ use App\Services\Assistant\ActionService;
 use App\Services\Assistant\BriefingService;
 use App\Services\Assistant\FileService;
 use App\Services\Assistant\GeminiAssistant;
+use App\Services\Assistant\TopicGuard;
 use App\Services\AssistantService;
 use App\Services\CrmSettingsService;
 use App\Support\CleanText;
@@ -55,6 +56,11 @@ class AssistantController extends Controller
         $context = $validated['context'] ?? [];
         $history = $validated['history'] ?? [];
         $fileIds = $validated['attachments'] ?? [];
+
+        // Pertanyaan yang jelas di luar dasbor langsung ditolak, tanpa memanggil AI dan tanpa memakai token.
+        if ($fileIds === [] && TopicGuard::isOffTopic($validated['message'])) {
+            return response()->json(TopicGuard::refusal($user->userRole()));
+        }
 
         if ($ai->isConfigured()) {
             try {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'junso-crm-static-v40';
+const CACHE_NAME = 'junso-crm-static-v51';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
     OFFLINE_URL,
@@ -13,8 +13,7 @@ self.addEventListener('install', (event) => {
         caches
             .open(CACHE_NAME)
             .then((cache) => cache.addAll(STATIC_ASSETS))
-            .catch(() => undefined)
-            .then(() => self.skipWaiting()),
+            .catch(() => undefined),
     );
 });
 
@@ -131,6 +130,7 @@ self.addEventListener('push', (event) => {
                 body: data.body || '',
                 icon: '/icons/icon-192.png',
                 badge: '/icons/icon-192.png',
+                vibrate: [250, 120, 250],
                 tag: data.tag || undefined,
                 renotify: Boolean(data.tag),
                 data: { url, roomId: data.room_id || null },

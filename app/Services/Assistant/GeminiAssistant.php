@@ -943,6 +943,15 @@ class GeminiAssistant
             'usulkan_terima_pembayaran' => $this->presentProposal($this->store()->proposeAcceptPayment($user, (int) ($args['pesanan_id'] ?? 0)), 'Kartu terima pembayaran tampil di chat. Pembayaran baru diterima setelah pengguna menekan ACC.'),
             'usulkan_balasan_grup_wa' => $this->presentProposal($this->store()->proposeWaReply($user, (int) ($args['grup_id'] ?? 0), (string) ($args['isi'] ?? '')), 'Kartu balasan grup tampil di chat. Pesan baru terkirim setelah pengguna menekan ACC.'),
             'usulkan_pengumuman_grup_wa' => $this->presentProposal($this->store()->proposeWaAnnouncement($user, (string) ($args['isi'] ?? ''), (string) ($args['waktu'] ?? ''), isset($args['grup_id']) && (int) $args['grup_id'] > 0 ? (int) $args['grup_id'] : null), 'Kartu pengumuman tampil di chat. Pengumuman baru dijadwalkan setelah pengguna menekan ACC.'),
+            'baca_hasil_ai' => app(AiResultsReader::class)->read($user, (string) ($args['sumber'] ?? ''), (int) ($args['hari'] ?? 14)),
+            'diagnosa_views_konten' => $user->userRole() === UserRole::Administrator
+                ? throw new InvalidArgumentException('Diagnosa konten tidak tersedia untuk akun Administrator.')
+                : app(PlatformPlaybook::class)->diagnoseViews(
+                    (string) ($args['jenis'] ?? 'video'),
+                    (int) ($args['hari'] ?? 30),
+                    isset($args['akun']) && $args['akun'] !== 'semua' ? (string) $args['akun'] : null,
+                ),
+            'panduan_strategi_platform' => app(PlatformPlaybook::class)->guide((string) ($args['topik'] ?? '')),
             default => throw new InvalidArgumentException("Alat '{$name}' tidak dikenal."),
         };
     }
@@ -1328,7 +1337,13 @@ class GeminiAssistant
         ];
     }
 
+    /** System prompt sesuai peran, selalu ditutup dengan aturan batas topik dasbor. */
     private function systemPrompt(User $user, ?string $page, string $userQuery = ''): string
+    {
+        return $this->baseSystemPrompt($user, $page, $userQuery).TopicGuard::promptRule();
+    }
+
+    private function baseSystemPrompt(User $user, ?string $page, string $userQuery = ''): string
     {
         $role = $user->userRole();
         $now = now('Asia/Jakarta')->locale('id')->translatedFormat('l, j F Y H:i');
@@ -1538,6 +1553,42 @@ PROMPT;
             [
                 'name' => 'ringkasan_agen_ai_sop',
                 'description' => 'Menarik status dan hasil seluruh Agen AI SOP (Analisis Marketplace, Asisten Konten, QC dan Komplain) serta Tim AI Marketing (Raka-Cleo-Nara-Tara-Ari) beserta diagram corong produksi konten.',
+            ],
+            [
+                'name' => 'baca_hasil_ai',
+                'description' => 'Membaca hasil AI dan modul lain di CRM dalam satu pintu, tanpa menjalankan ulang AI-nya. Pilih sumber: '.implode(' ', array_map(fn (string $k, string $v): string => "{$k} = {$v}", array_keys(AiResultsReader::SOURCES), AiResultsReader::SOURCES)),
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'sumber' => ['type' => 'STRING', 'enum' => array_keys(AiResultsReader::SOURCES)],
+                        'hari' => ['type' => 'INTEGER', 'description' => 'Rentang hari 7 sampai 30, default 14. Dipakai rekap_host, operasional_affiliate, dan analitik_tiktok_shop.'],
+                    ],
+                    'required' => ['sumber'],
+                ],
+            ],
+            [
+                'name' => 'diagnosa_views_konten',
+                'description' => 'Diagnosa kenapa views video TikTok atau penonton LIVE naik atau turun dari data Junso sendiri: membandingkan seperempat teratas dan terbawah, jam posting terbaik, pilar, durasi, interaksi per 1.000 views, lama tonton LIVE. Pakai untuk pertanyaan boost views, FYP, video sepi, atau LIVE sepi.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'jenis' => ['type' => 'STRING', 'enum' => ['video', 'live']],
+                        'hari' => ['type' => 'INTEGER', 'description' => '7 sampai 90, default 30.'],
+                        'akun' => ['type' => 'STRING', 'enum' => ['semua', 'official', 'affiliate'], 'description' => 'Khusus video: akun resmi Junso, kreator affiliate, atau semua.'],
+                    ],
+                    'required' => ['jenis'],
+                ],
+            ],
+            [
+                'name' => 'panduan_strategi_platform',
+                'description' => 'Buku panduan strategi dan algoritma platform dari sumber resmi, dipisah antara fakta resmi dan praktik terbaik, beserta hal yang dilarang. Pakai bersama data Junso untuk pertanyaan algoritma, FYP, peringkat produk, atau strategi naik views.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'topik' => ['type' => 'STRING', 'enum' => PlatformPlaybook::TOPICS],
+                    ],
+                    'required' => ['topik'],
+                ],
             ],
         ] : [];
 

@@ -27,7 +27,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { VoiceInputButton } from "@/components/voice-input-button";
+import {
+    PULSE_BRIEFING_EVENT,
+    PULSE_NOT_EVENT,
+} from "@/hooks/use-realtime-pulse";
 import {
     AssistantBlockView,
     AssistantRichText,
@@ -404,19 +409,26 @@ export function AssistantWidget({
             () => {
                 if (!document.hidden) fetchBriefing();
             },
-            5 * 60 * 1000,
+            60 * 1000,
         );
 
         const onVis = () => {
             if (!document.hidden) fetchBriefing();
         };
+        const onRealtimePulse = () => {
+            if (!document.hidden) fetchBriefing();
+        };
         document.addEventListener("visibilitychange", onVis);
+        window.addEventListener(PULSE_NOT_EVENT, onRealtimePulse);
+        window.addEventListener(PULSE_BRIEFING_EVENT, onRealtimePulse);
 
         return () => {
             active = false;
             ctrl.abort();
             window.clearInterval(intervalId);
             document.removeEventListener("visibilitychange", onVis);
+            window.removeEventListener(PULSE_NOT_EVENT, onRealtimePulse);
+            window.removeEventListener(PULSE_BRIEFING_EVENT, onRealtimePulse);
         };
     }, [seenKey, feedSeenKey]);
 
@@ -844,7 +856,11 @@ export function AssistantWidget({
                     className={`group fixed z-40 items-center justify-center rounded-full border border-white/15 bg-navy p-[2px] text-white shadow-md transition-colors duration-150 hover:bg-navy-hover ${
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim")
-                            ? "hidden md:right-5 md:bottom-5 md:inline-flex md:h-11 md:w-11"
+                            ? `right-3.5 bottom-[4.85rem] inline-flex h-11 w-11 md:right-5 md:bottom-5 md:h-11 md:w-11 ${
+                                  fabTucked
+                                      ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
+                                      : ""
+                              }`
                             : `right-4 bottom-[5.25rem] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-12 md:w-12 ${
                                   fabTucked
                                       ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
@@ -1736,7 +1752,15 @@ function MessageView({
                 )}
 
                 <div className="rounded-[10px] border border-border-subtle/85 bg-surface px-3.5 py-3 shadow-2xs sm:rounded-tl-sm sm:px-4 sm:py-3.5">
-                    <AssistantRichText text={message.reply} />
+                    {message.kind === "live_content_update" ? (
+                        <AssistantBotMessage
+                            text={message.reply}
+                            collapseAfter={0}
+                            compact
+                        />
+                    ) : (
+                        <AssistantRichText text={message.reply} />
+                    )}
                 </div>
 
                 {(() => {

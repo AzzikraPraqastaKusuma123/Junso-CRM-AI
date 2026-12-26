@@ -41,6 +41,29 @@ class HandleInertiaRequests extends Middleware
 
     private static ?bool $tablesReady = null;
 
+    /** @var array<string, bool> */
+    private static array $schemaCache = [];
+
+    private function tableExists(string $table): bool
+    {
+        $key = 't:'.$table;
+        if (! app()->runningUnitTests() && array_key_exists($key, self::$schemaCache)) {
+            return self::$schemaCache[$key];
+        }
+
+        return self::$schemaCache[$key] = Schema::hasTable($table);
+    }
+
+    private function columnExists(string $table, string $column): bool
+    {
+        $key = 'c:'.$table.'.'.$column;
+        if (! app()->runningUnitTests() && array_key_exists($key, self::$schemaCache)) {
+            return self::$schemaCache[$key];
+        }
+
+        return self::$schemaCache[$key] = Schema::hasColumn($table, $column);
+    }
+
     public function version(Request $request): ?string
     {
         return parent::version($request);
@@ -85,6 +108,8 @@ class HandleInertiaRequests extends Middleware
                     'can_view_reports' => $role?->canViewFinancialReports() ?? false,
                     'can_manage_users' => $role?->canManageUsers() ?? false,
                     'can_manage_settings' => $role?->canManageSettings() ?? false,
+                    // Karyawan yang ditunjuk sebagai CS bot grup WA melihat menu Bot Grup WA.
+                    'wa_group_cs' => \App\Services\WaGroupStaff::isCs($user),
                     // Pusat Panduan: akun baru dijelaskan sekali, versi baru dijelaskan sekali ke semua akun.
                     'guide' => [
                         'welcome' => $user->guide_welcome_at === null,
@@ -138,17 +163,17 @@ class HandleInertiaRequests extends Middleware
                 $since24h = now()->subDay();
 
                 // Pekerjaan Tim AI Marketing yang perlu dicek oleh yang boleh mengendalikannya.
-                $aiAttention = fn (): int => Schema::hasTable('ai_marketing_jobs') && AiMarketingAccess::canRun($user)
+                $aiAttention = fn (): int => $this->tableExists('ai_marketing_jobs') && AiMarketingAccess::canRun($user)
                     ? AiMarketingJob::query()
                         ->whereIn('status', AiMarketingJob::ATTENTION_STATUSES)
                         ->when(! AiMarketingAccess::seesAll($user), fn ($q) => $q->where('created_by', $user->id))
                         ->count()
                     : 0;
 
-                $hasReadsTable = Schema::hasTable('daily_task_reads');
-                $hasSystemRoom = Schema::hasColumn('daily_tasks', 'is_system_room');
+                $hasReadsTable = $this->tableExists('daily_task_reads');
+                $hasSystemRoom = $this->columnExists('daily_tasks', 'is_system_room');
 
-                $unreadTeamUpdates = $hasSystemRoom && Schema::hasTable('daily_task_messages')
+                $unreadTeamUpdates = $hasSystemRoom && $this->tableExists('daily_task_messages')
                     ? DailyTaskMessage::query()
                         ->whereHas('task', fn ($tq) => $tq->where('is_system_room', true))
                         ->where('user_id', '!=', $user->id)
@@ -163,7 +188,7 @@ class HandleInertiaRequests extends Middleware
                         ->count()
                     : 0;
 
-                $webChatWaiting = Schema::hasTable('web_chat_sessions')
+                $webChatWaiting = $this->tableExists('web_chat_sessions')
                     ? WebChatSession::query()
                         ->where(fn ($q) => $q->where('needs_admin', true)->orWhere('unread_for_admin', '>', 0))
                         ->count()
@@ -177,16 +202,16 @@ class HandleInertiaRequests extends Middleware
                         'connectedChannels' => Channel::query()->where('is_active', true)->count(),
                         'failedSyncs24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
                         'failedLogins24h' => LoginAuditLog::query()->where('created_at', '>=', $since24h)->whereIn('event', ['captcha_failed', 'login_failed', 'locked_out'])->count(),
-                        'assistantReports' => Schema::hasTable('assistant_reports')
+                        'assistantReports' => $this->tableExists('assistant_reports')
                             ? AssistantReport::query()->where('status', 'open')->count()
                             : 0,
                         'accessRequests' => $this->hasPermissionTables()
                             ? AccessRequest::query()->where('status', 'pending')->count()
                             : 0,
-                        'passwordHelp' => Schema::hasTable('password_help_requests')
+                        'passwordHelp' => $this->tableExists('password_help_requests')
                             ? PasswordHelpRequest::query()->where('status', 'pending')->count()
                             : 0,
-                        'openSystemAlerts' => Schema::hasTable('system_alerts')
+                        'openSystemAlerts' => $this->tableExists('system_alerts')
                             ? SystemAlert::query()->open()->count()
                             : 0,
                         'aiAttention' => $aiAttention(),
@@ -328,7 +353,7 @@ class HandleInertiaRequests extends Middleware
                 if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {
                     return [];
                 }
-                if (! Schema::hasColumn('daily_tasks', 'room_kind')) {
+                if (! $this->columnExists('daily_tasks', 'room_kind')) {
                     return [];
                 }
 
@@ -352,7 +377,7 @@ class HandleInertiaRequests extends Middleware
                     return [];
                 }
 
-                $hasReadsTable = Schema::hasTable('daily_task_reads');
+                $hasReadsTable = $this->tableExists('daily_task_reads');
 
                 $withRelations = [
                     'creator:id,name,role,avatar_path,avatar_preset,updated_at',
@@ -406,7 +431,7 @@ class HandleInertiaRequests extends Middleware
                             ? 'Chat dan Tugas'
                             : $task->source_label;
 
-                        $isDirect = Schema::hasColumn('daily_tasks', 'room_kind')
+                        $isDirect = $this->columnExists('daily_tasks', 'room_kind')
                             && $task->room_kind === DailyTask::KIND_DIRECT;
                         $displayTitle = $isDirect
                             ? ($task->directPeerFor($user)?->name ?? $task->title)

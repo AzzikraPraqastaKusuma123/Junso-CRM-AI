@@ -188,11 +188,14 @@ class ReturnInspectionService
      */
     public function decide(ReturnInspection $inspection, string $condition, string $disposition, ?string $notes, User $actor): array
     {
-        if ($inspection->disposition !== 'pending') {
-            return ['ok' => false, 'message' => 'Retur ini sudah selesai diinspeksi sebelumnya.', 'inspection' => $inspection];
-        }
-
         return DB::transaction(function () use ($inspection, $condition, $disposition, $notes, $actor): array {
+            /** @var ReturnInspection $locked */
+            $locked = ReturnInspection::query()->lockForUpdate()->findOrFail($inspection->id);
+            if ($locked->disposition !== 'pending') {
+                return ['ok' => false, 'message' => 'Retur ini sudah selesai diinspeksi sebelumnya.', 'inspection' => $locked];
+            }
+            $inspection = $locked;
+
             $sku = $inspection->master_sku_id
                 ? MasterSku::query()->lockForUpdate()->find($inspection->master_sku_id)
                 : ($inspection->sku ? MasterSku::query()->lockForUpdate()->where('sku', $inspection->sku)->first() : null);

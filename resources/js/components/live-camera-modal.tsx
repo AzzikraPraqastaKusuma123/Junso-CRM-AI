@@ -302,7 +302,7 @@ export function LiveCameraModal({
                 }}
             />
 
-            <div className="flex h-[100dvh] w-full flex-col bg-slate-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-[12px] sm:border sm:border-white/15 sm:shadow-xl">
+            <div className="flex h-[100dvh] w-full flex-col bg-slate-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-y-auto sm:rounded-[12px] sm:border sm:border-white/15 sm:shadow-xl">
                 {/* Header Kamera */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                     <div className="flex items-center gap-2.5">
@@ -361,7 +361,7 @@ export function LiveCameraModal({
                 </div>
 
                 {/* Viewfinder / Preview */}
-                <div className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden bg-black sm:aspect-[4/3] sm:flex-none">
+                <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black sm:max-h-[55dvh] sm:aspect-[4/3] sm:flex-none">
                     {status === "preview" && capturedUrl ? (
                         <img
                             src={capturedUrl}
@@ -452,7 +452,7 @@ export function LiveCameraModal({
                 {/* Tombol Kontrol Bawah */}
                 <div className="pb-safe border-t border-white/10 bg-slate-950 px-4 py-3.5">
                     {status === "preview" ? (
-                        <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
                             <button
                                 type="button"
                                 onClick={() => {

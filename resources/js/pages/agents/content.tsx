@@ -276,7 +276,7 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                     {brief.status === "draf" && !canApprove && <span className="text-[11.5px] text-text-muted">Menunggu persetujuan</span>}
                     {brief.status === "disetujui" && (
                         <>
-                            <input type="datetime-local" className={`${field} w-48`} value={when} onChange={(e) => setWhen(e.target.value)} />
+                            <input type="datetime-local" className={`${field} w-full sm:w-48`} value={when} onChange={(e) => setWhen(e.target.value)} />
                             <button type="button" className={btn.secondary} disabled={!when} onClick={() => advance("terjadwal", { scheduled_at: when })}>
                                 Jadwalkan
                             </button>
@@ -284,7 +284,7 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                     )}
                     {brief.status === "terjadwal" && (
                         <>
-                            <input className={`${field} w-56`} placeholder="Tautan konten yang sudah tayang" value={url} onChange={(e) => setUrl(e.target.value)} />
+                            <input className={`${field} w-full sm:w-56`} placeholder="Tautan konten yang sudah tayang" value={url} onChange={(e) => setUrl(e.target.value)} />
                             <button type="button" className={btn.secondary} disabled={!url} onClick={() => advance("tayang", { posted_url: url })}>
                                 Tandai tayang
                             </button>

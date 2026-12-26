@@ -1710,7 +1710,7 @@ function ImagePicker({
                 <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface-muted">
                     {shown ? <img src={shown} alt={title} className="h-full w-full object-cover" /> : <ImageIcon className="h-5 w-5 text-text-muted" />}
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                     <input
                         type="file"
                         accept={accept}
@@ -1718,7 +1718,7 @@ function ImagePicker({
                             onFile(e.target.files?.[0] ?? null);
                             onRemove(false);
                         }}
-                        className="text-[14px] sm:text-[13px]"
+                        className="w-full max-w-full text-[14px] sm:text-[13px]"
                     />
                     {(currentUrl || file) && (
                         <label className="flex items-center gap-1.5 text-xs text-text-muted">

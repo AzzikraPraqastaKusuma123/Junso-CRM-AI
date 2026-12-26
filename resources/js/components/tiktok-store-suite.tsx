@@ -14,15 +14,22 @@ import {
     RefreshCw,
     RotateCcw,
     Save,
+    ShieldCheck,
     Sparkles,
     Video,
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { TikTokBuyerCsInbox } from "@/components/tiktok-buyer-cs-inbox";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
-export type StoreSuiteTabKey = "editor" | "analytics" | "returns" | "content";
+export type StoreSuiteTabKey =
+    | "cs"
+    | "editor"
+    | "analytics"
+    | "returns"
+    | "content";
 
 type ProductOption = {
     product_id: string;
@@ -177,6 +184,12 @@ const SUITE_TABS: Array<{
     icon: typeof FileText;
 }> = [
     {
+        key: "cs",
+        label: "Chat Pembeli TikTok",
+        shortLabel: "Chat Pembeli",
+        icon: MessageSquare,
+    },
+    {
         key: "editor",
         label: "Editor Produk dan AI",
         shortLabel: "Editor Produk",
@@ -249,6 +262,17 @@ export function TikTokStoreSuite({
     const [aiBusy, setAiBusy] = useState(false);
     const [aiCopy, setAiCopy] = useState<AiCopyResult | null>(null);
     const [savingProduct, setSavingProduct] = useState(false);
+    const [prodDiagLoading, setProdDiagLoading] = useState(false);
+    const [prodDiagnosis, setProdDiagnosis] = useState<{
+        quality_tier: string;
+        issues_count: number;
+        issues: Array<{
+            field: string;
+            code: string;
+            how_to_solve: string;
+            quality_tier: string;
+        }>;
+    } | null>(null);
 
     // Tab 2: Store & Product Analytics + AI Diagnosis
     const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(14);
@@ -257,12 +281,18 @@ export function TikTokStoreSuite({
     const [diagnosis, setDiagnosis] = useState<DiagnosisData | null>(null);
     const [diagnosing, setDiagnosing] = useState(false);
 
-    // Tab 3: Returns & Refunds -> QC
+    // Tab 3: Returns & Refunds -> QC + Approve/Reject Langsung
     const [returnDays, setReturnDays] = useState<30 | 90>(30);
     const [returns, setReturns] = useState<ReturnItem[]>([]);
     const [returnsLoading, setReturnsLoading] = useState(false);
     const [returnsMessage, setReturnsMessage] = useState<string | null>(null);
     const [syncingQc, setSyncingQc] = useState(false);
+    const [reviewingKey, setReviewingKey] = useState<string | null>(null);
+    const [rejectTargetKey, setRejectTargetKey] = useState<string | null>(null);
+    const [rejectReason, setRejectReason] = useState(
+        "seller_reject_apply_package_has_been_delivered",
+    );
+    const [rejectComment, setRejectComment] = useState("");
 
     // Tab 4: Creator Content & Pending Sample Reminders
     const [contentData, setContentData] = useState<CreatorContentData | null>(
@@ -310,6 +340,7 @@ export function TikTokStoreSuite({
         if (!pid) return;
         setDetailLoading(true);
         setAiCopy(null);
+        setProdDiagnosis(null);
         try {
             const res = await fetch(
                 `/tiktok-suite/products/${encodeURIComponent(pid)}`,
@@ -608,6 +639,92 @@ export function TikTokStoreSuite({
         }
     };
 
+    const handleDiagnoseProduct = async () => {
+        if (!selectedProductId || prodDiagLoading) return;
+        setProdDiagLoading(true);
+        try {
+            const res = await fetch(
+                `/tiktok-suite/products/${encodeURIComponent(selectedProductId)}/diagnose`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok && data.diagnosis) {
+                setProdDiagnosis(data.diagnosis);
+                flash(
+                    "success",
+                    data.message ?? "Diagnosa kualitas listing selesai.",
+                );
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal mendiagnosa produk TikTok.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat mendiagnosa produk.");
+        } finally {
+            setProdDiagLoading(false);
+        }
+    };
+
+    const handleReviewReturnOrCancel = async (
+        item: ReturnItem,
+        action: "approve" | "reject",
+    ) => {
+        const key = `${item.kind}-${item.external_id}`;
+        setReviewingKey(key);
+        try {
+            const url =
+                item.kind === "return"
+                    ? `/tiktok-suite/returns/${encodeURIComponent(item.external_id)}/review`
+                    : `/tiktok-suite/cancellations/${encodeURIComponent(item.external_id)}/review`;
+
+            const body: Record<string, string> = { action };
+            if (item.kind === "return") {
+                body.decision =
+                    action === "approve"
+                        ? item.return_type === "REFUND_ONLY"
+                            ? "APPROVE_REFUND"
+                            : "APPROVE_RETURN"
+                        : item.return_type === "REFUND_ONLY"
+                          ? "REJECT_REFUND"
+                          : "REJECT_RETURN";
+            }
+            if (action === "reject") {
+                body.reject_reason = rejectReason;
+                if (rejectComment.trim()) {
+                    body.comment = rejectComment.trim();
+                }
+            }
+
+            const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash("success", data.message ?? "Keputusan berhasil dikirim.");
+                setRejectTargetKey(null);
+                setRejectComment("");
+                await loadReturns(returnDays);
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal memproses keputusan di TikTok Shop.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat memproses keputusan.");
+        } finally {
+            setReviewingKey(null);
+        }
+    };
+
     return (
         <div className="border-t border-border-subtle bg-surface">
             {/* 4 Sub-Tab Header */}
@@ -669,6 +786,9 @@ export function TikTokStoreSuite({
                 </div>
             ) : (
                 <div className="p-5">
+                    {/* ================ 0. CHAT PEMBELI TIKTOK SHOP ================ */}
+                    {activeTab === "cs" && <TikTokBuyerCsInbox embedded />}
+
                     {/* ================ 1. EDITOR PRODUK + AI ================ */}
                     {activeTab === "editor" && (
                         <div className="space-y-4">
@@ -712,6 +832,21 @@ export function TikTokStoreSuite({
                                         className={`h-3.5 w-3.5 ${detailLoading ? "animate-spin" : ""}`}
                                     />
                                     Muat Detail
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => void handleDiagnoseProduct()}
+                                    disabled={
+                                        prodDiagLoading || !selectedProductId
+                                    }
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 text-xs font-semibold text-navy hover:bg-indigo-100 disabled:opacity-50"
+                                >
+                                    {prodDiagLoading ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <ShieldCheck className="h-3.5 w-3.5" />
+                                    )}
+                                    Diagnosa Kualitas Listing
                                 </button>
                                 {canManage && detail && (
                                     <button
@@ -882,6 +1017,91 @@ export function TikTokStoreSuite({
 
                                     {/* Panel Bantu Tulis AI */}
                                     <div className="space-y-3 rounded-xl border border-indigo-200/80 bg-indigo-50/30 p-4 lg:col-span-5">
+                                        {prodDiagnosis && (
+                                            <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3 text-xs">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+                                                        <ShieldCheck className="h-4 w-4 text-navy" />
+                                                        Kualitas Listing TikTok
+                                                    </span>
+                                                    <span
+                                                        className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                                            prodDiagnosis.quality_tier ===
+                                                            "GOOD"
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                : prodDiagnosis.quality_tier ===
+                                                                    "POOR"
+                                                                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                                                                  : "border-amber-200 bg-amber-50 text-amber-800"
+                                                        }`}
+                                                    >
+                                                        {
+                                                            prodDiagnosis.quality_tier
+                                                        }
+                                                    </span>
+                                                </div>
+                                                {prodDiagnosis.issues.length ===
+                                                0 ? (
+                                                    <p className="text-[11px] text-emerald-700">
+                                                        Judul, deskripsi, foto,
+                                                        dan kepatuhan BPOM
+                                                        produk ini sudah optimal.
+                                                    </p>
+                                                ) : (
+                                                    <>
+                                                        <ul className="space-y-1.5">
+                                                            {prodDiagnosis.issues.map(
+                                                                (iss, idx) => (
+                                                                    <li
+                                                                        key={
+                                                                            idx
+                                                                        }
+                                                                        className="rounded-lg border border-border-subtle bg-surface-muted/50 p-2 text-[11px]"
+                                                                    >
+                                                                        <span className="font-mono text-[10px] font-semibold text-navy">
+                                                                            {
+                                                                                iss.field
+                                                                            }
+                                                                        </span>
+                                                                        <p className="mt-0.5 text-text-primary">
+                                                                            {
+                                                                                iss.how_to_solve
+                                                                            }
+                                                                        </p>
+                                                                    </li>
+                                                                ),
+                                                            )}
+                                                        </ul>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setAiFocusNotes(
+                                                                    prodDiagnosis.issues
+                                                                        .map(
+                                                                            (
+                                                                                i,
+                                                                            ) =>
+                                                                                i.how_to_solve,
+                                                                        )
+                                                                        .join(
+                                                                            " ",
+                                                                        )
+                                                                        .slice(
+                                                                            0,
+                                                                            400,
+                                                                        ),
+                                                                );
+                                                            }}
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-navy hover:bg-indigo-50"
+                                                        >
+                                                            <Sparkles className="h-3 w-3" />
+                                                            Masukkan Temuan ke
+                                                            Fokus AI
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
                                         <div className="flex items-center gap-2">
                                             <Sparkles className="h-4 w-4 text-navy" />
                                             <h3 className="text-xs font-semibold text-navy">
@@ -1451,15 +1671,151 @@ export function TikTokStoreSuite({
                                                     )}
                                                 </p>
                                             </div>
-                                            {canViewFinancials &&
-                                                item.refund_amount !== null &&
-                                                item.refund_amount > 0 && (
-                                                    <p className="text-xs font-bold text-navy tabular-nums">
-                                                        {formatRupiahCompact(
-                                                            item.refund_amount,
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {canViewFinancials &&
+                                                    item.refund_amount !==
+                                                        null &&
+                                                    item.refund_amount > 0 && (
+                                                        <p className="text-xs font-bold text-navy tabular-nums">
+                                                            {formatRupiahCompact(
+                                                                item.refund_amount,
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                {canManage &&
+                                                    ![
+                                                        "COMPLETED",
+                                                        "CANCELLED",
+                                                        "CLOSED",
+                                                        "RETURN_OR_REFUND_REQUEST_COMPLETE",
+                                                        "CANCELLATION_REQUEST_COMPLETE",
+                                                    ].includes(item.status) && (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    reviewingKey ===
+                                                                    `${item.kind}-${item.external_id}`
+                                                                }
+                                                                onClick={() =>
+                                                                    void handleReviewReturnOrCancel(
+                                                                        item,
+                                                                        "approve",
+                                                                    )
+                                                                }
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                                                            >
+                                                                <Check className="h-3 w-3" />
+                                                                Setujui
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    reviewingKey ===
+                                                                    `${item.kind}-${item.external_id}`
+                                                                }
+                                                                onClick={() => {
+                                                                    const k = `${item.kind}-${item.external_id}`;
+                                                                    setRejectTargetKey(
+                                                                        rejectTargetKey ===
+                                                                            k
+                                                                            ? null
+                                                                            : k,
+                                                                    );
+                                                                    setRejectReason(
+                                                                        item.kind ===
+                                                                            "return"
+                                                                            ? "seller_reject_apply_package_has_been_delivered"
+                                                                            : "seller_reject_apply_package_has_been_packed",
+                                                                    );
+                                                                }}
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                                            >
+                                                                <X className="h-3 w-3" />
+                                                                Tolak
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                            </div>
+                                            {rejectTargetKey ===
+                                                `${item.kind}-${item.external_id}` && (
+                                                <div className="mt-2.5 flex w-full flex-wrap items-center gap-2 border-t border-border-subtle pt-2.5">
+                                                    <select
+                                                        value={rejectReason}
+                                                        onChange={(e) =>
+                                                            setRejectReason(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                    >
+                                                        {item.kind ===
+                                                        "return" ? (
+                                                            <>
+                                                                <option value="seller_reject_apply_package_has_been_delivered">
+                                                                    Paket sudah
+                                                                    diterima
+                                                                    sesuai
+                                                                    pesanan
+                                                                </option>
+                                                                <option value="seller_reject_apply_product_not_eligible">
+                                                                    Produk sudah
+                                                                    dibuka /
+                                                                    tidak
+                                                                    memenuhi
+                                                                    syarat retur
+                                                                </option>
+                                                                <option value="seller_reject_apply_buyer_fault">
+                                                                    Kesalahan
+                                                                    pemesanan
+                                                                    pembeli
+                                                                </option>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <option value="seller_reject_apply_package_has_been_packed">
+                                                                    Paket sudah
+                                                                    dikemas dan
+                                                                    siap serah
+                                                                    kurir
+                                                                </option>
+                                                                <option value="seller_reject_apply_package_has_been_shipped">
+                                                                    Paket sudah
+                                                                    dikirim ke
+                                                                    kurir
+                                                                </option>
+                                                            </>
                                                         )}
-                                                    </p>
-                                                )}
+                                                    </select>
+                                                    <input
+                                                        type="text"
+                                                        value={rejectComment}
+                                                        onChange={(e) =>
+                                                            setRejectComment(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Catatan bukti untuk TikTok Shop (opsional)"
+                                                        className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            reviewingKey ===
+                                                            `${item.kind}-${item.external_id}`
+                                                        }
+                                                        onClick={() =>
+                                                            void handleReviewReturnOrCancel(
+                                                                item,
+                                                                "reject",
+                                                            )
+                                                        }
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                                                    >
+                                                        Konfirmasi Tolak
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
@@ -1515,7 +1871,7 @@ export function TikTokStoreSuite({
                                 </div>
                             ) : contentData ? (
                                 <>
-                                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                                         <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3">
                                             <p className="text-[10px] font-semibold text-rose-700">
                                                 Belum Upload Video

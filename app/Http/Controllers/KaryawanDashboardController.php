@@ -146,22 +146,35 @@ class KaryawanDashboardController extends Controller
 
         $todayWibStart = now('Asia/Jakarta')->startOfDay()->utc();
 
+        $opsOrderAgg = DB::table('omnichannel_orders')
+            ->where('status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
+            ->selectRaw(
+                'channel_id, COUNT(*) AS orders_count, SUM(CASE WHEN status_unified = ? THEN 1 ELSE 0 END) AS ready_count',
+                [UnifiedOrderStatus::ReadyToShip->value]
+            )
+            ->groupBy('channel_id')
+            ->get()
+            ->keyBy('channel_id');
+
+        $opsUnitsAgg = DB::table('omnichannel_order_items')
+            ->join('omnichannel_orders', 'omnichannel_orders.id', '=', 'omnichannel_order_items.omnichannel_order_id')
+            ->where('omnichannel_orders.status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
+            ->selectRaw('omnichannel_orders.channel_id AS channel_id, COALESCE(SUM(omnichannel_order_items.qty), 0) AS units_count')
+            ->groupBy('omnichannel_orders.channel_id')
+            ->pluck('units_count', 'channel_id');
+
         $channelOpsSummary = Channel::query()
             ->orderBy('id')
             ->get()
-            ->map(function (Channel $ch): array {
-                $orders = OmnichannelOrder::query()
-                    ->with('items:id,omnichannel_order_id,qty')
-                    ->where('channel_id', $ch->id)
-                    ->where('status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
-                    ->get();
+            ->map(function (Channel $ch) use ($opsOrderAgg, $opsUnitsAgg): array {
+                $row = $opsOrderAgg->get($ch->id);
 
                 return [
                     'code' => $ch->code->value,
                     'label' => $ch->code->label(),
-                    'orders_count' => $orders->count(),
-                    'ready_count' => $orders->where('status_unified', UnifiedOrderStatus::ReadyToShip)->count(),
-                    'units_count' => (int) $orders->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty')),
+                    'orders_count' => (int) ($row->orders_count ?? 0),
+                    'ready_count' => (int) ($row->ready_count ?? 0),
+                    'units_count' => (int) ($opsUnitsAgg[$ch->id] ?? 0),
                 ];
             })
             ->values()

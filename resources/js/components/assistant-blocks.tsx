@@ -992,20 +992,20 @@ function AssistantLineChart({
 
     return (
         <BlockShell title={block.title} badge={`${pts.length} titik data`}>
-            <div className="mb-3.5 grid grid-cols-3 divide-x divide-border-subtle border-b border-border-subtle pb-3 text-[12px]">
-                <div className="pr-3">
+            <div className="mb-3.5 grid grid-cols-1 divide-y divide-border-subtle border-b border-border-subtle pb-3 text-[12px] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <div className="pb-2 sm:pr-3 sm:pb-0">
                     <p className="text-text-muted">Total</p>
                     <p className="mt-0.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(total, block.unit)}
                     </p>
                 </div>
-                <div className="px-3">
+                <div className="py-2 sm:px-3 sm:py-0">
                     <p className="text-text-muted">Rata-rata</p>
                     <p className="mt-0.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(Math.round(avg), block.unit)}
                     </p>
                 </div>
-                <div className="pl-3">
+                <div className="pt-2 sm:pt-0 sm:pl-3">
                     <p className="truncate text-text-muted">Terakhir ({last.label})</p>
                     <p className="mt-0.5 flex flex-wrap items-baseline gap-1.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(last.value, block.unit)}

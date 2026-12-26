@@ -263,7 +263,7 @@ function Connections({ connections, platforms, isAdmin, threads, publishHere }: 
                         <li key={n}>{n}</li>
                     ))}
                 {isAdmin && !threads.configured && (
-                    <li>Untuk Threads, isi THREADS_APP_ID dan THREADS_APP_SECRET di file .env server, lalu tekan Sambungkan Threads.</li>
+                    <li>Untuk Threads, isi Threads App ID dan Threads App Secret di Pengaturan API (/settings), simpan, lalu tekan Sambungkan Threads.</li>
                 )}
             </ul>
         </div>
@@ -711,7 +711,7 @@ function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: nu
 
             {editable ? (
                 <div className="mt-2 space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div>
                             <label className={label}>Tanggal</label>
                             <input type="date" className={field} value={form.data.date} onChange={(e) => form.setData("date", e.target.value)} />

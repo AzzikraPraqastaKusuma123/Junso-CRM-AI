@@ -1400,7 +1400,7 @@ function CreatePromotionModal({
                     <label className="mb-1.5 block text-xs font-semibold text-text-primary">
                         Tipe Potongan Harga
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         {[
                             { key: "percentage", label: "Diskon Persen (%)" },
                             { key: "fixed_price", label: "Harga Khusus (Rp)" },
@@ -1431,11 +1431,11 @@ function CreatePromotionModal({
 
                 {promoType === "percentage" && (
                     <div>
-                        <div className="mb-1 flex items-center justify-between">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                             <label className="text-xs font-semibold text-text-primary">
                                 Persentase Diskon (%)
                             </label>
-                            <div className="flex gap-1">
+                            <div className="flex flex-wrap gap-1">
                                 {[5, 10, 15, 20, 30].map((pct) => (
                                     <button
                                         key={pct}

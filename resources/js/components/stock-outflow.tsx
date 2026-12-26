@@ -120,7 +120,7 @@ export function StockOutflowSection({
             </div>
 
             <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-                <div className="grid grid-cols-3 gap-2 @4xl:grid-cols-1">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 @4xl:grid-cols-1">
                     <Stat
                         label="Menunggu dikemas"
                         value={`${num(data.totals.waiting_orders)} pesanan`}

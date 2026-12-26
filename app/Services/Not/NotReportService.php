@@ -236,7 +236,8 @@ class NotReportService
                 $lines = [
                     "Konten Baru Tayang · {$p->label()}".$this->at($p->published_at),
                     '"'.$title.'"'.$fromDraft,
-                    "Analisis Konten: Konten baru tayang di {$p->label()} — pantau jangkauan, komentar awal, dan klik profil dalam 2 jam pertama.",
+                    "Analisis Konten: Konten baru tayang di {$p->label()} — 2 jam pertama sangat menentukan keluasan distribusi organik awal.",
+                    "Saran Aksi: Sematkan komentar pemancing diskusi, pantau klik profil, dan balas komentar penonton maksimal dalam 15 menit.",
                 ];
                 if ($p->post_url) {
                     $lines[] = "Link Konten: {$p->post_url}";
@@ -263,7 +264,8 @@ class NotReportService
                 $lines = [
                     ucfirst($b->format)." Baru Tayang · {$b->label()}".$this->at($b->published_at),
                     '"'.$title.'"',
-                    "Analisis Konten: ".ucfirst($b->format)." baru tayang di {$b->label()} — pantau respon penonton dan balas komentar awal.",
+                    'Analisis Konten: '.ucfirst($b->format)." baru tayang di {$b->label()} — pantau lonjakan interaksi pada 2 jam pertama.",
+                    'Saran Aksi: Balas komentar penonton dengan cepat dan sematkan ajakan diskusi singkat di kolom komentar.',
                 ];
                 if ($b->post_url) {
                     $lines[] = "Link Konten: {$b->post_url}";
@@ -903,6 +905,18 @@ class NotReportService
         $liveOrders30 = (int) $sessions30->sum('orders_count');
         $avgLiveViews30 = $sessions30->count() > 0 ? (int) round($liveViews30 / $sessions30->count()) : 0;
         $ordersPer1k = $liveViews30 > 0 ? round($liveOrders30 / $liveViews30 * 1000, 1) : null;
+        $watchRows30 = $sessions30->filter(fn (LiveSession $s): bool => (int) $s->avg_watch_seconds > 0);
+        $enterRows30 = $sessions30->filter(fn (LiveSession $s): bool => (float) $s->enter_room_rate_pct > 0);
+        $ctrRows30 = $sessions30->filter(fn (LiveSession $s): bool => (float) $s->ctr_pct > 0);
+        $ctorRows30 = $sessions30->filter(fn (LiveSession $s): bool => (float) $s->click_to_order_pct > 0 || (float) $s->ctor_sku_pct > 0);
+        $avgWatchSec30 = $watchRows30->isNotEmpty() ? (int) round((float) $watchRows30->avg('avg_watch_seconds')) : null;
+        $avgEnterRate30 = $enterRows30->isNotEmpty() ? round((float) $enterRows30->avg('enter_room_rate_pct'), 1) : null;
+        $avgLiveCtr30 = $ctrRows30->isNotEmpty() ? round((float) $ctrRows30->avg('ctr_pct'), 1) : null;
+        $avgLiveCtor30 = $ctorRows30->isNotEmpty() ? round((float) $ctorRows30->avg(fn (LiveSession $s): float => max((float) $s->click_to_order_pct, (float) $s->ctor_sku_pct)), 1) : null;
+        $liveAtc7 = (int) $sessions7->sum('add_to_cart_count');
+        $liveClicks7 = (int) $sessions7->sum('product_clicks');
+        $tiktokLive30 = $sessions30->filter(fn (LiveSession $s): bool => strtolower((string) $s->platform) !== 'shopee')->count();
+        $shopeeLive30 = $sessions30->filter(fn (LiveSession $s): bool => strtolower((string) $s->platform) === 'shopee')->count();
 
         $bestHostGroup = $sessions30->groupBy('host_name')->map(fn ($g, string $host): array => [
             'host' => $host,
@@ -932,13 +946,22 @@ class NotReportService
             'likes' => (int) $latestLive->likes_count,
             'orders' => (int) $latestLive->orders_count,
             'units' => (int) $latestLive->units_sold,
+            'avg_watch_seconds' => (int) $latestLive->avg_watch_seconds,
+            'enter_room_rate_pct' => $latestLive->enter_room_rate_pct !== null ? round((float) $latestLive->enter_room_rate_pct, 1) : null,
+            'ctr_pct' => $latestLive->ctr_pct !== null ? round((float) $latestLive->ctr_pct, 1) : null,
+            'atc' => (int) $latestLive->add_to_cart_count,
+            'clicks' => (int) $latestLive->product_clicks,
         ] : null;
 
         $liveAnalysisNote = match (true) {
-            $liveNow !== [] => 'Sesi LIVE sedang berlangsung — pantau puncak penonton, dorong interaksi komentar, dan sematkan produk terlaris berkala.',
-            $sessions30->isEmpty() => 'Belum ada sesi LIVE selesai dalam 30 hari terakhir. Jadwalkan LIVE rutin agar trafik dan konversi keranjang meningkat.',
-            $ordersPer1k !== null && $ordersPer1k < 2.0 && $avgLiveViews30 >= 200 => 'Trafik LIVE sudah masuk (rata-rata '.$this->num($avgLiveViews30).' view/sesi), namun konversi masih '.$ordersPer1k.' order per 1.000 view. Perkuat demo produk, promo bundling, dan CTA keranjang tiap 5 menit.',
-            $bestHostGroup !== null && $bestHourGroup !== null => "Jam terkuat {$bestHourGroup['slot']} dengan host teratas {$bestHostGroup['host']} (rata-rata ".$this->num($bestHostGroup['avg_views']).' view/sesi). Pertahankan jadwal di jam ramai ini.',
+            $liveNow !== [] => 'Sesi LIVE sedang berlangsung — jaga tempo interaksi komentar tiap 2 menit, lakukan demo tekstur produk yang nyata, dan sematkan produk unggulan bergantian.',
+            $sessions30->isEmpty() => 'Belum ada sesi LIVE selesai dalam 30 hari terakhir. Jadwalkan LIVE rutin minimal 3 kali seminggu di jam istirahat atau malam agar trafik keranjang terbentuk.',
+            $avgEnterRate30 !== null && $avgEnterRate30 < 3.0 && $sessions30->count() >= 2 => 'Rata-rata Enter Room Rate masih '.number_format($avgEnterRate30, 1, ',', '.').'% — banyak calon penonton melewati sampul LIVE. Rapikan tampilan visual depan, teks penawaran yang jelas di frame, dan pembukaan host yang langsung menunjuk masalah kulit atau rambut pria.',
+            $avgWatchSec30 !== null && $avgWatchSec30 < 40 && $sessions30->count() >= 2 => 'Penonton cepat keluar (rata-rata tonton '.$avgWatchSec30.' dtk). Ubah 10 menit pembuka dengan demo langsung hasil pemakaian yang wajar dan ajukan pertanyaan singkat ke penonton baru.',
+            $ordersPer1k !== null && $ordersPer1k < 2.0 && $avgLiveViews30 >= 200 => 'Trafik LIVE sudah masuk (rata-rata '.$this->num($avgLiveViews30).' view/sesi), namun konversi masih '.number_format($ordersPer1k, 1, ',', '.').' order per 1.000 view. Fokus perbaiki cara host mengarahkan ke keranjang (bandingkan masalah vs solusi produk, cek stok varian favorit, dan sebutkan promo aktif tiap 5 menit).',
+            $bestHostGroup !== null && $bestHourGroup !== null => "Jam paling produktif ada di {$bestHourGroup['slot']} bersama host {$bestHostGroup['host']} (rata-rata ".$this->num($bestHostGroup['avg_views']).' view/sesi'
+                .($avgLiveCtr30 !== null ? ', CTR '.number_format($avgLiveCtr30, 1, ',', '.').'%' : '')
+                .'). Kunci jadwal utama di slot ini dan ulangi urutan pin produk yang paling banyak dipesan.',
             default => 'Rata-rata '.$this->num($avgLiveViews30).' view per sesi LIVE dalam 30 hari terakhir ('.$sessions7->count().' sesi di 7 hari terakhir).',
         };
 
@@ -961,19 +984,58 @@ class NotReportService
         $erPct30 = $contentViews30 > 0 ? round($eng30 / $contentViews30 * 100, 1) : 0.0;
         $contentOrders7 = (int) $posts7->sum('orders_count');
         $contentUnits7 = (int) $posts7->sum('units_sold');
+        $contentClicks7 = (int) $posts7->sum('product_clicks');
+        $contentClicks30 = (int) $posts30->sum('product_clicks');
+        $commerceViews30 = (int) $posts30->filter(fn (ContentPost $c): bool => in_array(strtolower((string) $c->platform), ['tiktok', 'shopee'], true))->sum('views');
+        $avgContentCtr30 = $commerceViews30 > 0 && $contentClicks30 > 0
+            ? round($contentClicks30 / $commerceViews30 * 100, 2)
+            : null;
+        $ramaiSepiCount = $posts30->filter(function (ContentPost $c) use ($avgContentViews30): bool {
+            $plat = strtolower((string) $c->platform);
+
+            return in_array($plat, ['tiktok', 'shopee'], true)
+                && (int) $c->views >= max(500, $avgContentViews30)
+                && (int) $c->orders_count === 0;
+        })->count();
+
+        $platformBreakdown = $posts30
+            ->groupBy(fn (ContentPost $c): string => strtolower((string) ($c->platform ?: 'tiktok')))
+            ->map(function ($g, string $platKey): array {
+                $v = (int) $g->sum('views');
+                $e = (int) $g->sum('likes') + (int) $g->sum('comments') + (int) $g->sum('shares');
+
+                return [
+                    'key' => $platKey,
+                    'platform' => $this->platform($platKey),
+                    'posts' => $g->count(),
+                    'views' => $v,
+                    'er_pct' => $v > 0 ? round($e / $v * 100, 1) : 0.0,
+                    'orders' => (int) $g->sum('orders_count'),
+                ];
+            })
+            ->sortByDesc('views')
+            ->values()
+            ->all();
 
         $bestPillar = $posts30->groupBy(fn (ContentPost $c): string => (string) ($c->pillar ?: 'lainnya'))
             ->map(fn ($g, string $p): array => [
                 'pillar' => ContentPost::pillarLabel($p),
                 'posts' => $g->count(),
                 'avg_views' => (int) round((float) $g->avg('views')),
+                'orders' => (int) $g->sum('orders_count'),
             ])->sortByDesc('avg_views')->first();
 
         /** @var ContentPost|null $topPost */
         $topPost = $posts30->sortByDesc('views')->first();
-        $mapPost = function (ContentPost $c): array {
+        $mapPost = function (ContentPost $c) use ($avgContentViews30): array {
             $v = (int) $c->views;
             $eng = (int) $c->likes + (int) $c->comments + (int) $c->shares;
+            $er = $v > 0 ? round($eng / $v * 100, 1) : 0.0;
+            $clicks = (int) $c->product_clicks;
+            $ctr = $c->ctr_pct !== null && (float) $c->ctr_pct > 0
+                ? round((float) $c->ctr_pct, 1)
+                : ($v > 0 && $clicks > 0 ? round($clicks / $v * 100, 1) : null);
+            $status = $this->classifyContentStatus($c, $avgContentViews30, $er);
 
             return [
                 'id' => $c->id,
@@ -985,17 +1047,21 @@ class NotReportService
                 'likes' => (int) $c->likes,
                 'comments' => (int) $c->comments,
                 'shares' => (int) $c->shares,
-                'er_pct' => $v > 0 ? round($eng / $v * 100, 1) : 0.0,
+                'er_pct' => $er,
+                'clicks' => $clicks,
+                'ctr_pct' => $ctr,
                 'orders' => (int) $c->orders_count,
+                'status_label' => $status['label'],
                 'posted_label' => $c->posted_at?->copy()->timezone(self::TZ)->locale('id')->translatedFormat('j M · H.i').' WIB',
             ];
         };
 
         $contentAnalysisNote = match (true) {
-            $posts30->isEmpty() => 'Belum ada data konten resmi dalam 30 hari terakhir. Unggah konten konsisten agar analisis hook dan pilar dapat dibaca.',
-            $erPct30 >= 4.0 && $bestPillar !== null => "Interaksi konten sehat (ER {$erPct30}%). Pilar terkuat adalah {$bestPillar['pillar']} (rata-rata ".$this->num($bestPillar['avg_views']).' view) — perbanyak variasi hook dari pilar ini.',
-            $contentViews30 > 0 && $erPct30 < 2.0 => "Rata-rata {$this->num($avgContentViews30)} view/video namun engagement masih rendah (ER {$erPct30}%). Perkuat hook 3 detik pertama, pertanyaan di akhir video, dan balasan komentar awal.",
-            $bestPillar !== null => "Pilar terbaik 30 hari adalah {$bestPillar['pillar']} (rata-rata ".$this->num($bestPillar['avg_views'])." view, ER {$erPct30}%). Tingkatkan frekuensi upload konsisten.",
+            $posts30->isEmpty() => 'Belum ada data konten resmi dalam 30 hari terakhir. Unggah konten rutin agar pola hook, pilar pemenang, dan konversi keranjang bisa dibaca.',
+            $ramaiSepiCount >= 2 && $contentOrders7 === 0 => "Ada {$ramaiSepiCount} konten dengan jangkauan di atas rata-rata tetapi belum menghasilkan pesanan — hook awal sudah menarik perhatian, namun jembatan ke produk dan ajakan cek keranjang belum tegas. Perkuat demo pemakaian dan pin komentar etalase.",
+            $erPct30 >= 4.0 && $bestPillar !== null => "Respon audiens sehat (ER ".number_format($erPct30, 1, ',', '.')."%). Pilar {$bestPillar['pillar']} paling menarik perhatian (rata-rata ".$this->num($bestPillar['avg_views']).' view) — buat 2 variasi hook baru dari sudut pandang masalah kulit/rambut yang sama dan balas komentar teratas dengan video lanjutan.',
+            $contentViews30 > 0 && $erPct30 < 2.0 => "Rata-rata {$this->num($avgContentViews30)} view/video namun interaksi masih tipis (ER ".number_format($erPct30, 1, ',', '.').'%). Ganti 3 detik pembuka agar langsung menunjukkan situasi nyata pria sehari-hari, lalu tutup dengan satu pertanyaan sederhana untuk memancing komentar.',
+            $bestPillar !== null => "Pilar terkuat 30 hari adalah {$bestPillar['pillar']} (rata-rata ".$this->num($bestPillar['avg_views']).' view, ER '.number_format($erPct30, 1, ',', '.').'%). Jaga ritme upload lintas TikTok dan Meta sambil uji ulang angle yang paling banyak dikomentari.',
             default => "Tercatat {$posts7->count()} konten baru di 7 hari terakhir dengan total ".$this->num($contentViews7).' view.',
         };
 
@@ -1005,9 +1071,17 @@ class NotReportService
             'live' => [
                 'sessions_7d' => $sessions7->count(),
                 'sessions_30d' => $sessions30->count(),
+                'tiktok_sessions_30d' => $tiktokLive30,
+                'shopee_sessions_30d' => $shopeeLive30,
                 'total_views_7d' => $liveViews7,
                 'avg_views_30d' => $avgLiveViews30,
                 'peak_max_30d' => (int) ($sessions30->max('peak_viewers') ?? 0),
+                'avg_enter_room_rate_pct' => $avgEnterRate30,
+                'avg_watch_seconds' => $avgWatchSec30,
+                'avg_ctr_pct' => $avgLiveCtr30,
+                'avg_ctor_pct' => $avgLiveCtor30,
+                'total_clicks_7d' => $liveClicks7,
+                'total_atc_7d' => $liveAtc7,
                 'orders_7d' => $liveOrders7,
                 'units_7d' => $liveUnits7,
                 'orders_per_1000' => $ordersPer1k,
@@ -1026,9 +1100,13 @@ class NotReportService
                 'total_comments_7d' => $comments7,
                 'total_shares_7d' => $shares7,
                 'engagement_rate_pct' => $erPct30,
+                'clicks_7d' => $contentClicks7,
+                'avg_ctr_pct' => $avgContentCtr30,
                 'orders_7d' => $contentOrders7,
                 'units_7d' => $contentUnits7,
+                'ramai_sepi_count' => $ramaiSepiCount,
                 'best_pillar' => $bestPillar['pillar'] ?? null,
+                'platform_breakdown' => $platformBreakdown,
                 'top_post' => $topPost !== null ? $mapPost($topPost) : null,
                 'recent_posts' => $posts30->take(3)->map($mapPost)->values()->all(),
                 'analysis_note' => $contentAnalysisNote,
@@ -1037,12 +1115,60 @@ class NotReportService
     }
 
     /**
-     * Susun baris data metrik dan analisis singkat untuk satu konten video (tanpa angka rupiah/omzet).
+     * Klasifikasi kualitas satu konten ala Head of Marketing JUNSO (membedakan platform commerce vs Meta).
+     *
+     * @return array{code: string, label: string}
+     */
+    private function classifyContentStatus(ContentPost $c, int $avg30, float $er): array
+    {
+        $plat = strtolower((string) $c->platform);
+        $isCommerce = in_array($plat, ['tiktok', 'shopee'], true);
+        $views = (int) $c->views;
+        $orders = (int) $c->orders_count;
+        $clicks = (int) $c->product_clicks;
+        $comments = (int) $c->comments;
+        $shares = (int) $c->shares;
+        $eng = (int) $c->likes + $comments + $shares;
+
+        if ($views === 0 && $eng === 0) {
+            return ['code' => 'new', 'label' => 'Baru Tayang'];
+        }
+
+        $aboveAvg = $avg30 > 0 ? $views >= (int) round($avg30 * 1.2) : $views >= 1000;
+        $belowAvg = $avg30 > 0 ? $views <= (int) round($avg30 * 0.75) : false;
+
+        if ($isCommerce && $orders > 0 && ($aboveAvg || $orders >= 3)) {
+            return ['code' => 'star', 'label' => 'Konten Bintang'];
+        }
+        if ($isCommerce && $orders > 0) {
+            return ['code' => 'converting', 'label' => 'Konversi Efisien'];
+        }
+        if ($isCommerce && $orders === 0 && ($aboveAvg || $clicks >= 15) && $views >= 500) {
+            return ['code' => 'viral_no_buy', 'label' => 'Ramai Tapi Sepi Beli'];
+        }
+        if ($er >= 4.0 || ($comments + $shares) >= 15) {
+            return ['code' => 'warm', 'label' => 'Interaksi Hangat'];
+        }
+        if ($aboveAvg) {
+            return ['code' => 'reach', 'label' => 'Jangkauan Luas'];
+        }
+        if ($belowAvg && $er < 2.5) {
+            return ['code' => 'weak_hook', 'label' => 'Perlu Uji Hook Baru'];
+        }
+
+        return ['code' => 'steady', 'label' => 'Performa Stabil'];
+    }
+
+    /**
+     * Susun baris data metrik, klasifikasi, diagnosis manusiawi, dan saran aksi untuk satu konten video (tanpa rupiah/omzet).
      *
      * @return list<string>
      */
     private function buildContentAnalysisLines(ContentPost $c, bool $includeBaselineAlways = false): array
     {
+        $platKey = strtolower((string) $c->platform);
+        $platLabel = $this->platform($platKey);
+        $isCommerce = in_array($platKey, ['tiktok', 'shopee'], true);
         $pillar = ContentPost::pillarLabel((string) ($c->pillar ?: 'lainnya'));
         $views = (int) $c->views;
         $likes = (int) $c->likes;
@@ -1052,89 +1178,241 @@ class NotReportService
         $units = (int) $c->units_sold;
         $clicks = (int) $c->product_clicks;
         $durationSec = (int) $c->duration_seconds;
+        $eng = $likes + $comments + $shares;
+        $er = $views > 0 ? round($eng / $views * 100, 1) : 0.0;
+        $ctr = $c->ctr_pct !== null && (float) $c->ctr_pct > 0
+            ? round((float) $c->ctr_pct, 1)
+            : ($views > 0 && $clicks > 0 ? round($clicks / $views * 100, 1) : null);
+        $clickCvr = $clicks > 0 && $orders > 0 ? round($orders / $clicks * 100, 1) : null;
+
+        $avgPlatformQuery = ContentPost::query()
+            ->official()
+            ->whereKeyNot($c->id)
+            ->where('platform', $platKey)
+            ->where('posted_at', '>=', now()->subDays(30))
+            ->where('views', '>', 0);
+        $avg30 = (clone $avgPlatformQuery)->count() >= 2
+            ? (int) round((float) $avgPlatformQuery->avg('views'))
+            : (int) round((float) ContentPost::query()
+                ->official()
+                ->whereKeyNot($c->id)
+                ->where('posted_at', '>=', now()->subDays(30))
+                ->where('views', '>', 0)
+                ->avg('views'));
+
+        $status = $this->classifyContentStatus($c, $avg30, $er);
 
         $metaParts = ["Pilar: {$pillar}"];
         if ($durationSec > 0) {
             $metaParts[] = 'Durasi: '.($durationSec >= 60 ? intdiv($durationSec, 60).' mnt '.($durationSec % 60).' dtk' : $durationSec.' dtk');
         }
+        $metaParts[] = "Status: {$status['label']}";
 
         $lines = [implode(' · ', $metaParts)];
 
-        if ($views > 0 || $likes > 0 || $comments > 0 || $shares > 0 || $includeBaselineAlways) {
-            $eng = $likes + $comments + $shares;
-            $er = $views > 0 ? round($eng / $views * 100, 1) : 0.0;
-            $statLine = 'Data Konten: '.$this->num($views).' view · '.$this->num($likes).' like · '.$this->num($comments).' komen · '.$this->num($shares).' share (ER '.number_format($er, 1, ',', '.').'%)';
-            if ($clicks > 0 || $orders > 0) {
-                $statLine .= ' · '.($clicks > 0 ? $this->num($clicks).' klik produk, ' : '').$this->num($orders).' pesanan ('.$this->num($units).' pcs)';
-            }
-            $lines[] = $statLine;
+        if ($views > 0 || $eng > 0 || $includeBaselineAlways) {
+            $diffPct = ($avg30 > 0 && $views > 0) ? (int) round(($views - $avg30) / $avg30 * 100) : null;
+            $cmpShort = $diffPct !== null
+                ? ($diffPct >= 0 ? " (+{$diffPct}% vs rata-rata)" : " ({$diffPct}% vs rata-rata)")
+                : '';
 
-            $avgPlatformQuery = ContentPost::query()
-                ->official()
-                ->whereKeyNot($c->id)
-                ->where('platform', strtolower((string) $c->platform))
-                ->where('posted_at', '>=', now()->subDays(30))
-                ->where('views', '>', 0);
-            $avg30 = (clone $avgPlatformQuery)->count() >= 2
-                ? (int) round((float) $avgPlatformQuery->avg('views'))
-                : (int) round((float) ContentPost::query()
-                    ->official()
-                    ->whereKeyNot($c->id)
-                    ->where('posted_at', '>=', now()->subDays(30))
-                    ->where('views', '>', 0)
-                    ->avg('views'));
-
-            if ($avg30 > 0 && $views > 0) {
-                $diffPct = (int) round(($views - $avg30) / $avg30 * 100);
-                $cmp = $diffPct >= 0 ? "+{$diffPct}% di atas rata-rata 30 hari ({$this->num($avg30)} view)" : "{$diffPct}% di bawah rata-rata 30 hari ({$this->num($avg30)} view)";
-                $note = $diffPct >= 20
-                    ? "Analisis Konten: Performa kuat ({$cmp}) dengan ER ".number_format($er, 1, ',', '.').'%. Balas komentar aktif dan siapkan konten turunan dari hook ini.'
-                    : ($er >= 4.0
-                        ? "Analisis Konten: Interaksi bagus (ER ".number_format($er, 1, ',', '.')."%), jangkauan {$cmp}. Dorong share/komentar atau uji ulang jam tayang."
-                        : "Analisis Konten: Jangkauan {$cmp}, ER ".number_format($er, 1, ',', '.').'%. Evaluasi 3 detik pembuka (hook), caption, dan CTA komentar.');
-                $lines[] = $note;
-            } elseif ($views > 0) {
-                $lines[] = $er >= 4.0
-                    ? 'Analisis Konten: Respon awal positif (ER '.number_format($er, 1, ',', '.').'%). Pertahankan tempo dan balas komentar penonton.'
-                    : 'Analisis Konten: Konten sudah ditonton '.$this->num($views).' kali (ER '.number_format($er, 1, ',', '.').'%). Dorong interaksi komentar dan pantau klik profil/keranjang.';
-            } elseif ($eng > 0) {
-                $lines[] = 'Analisis Konten: Sudah mencatat '.$this->num($eng).' interaksi awal ('.$this->num($likes).' like, '.$this->num($comments).' komen, '.$this->num($shares).' share). Balas komentar aktif untuk memperluas jangkauan organik.';
+            $statParts = [
+                $this->num($views)." view{$cmpShort}",
+                $this->num($likes).' like',
+                $this->num($comments).' komen',
+                $this->num($shares).' share',
+                'ER '.number_format($er, 1, ',', '.').'%',
+            ];
+            if ($clicks > 0) {
+                $statParts[] = $this->num($clicks).' klik produk'.($ctr !== null ? ' (CTR '.number_format($ctr, 1, ',', '.').'%)' : '');
             }
+            if ($orders > 0 || $units > 0) {
+                $orderChunk = $this->num($orders).' pesanan ('.$this->num($units).' pcs)';
+                if ($clickCvr !== null) {
+                    $orderChunk .= ' · CVR klik '.number_format($clickCvr, 1, ',', '.').'%';
+                }
+                $statParts[] = $orderChunk;
+            }
+            $lines[] = 'Data Konten: '.implode(' · ', $statParts);
+
+            $cmpFull = $diffPct !== null
+                ? ($diffPct >= 0
+                    ? "+{$diffPct}% di atas rata-rata 30 hari ({$this->num($avg30)} view)"
+                    : "{$diffPct}% di bawah rata-rata 30 hari ({$this->num($avg30)} view)")
+                : null;
+
+            // Diagnosis manusiawi berbasis posisi funnel konten & karakter platform.
+            [$diagnosis, $action] = match ($status['code']) {
+                'star' => [
+                    'Kombinasi hook dan penyampaian produk bekerja sangat baik'.($cmpFull ? " ({$cmpFull})" : '').' — konten ini bukan cuma ramai ditonton, tetapi langsung mendorong '.$this->num($orders).' pesanan ('.$this->num($units).' pcs)'
+                        .($clickCvr !== null ? ' dengan CVR klik '.number_format($clickCvr, 1, ',', '.').'%' : '').'.',
+                    'Buat 2 variasi lanjutan memakai sudut pandang pembuka yang sama (ubah adegan 3 detik awal saja), lalu balas komentar pembeli teratas memakai video balasan agar jangkauan terus bergulir.',
+                ],
+                'converting' => [
+                    'Konversi efisien: meski jangkauan '.($cmpFull ?? 'masih bertumbuh').', audiens yang menonton langsung percaya dan menghasilkan '.$this->num($orders).' pesanan ('.$this->num($units).' pcs). Pesan produk sudah tepat sasaran.',
+                    'Pertahankan struktur penjelasan produk di tengah video, lalu uji 2 hook pembuka lebih tajam untuk menarik penonton lebih luas atau pertimbangkan dorongan promosi bila stok SKU aman.',
+                ],
+                'viral_no_buy' => [
+                    'Konten ramai ditonton'.($cmpFull ? " ({$cmpFull})" : '').($clicks > 0 ? " dan menghasilkan {$this->num($clicks)} klik produk" : '').', namun belum berubah menjadi pesanan. Pembukaan video sudah menarik, tetapi penonton belum cukup yakin saat melihat produk atau penawarannya.',
+                    $clicks > 0
+                        ? 'Cek ulasan, stok varian, dan kejelasan cara pakai di halaman produk, lalu sematkan komentar yang menjawab keraguan utama pembeli (misalnya jenis kulit yang cocok dan urutan pakai).'
+                        : 'Tambahkan demo pemakaian nyata di pertengahan video (bukan hanya di akhir), pastikan tautan keranjang aktif, dan akhiri dengan ajakan jelas untuk mengecek varian sesuai kondisi kulit/rambut.',
+                ],
+                'warm' => [
+                    ($isCommerce
+                        ? 'Penonton menyukai topik ini (ER '.number_format($er, 1, ',', '.').'%'.($cmpFull ? ", jangkauan {$cmpFull}" : '').')'
+                            .($comments === 0 && $shares === 0 ? ', tetapi komentar dan share masih 0 sehingga dorongan organik tertahan.' : '.')
+                        : "Respon audiens {$platLabel} hangat (ER ".number_format($er, 1, ',', '.').'%'.($cmpFull ? ", {$cmpFull}" : '').', '.$this->num($comments).' komentar dan '.$this->num($shares).' share) — sangat sehat untuk membangun kedekatan merek dan edukasi.'),
+                    $comments > 0
+                        ? 'Balas seluruh komentar dalam 2 jam pertama dengan bahasa santai dan pakai pertanyaan paling sering muncul sebagai ide konten berikutnya.'
+                        : 'Sematkan satu komentar pemancing diskusi (misalnya menanyakan rutinitas atau keluhan kulit penonton) untuk menggerakkan kolom komentar dan memperpanjang distribusi organik.',
+                ],
+                'reach' => [
+                    'Jangkauan melampaui rata-rata'.($cmpFull ? " ({$cmpFull})" : '').', namun interaksi masih '.number_format($er, 1, ',', '.').'% — penonton sempat berhenti menonton tapi belum terdorong menekan like, komentar, atau share.',
+                    'Evaluasi bagian tengah sampai akhir video: percepat tempo potongan gambar tiap 2–3 detik dan selipkan satu alasan konkret kenapa video ini layak disimpan atau dibagikan.',
+                ],
+                'weak_hook' => [
+                    'Jangkauan '.($cmpFull ?? 'masih rendah').' dengan ER '.number_format($er, 1, ',', '.').'% — sebagian besar penonton kemungkinan langsung menggeser layar di 3 detik pembuka sebelum pesan inti tersampaikan.',
+                    'Ulangi topik yang sama minggu depan dengan 3 detik awal yang langsung memperlihatkan masalah harian pria (kulit berminyak, jerawat, atau rambut cepat lepek) disertai teks layar besar yang mudah terbaca tanpa suara.',
+                ],
+                default => [
+                    $views > 0
+                        ? 'Performa berjalan stabil'.($cmpFull ? " ({$cmpFull})" : '').' dengan ER '.number_format($er, 1, ',', '.').'%'
+                            .($comments === 0 ? '; komentar masih kosong sehingga sinyal diskusi belum terbentuk.' : '.')
+                        : 'Sudah mencatat '.$this->num($eng).' interaksi awal ('.$this->num($likes).' like, '.$this->num($comments).' komen, '.$this->num($shares).' share).',
+                    $isCommerce
+                        ? 'Pantau kenaikan view di 24 jam pertama, balas komentar yang masuk cepat, dan pastikan produk yang tampil di video sudah disematkan di keranjang.'
+                        : "Balas komentar awal di {$platLabel} dan dorong interaksi lewat pertanyaan singkat di caption agar distribusi organik makin panjang.",
+                ],
+            };
+
+            $lines[] = 'Analisis Konten: '.$diagnosis;
+            $lines[] = 'Saran Aksi: '.$action;
         } else {
-            $lines[] = 'Analisis Konten: Video baru tayang — pantau lonjakan 2 jam pertama, pin komentar ajakan diskusi, dan pastikan keranjang produk terpasang.';
+            $lines[] = "Analisis Konten: Video baru tayang di {$platLabel} — 2 jam pertama sangat menentukan apakah distribusi awal meluas.";
+            $lines[] = $isCommerce
+                ? 'Saran Aksi: Pastikan keranjang produk sudah terpasang rapi, sematkan komentar pemancing pertanyaan, dan balas setiap komentar baru maksimal dalam 15 menit.'
+                : "Saran Aksi: Sematkan komentar pertama di {$platLabel} untuk memancing diskusi dan pantau respon 2 jam awal.";
         }
 
         return $lines;
     }
 
     /**
-     * Susun baris data konversi dan analisis singkat untuk sesi LIVE selesai (tanpa rupiah/omzet).
+     * Susun baris data funnel resmi, sumber trafik, produk pin, diagnosis manusiawi, dan saran aksi untuk sesi LIVE selesai (tanpa rupiah/omzet).
      *
      * @return list<string>
      */
     private function buildLiveAnalysisLines(LiveSession $l): array
     {
         $views = (int) ($l->views_total > 0 ? $l->views_total : $l->viewers_total);
+        $impressions = (int) $l->live_impressions;
+        $enterRate = $l->enter_room_rate_pct !== null && (float) $l->enter_room_rate_pct > 0 ? round((float) $l->enter_room_rate_pct, 1) : null;
+        $avgWatch = (int) $l->avg_watch_seconds;
+        $engaged = (int) $l->engaged_viewers;
+        $over1m = $l->over_1m_view_rate_pct !== null && (float) $l->over_1m_view_rate_pct > 0 ? round((float) $l->over_1m_view_rate_pct, 1) : null;
+        $comments = (int) $l->comments_count;
+        $clicks = (int) $l->product_clicks;
+        $ctr = $l->ctr_pct !== null && (float) $l->ctr_pct > 0
+            ? round((float) $l->ctr_pct, 1)
+            : ($views > 0 && $clicks > 0 ? round($clicks / $views * 100, 1) : null);
+        $atc = (int) $l->add_to_cart_count;
         $orders = (int) $l->orders_count;
         $units = (int) $l->units_sold;
-        $clicks = (int) $l->product_clicks;
-        $avgWatch = (int) $l->avg_watch_seconds;
+        $ctor = max((float) ($l->click_to_order_pct ?? 0), (float) ($l->ctor_sku_pct ?? 0));
+        if ($ctor <= 0 && $clicks > 0 && $orders > 0) {
+            $ctor = round($orders / $clicks * 100, 1);
+        }
         $per1k = $views > 0 ? round($orders / $views * 1000, 1) : null;
+        $durationMin = max(1, $l->durationMinutes());
+        $ordersPerHour = $orders > 0 ? round($orders / ($durationMin / 60), 1) : 0.0;
 
         $extras = [];
+        if ($impressions > 0) {
+            $extras[] = 'Impresi '.$this->num($impressions).($enterRate !== null ? ' (Enter '.number_format($enterRate, 1, ',', '.').'%)' : '');
+        } elseif ($enterRate !== null) {
+            $extras[] = 'Enter Rate '.number_format($enterRate, 1, ',', '.').'%';
+        }
         if ($avgWatch > 0) {
-            $extras[] = 'Rata-rata tonton '.($avgWatch >= 60 ? intdiv($avgWatch, 60).' mnt '.($avgWatch % 60).' dtk' : $avgWatch.' dtk');
+            $extras[] = 'Tonton '.($avgWatch >= 60 ? intdiv($avgWatch, 60).' mnt '.($avgWatch % 60).' dtk' : $avgWatch.' dtk')
+                .($over1m !== null ? ' (>1 mnt '.number_format($over1m, 1, ',', '.').'%)' : '');
+        }
+        if ($engaged > 0) {
+            $extras[] = 'Engaged '.$this->num($engaged);
+        }
+        if ($comments > 0) {
+            $extras[] = 'Komen '.$this->num($comments);
         }
         if ($clicks > 0) {
-            $extras[] = 'Klik produk '.$this->num($clicks).($l->ctr_pct ? ' (CTR '.number_format((float) $l->ctr_pct, 1, ',', '.').'%)' : '');
+            $extras[] = 'Klik produk '.$this->num($clicks).($ctr !== null ? ' (CTR '.number_format($ctr, 1, ',', '.').'%)' : '');
+        }
+        if ($atc > 0) {
+            $extras[] = 'ATC '.$this->num($atc);
         }
         if ($orders > 0 || $units > 0) {
-            $extras[] = 'Pesanan '.$this->num($orders).' ('.$this->num($units).' pcs)'.($per1k !== null ? ' · '.number_format($per1k, 1, ',', '.').' order/1.000 view' : '');
+            $orderText = 'Pesanan '.$this->num($orders).' ('.$this->num($units).' pcs)';
+            if ($ctor > 0) {
+                $orderText .= ' · CTOR '.number_format($ctor, 1, ',', '.').'%';
+            }
+            if ($per1k !== null) {
+                $orderText .= ' · '.number_format($per1k, 1, ',', '.').' order/1.000 view';
+            }
+            $extras[] = $orderText;
         }
 
         $lines = [];
         if ($extras !== []) {
             $lines[] = 'Data LIVE: '.implode(' · ', $extras);
+        }
+
+        // Sumber trafik terkuat (tanpa angka rupiah).
+        $sources = is_array($l->traffic_sources_json) ? $l->traffic_sources_json : [];
+        if ($sources !== []) {
+            usort($sources, fn ($a, $b) => (float) ($b['views_pct'] ?? $b['views'] ?? 0) <=> (float) ($a['views_pct'] ?? $a['views'] ?? 0));
+            $topSrc = $sources[0] ?? null;
+            if (is_array($topSrc) && ! empty($topSrc['channel'])) {
+                $srcName = (string) $topSrc['channel'];
+                $vPct = isset($topSrc['views_pct']) && (float) $topSrc['views_pct'] > 0
+                    ? number_format((float) $topSrc['views_pct'], 1, ',', '.').'% penonton'
+                    : (isset($topSrc['views']) && (int) $topSrc['views'] > 0 ? $this->num((int) $topSrc['views']).' view' : '');
+                $srcSummary = trim($srcName.($vPct !== '' ? " ({$vPct})" : ''));
+                // Deteksi kanal dengan impresi tinggi tetapi sedikit yang masuk ruang LIVE.
+                $leakSrc = collect($sources)->first(fn ($s): bool => is_array($s)
+                    && (float) ($s['impressions_pct'] ?? 0) >= 25.0
+                    && (float) ($s['views_pct'] ?? 0) > 0
+                    && (float) ($s['views_pct'] ?? 0) <= 10.0);
+                if (is_array($leakSrc) && ! empty($leakSrc['channel']) && $leakSrc['channel'] !== $srcName) {
+                    $srcSummary .= ' · Peluang besar di '.$leakSrc['channel'].' (impresi '.number_format((float) $leakSrc['impressions_pct'], 0, ',', '.').'%, masuk baru '.number_format((float) $leakSrc['views_pct'], 1, ',', '.').'%)';
+                }
+                $lines[] = 'Sumber Trafik: '.$srcSummary;
+            }
+        }
+
+        // Ringkasan Produk Pin: pemenang order vs diklik tapi belum beli (tanpa angka rupiah).
+        $pinned = is_array($l->pinned_products_json) ? $l->pinned_products_json : [];
+        if ($pinned !== []) {
+            $byOrder = $pinned;
+            usort($byOrder, fn ($a, $b) => (int) ($b['orders'] ?? $b['units'] ?? 0) <=> (int) ($a['orders'] ?? $a['units'] ?? 0));
+            $bestProd = $byOrder[0] ?? null;
+            $prodNotes = [];
+            if (is_array($bestProd) && ! empty($bestProd['name']) && (int) ($bestProd['orders'] ?? $bestProd['units'] ?? 0) > 0) {
+                $pName = Str::limit((string) $bestProd['name'], 42);
+                $pOrd = (int) ($bestProd['orders'] ?? 0);
+                $pUnits = (int) ($bestProd['units'] ?? $pOrd);
+                $pCtr = isset($bestProd['ctr_pct']) && (float) $bestProd['ctr_pct'] > 0
+                    ? ', CTR '.number_format((float) $bestProd['ctr_pct'], 1, ',', '.').'%'
+                    : '';
+                $prodNotes[] = "Terlaris: {$pName} ({$this->num($pOrd)} order / {$this->num($pUnits)} pcs{$pCtr})";
+            }
+            $clickedNoBuy = collect($pinned)->first(fn ($p): bool => is_array($p)
+                && (int) ($p['clicks'] ?? 0) >= 5
+                && (int) ($p['orders'] ?? 0) === 0);
+            if (is_array($clickedNoBuy) && ! empty($clickedNoBuy['name'])) {
+                $prodNotes[] = 'Diklik tapi belum beli: '.Str::limit((string) $clickedNoBuy['name'], 38).' ('.$this->num((int) $clickedNoBuy['clicks']).' klik, 0 order)';
+            }
+            if ($prodNotes !== []) {
+                $lines[] = 'Produk Pin: '.implode(' · ', $prodNotes);
+            }
         }
 
         $avg30 = (int) round((float) LiveSession::query()
@@ -1144,20 +1422,48 @@ class NotReportService
             ->where('started_at', '>=', now()->subDays(30))
             ->avg(DB::raw('CASE WHEN views_total > 0 THEN views_total ELSE viewers_total END')));
 
-        if ($avg30 > 0 && $views > 0) {
-            $diffPct = (int) round(($views - $avg30) / $avg30 * 100);
-            $cmp = $diffPct >= 0 ? "+{$diffPct}% di atas rata-rata 30 hari ({$this->num($avg30)} view)" : "{$diffPct}% di bawah rata-rata 30 hari ({$this->num($avg30)} view)";
-            $advice = $orders === 0 && $views >= 300
-                ? 'Trafik masuk tetapi belum ada konversi order — evaluasi promo flash, demo pemakaian, dan pengingat keranjang kuning.'
-                : ($diffPct >= 15
-                    ? 'Sesi di atas rata-rata — catat jam tayang dan susunan produk sesi ini sebagai pola siaran berikutnya.'
-                    : 'Evaluasi hook pembuka 10 menit pertama dan konsistensi interaksi host dengan komentar penonton.');
-            $lines[] = "Analisis LIVE: {$cmp}. {$advice}";
-        } elseif ($views > 0) {
-            $lines[] = $orders > 0
-                ? 'Analisis LIVE: Sesi menghasilkan '.$this->num($orders).' pesanan dari '.$this->num($views).' penonton. Catat produk yang paling sering ditanyakan penonton.'
-                : 'Analisis LIVE: Sesi menjangkau '.$this->num($views).' penonton. Dorong CTA keranjang dan promo terbatas di sesi berikutnya untuk konversi.';
-        }
+        $diffPct = ($avg30 > 0 && $views > 0) ? (int) round(($views - $avg30) / $avg30 * 100) : null;
+        $cmp = $diffPct !== null
+            ? ($diffPct >= 0 ? "+{$diffPct}% di atas rata-rata 30 hari ({$this->num($avg30)} view)" : "{$diffPct}% di bawah rata-rata 30 hari ({$this->num($avg30)} view)")
+            : null;
+
+        // Diagnosis kebocoran funnel LIVE ala Live Commerce Lead manusia.
+        [$diagnosis, $action] = match (true) {
+            $enterRate !== null && $enterRate < 3.0 && $impressions >= 1000 => [
+                ($cmp ? "Jangkauan {$cmp}. " : '').'Kebocoran terbesar ada di pintu masuk: Enter Room Rate baru '.number_format($enterRate, 1, ',', '.').'% dari '.$this->num($impressions).' impresi — banyak orang melihat cuplikan LIVE tapi belum tertarik masuk.',
+                'Perjelas visual meja produk dan banner promo singkat di layar, lalu mulai tiap 3 menit dengan kalimat pembuka yang langsung menyapa masalah kulit/rambut penonton yang baru lewat.',
+            ],
+            $avgWatch > 0 && $avgWatch < 40 && $views >= 200 => [
+                ($cmp ? "Jangkauan {$cmp}. " : '').'Penonton sudah mau masuk tapi cepat pergi (rata-rata tonton '.$avgWatch.' dtk). Tempo awal kurang menahan perhatian sebelum produk sempat dijelaskan.',
+                'Lakukan demo langsung di kamera (tekstur atau cara pakai nyata) setiap 5 menit dan panggil penonton yang baru bergabung untuk mengetik keluhan kulit mereka di kolom komentar.',
+            ],
+            ($clicks >= 15 || $atc >= 10) && ($orders === 0 || ($ctor > 0 && $ctor < 4.0)) => [
+                ($cmp ? "Jangkauan {$cmp}. " : '').'Minat klik sudah ada ('.$this->num($clicks).' klik produk'.($atc > 0 ? ", {$this->num($atc)} ATC" : '').'), tetapi konversi ke pesanan masih tipis ('.$this->num($orders).' order). Penonton tertarik tapi ragu saat akan checkout.',
+                'Jelaskan ulang kecocokan produk untuk kulit berminyak/berjerawat secara wajar, cek kelengkapan varian stok dan voucher aktif, lalu buat penawaran paket hemat yang jelas sebelum timer berakhir.',
+            ],
+            $views >= 300 && $orders === 0 => [
+                ($cmp ? "Jangkauan {$cmp}. " : '').'Trafik masuk ('.$this->num($views).' penonton) namun belum menghasilkan pesanan — jembatan dari obrolan host ke etalase produk masih terlalu halus.',
+                'Sematkan satu produk utama sejak menit ke-5, tunjukkan kemasan dekat kamera, dan arahkan jelas nomor etalase tiap 5 menit dengan penjelasan manfaat yang mudah dipahami.',
+            ],
+            $orders > 0 && (($diffPct !== null && $diffPct >= 15) || ($per1k !== null && $per1k >= 4.0)) => [
+                ($cmp ? "Sesi kuat ({$cmp}). " : 'Sesi berjalan kuat. ').'Menghasilkan '.$this->num($orders).' pesanan ('.$this->num($units).' pcs, sekitar '.number_format($ordersPerHour, 1, ',', '.').' order/jam)'.($ctor > 0 ? ' dengan CTOR '.number_format($ctor, 1, ',', '.').'%' : '').'.',
+                'Catat jam siaran, urutan produk pin, dan kalimat demo host pada sesi ini untuk dijadikan standar jadwal LIVE berikutnya.',
+            ],
+            $views > 0 => [
+                ($cmp ? "Jangkauan {$cmp}. " : 'Sesi menjangkau '.$this->num($views).' penonton. ')
+                    .($orders > 0
+                        ? 'Menghasilkan '.$this->num($orders).' pesanan ('.$this->num($units).' pcs).'
+                        : 'Dorong interaksi komentar lebih awal agar sinyal ruang LIVE naik dan audiens mau cek keranjang.'),
+                'Evaluasi 10 menit pembuka sesi ini, jaga konsistensi interaksi host dengan komentar, dan siapkan 1 produk pancingan utama di etalase nomor 1.',
+            ],
+            default => [
+                'Data metrik sesi LIVE masih menunggu pembaruan penuh dari platform.',
+                'Tunggu sinkron otomatis berikutnya atau cek detail lengkapnya di menu LIVE dan Konten.',
+            ],
+        };
+
+        $lines[] = 'Analisis LIVE: '.$diagnosis;
+        $lines[] = 'Saran Aksi: '.$action;
 
         return $lines;
     }

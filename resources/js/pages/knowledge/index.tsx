@@ -78,13 +78,13 @@ export default function KnowledgeIndex({ entries, categories }: Props) {
                     title={`Daftar pengetahuan (${entries.length})`}
                     subtitle="Contoh isi: jam operasional, ongkir dan lama kirim, cara retur, cara daftar Skin Club, SOP balas komplain."
                     action={
-                        <label className="relative block" data-tour="knowledge-search">
+                        <label className="relative block w-full sm:w-auto" data-tour="knowledge-search">
                             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-text-muted" />
                             <input
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
                                 placeholder="Cari judul atau isi"
-                                className={`${field} w-56 pl-8`}
+                                className={`${field} w-full pl-8 sm:w-56`}
                             />
                         </label>
                     }

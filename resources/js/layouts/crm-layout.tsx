@@ -57,11 +57,19 @@ import {
     ActivityToast,
     useActivityFeed,
 } from "@/components/activity-feed";
+import { OPEN_ASSISTANT_EVENT } from "@/components/assistant-blocks";
 import { AssistantWidget } from "@/components/assistant-widget";
 import { CommandPalette } from "@/components/command-palette";
 import { PageTourButton } from "@/components/page-tour";
+import { AppNotifMute } from "@/components/app-notif-mute";
+import { WebPushNotificationControl } from "@/components/web-push-control";
 import { SearchResults, useGlobalSearch } from "@/components/global-search";
 import { useLiveSync } from "@/hooks/use-live-sync";
+import {
+    PULSE_ALERT_EVENT,
+    PULSE_NOT_EVENT,
+    useRealtimePulse,
+} from "@/hooks/use-realtime-pulse";
 import type { AdminAlertsSummary, SharedProps } from "@/types";
 
 type NavItem = {
@@ -318,8 +326,108 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const user = props.auth.user;
     const role = user?.role ?? "karyawan";
     const homePath = user?.home_path ?? "/karyawan";
+    const {
+        updatePending,
+        checkingUpdate,
+        updateCheckNote,
+        checkForUpdatesNow,
+    } = useRealtimePulse(Boolean(user));
+    const [notToast, setNotToast] = useState<{
+        id: string;
+        title: string;
+        body: string;
+        url: string;
+        section: string;
+    } | null>(null);
+    const notCursorRef = useRef<{ afterMsg: number; afterTask: number } | null>(
+        null,
+    );
     const [liveAdminAlerts, setLiveAdminAlerts] =
         useState<AdminAlertsSummary | null>(props.adminAlerts ?? null);
+
+    // Popup banner real-time di browser saat pesan NOT / Asisten Junso baru masuk di luar halaman NOT.
+    useEffect(() => {
+        if (!user || typeof window === "undefined") {
+            return;
+        }
+        const isAndroidApk = Boolean(
+            (window as unknown as { JunsoAndroid?: unknown }).JunsoAndroid ||
+                navigator.userAgent.includes("JunsoNotAndroid"),
+        );
+        if (isAndroidApk) {
+            return;
+        }
+
+        let cancelled = false;
+        const syncNotFeed = async (notify: boolean) => {
+            try {
+                const cursor = notCursorRef.current;
+                const query = cursor
+                    ? `?after_msg=${cursor.afterMsg}&after_task=${cursor.afterTask}`
+                    : "";
+                const res = await fetch(`/not-app/notifications${query}`, {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                if (!res.ok || cancelled) return;
+                const data = (await res.json()) as {
+                    after_msg?: number;
+                    after_task?: number;
+                    items?: Array<{
+                        id?: string;
+                        title?: string;
+                        body?: string;
+                        url?: string;
+                        section?: string;
+                    }>;
+                };
+                if (
+                    typeof data.after_msg === "number" &&
+                    typeof data.after_task === "number"
+                ) {
+                    notCursorRef.current = {
+                        afterMsg: data.after_msg,
+                        afterTask: data.after_task,
+                    };
+                }
+                const onNotPage =
+                    url.startsWith("/tasks") || url.startsWith("/update-tim");
+                if (
+                    notify &&
+                    !onNotPage &&
+                    Array.isArray(data.items) &&
+                    data.items.length > 0
+                ) {
+                    const last = data.items[data.items.length - 1];
+                    const cleanUrl = (last.url || "/tasks").replace(
+                        /[?&]app=not\b/,
+                        "",
+                    );
+                    setNotToast({
+                        id: String(last.id ?? Date.now()),
+                        title: String(last.title ?? "NOT Junso"),
+                        body: String(last.body ?? "Ada pesan baru."),
+                        url: cleanUrl || "/tasks",
+                        section: String(last.section ?? "NOT"),
+                    });
+                    if (soundEnabled) playAlertChime();
+                    window.setTimeout(() => setNotToast(null), 7000);
+                }
+            } catch {
+                // Abaikan error jaringan sesaat.
+            }
+        };
+
+        if (notCursorRef.current === null) {
+            void syncNotFeed(false);
+        }
+        const onNotPulse = () => void syncNotFeed(true);
+        window.addEventListener(PULSE_NOT_EVENT, onNotPulse);
+        return () => {
+            cancelled = true;
+            window.removeEventListener(PULSE_NOT_EVENT, onNotPulse);
+        };
+    }, [user, url, soundEnabled]);
 
     useEffect(() => {
         setLiveAdminAlerts(props.adminAlerts ?? null);
@@ -361,9 +469,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             }
         };
 
+        const onAlertPulse = () => void poll();
+        window.addEventListener(PULSE_ALERT_EVENT, onAlertPulse);
         const timer = window.setInterval(poll, 30_000);
         return () => {
             cancelled = true;
+            window.removeEventListener(PULSE_ALERT_EVENT, onAlertPulse);
             window.clearInterval(timer);
         };
     }, [role]);
@@ -432,8 +543,16 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         };
     }, []);
 
-    const handleApplySwUpdate = () => {
-        swWaitingReg?.waiting?.postMessage({ type: "SKIP_WAITING" });
+    const handleApplySwUpdate = async () => {
+        try {
+            swWaitingReg?.waiting?.postMessage({ type: "SKIP_WAITING" });
+            if ("serviceWorker" in navigator) {
+                const reg = await navigator.serviceWorker.getRegistration();
+                reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
+            }
+        } catch {
+            // Lanjutkan reload agar aset terbaru langsung dimuat.
+        }
         window.location.reload();
     };
 
@@ -537,6 +656,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             shortLabel: "Form",
             href: "/affiliates/forms",
             icon: FileSpreadsheet,
+        };
+        const affiliateAutoChat: NavItem = {
+            label: "Auto-Chat Kreator",
+            shortLabel: "Auto-Chat",
+            href: "/affiliates/auto-chat",
+            icon: Sparkles,
         };
         const stok: NavItem = {
             label: "Stok Gudang",
@@ -698,6 +823,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             websiteAdmin,
                             affiliate,
                             affiliateForms,
+                            affiliateAutoChat,
                             live,
                             timAi,
                         ],
@@ -737,7 +863,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     },
                     {
                         title: "Marketing",
-                        items: [timAi, live, affiliate, affiliateForms],
+                        items: [timAi, live, affiliate, affiliateForms, affiliateAutoChat],
                     },
                     agenSop,
                     { title: "Gudang dan Toko", items: [stok, tokoPromo, gudang] },
@@ -778,6 +904,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     items: [
                         pesanan,
                         webChat,
+                        ...(props.auth.user?.wa_group_cs
+                            ? [{ label: "Bot Grup WA", shortLabel: "Grup WA", href: "/admin/wa-groups", icon: MessageSquare }]
+                            : []),
                         { ...stok, label: "Stok dan Toko", shortLabel: "Stok" },
                         { ...gudang, label: "Gudang", shortLabel: "Gudang" },
                     ],
@@ -1107,6 +1236,33 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     <KeyRound className="h-4 w-4 text-text-muted" />
                                     Profil dan keamanan
                                 </Link>
+                                <a
+                                    href="/unduh-aplikasi"
+                                    role="menuitem"
+                                    className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-surface-muted"
+                                >
+                                    <Download className="h-4 w-4 text-text-muted" />
+                                    Unduh aplikasi HP
+                                </a>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={checkingUpdate}
+                                    onClick={() => void checkForUpdatesNow()}
+                                    className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] hover:bg-surface-muted disabled:opacity-60"
+                                >
+                                    <RefreshCw
+                                        className={`h-4 w-4 text-text-muted ${checkingUpdate ? "animate-spin" : ""}`}
+                                    />
+                                    {checkingUpdate
+                                        ? "Memeriksa pembaruan..."
+                                        : "Cek pembaruan"}
+                                </button>
+                                {updateCheckNote && (
+                                    <p className="px-2.5 py-1 text-[11px] text-text-muted">
+                                        {updateCheckNote}
+                                    </p>
+                                )}
                                 {role === "owner" && (
                                     <a
                                         href="/reports/export?mode=monthly"
@@ -1161,15 +1317,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         </div>
     );
 
-    const isNotWorkspace = url.startsWith("/tasks");
+    const isNotWorkspace =
+        url.startsWith("/tasks") || url.startsWith("/update-tim");
 
     return (
         <div
             data-ime-open={mobileImeOpen ? "1" : "0"}
             className={`flex overflow-x-clip bg-surface-muted text-text-primary ${
-                isNotWorkspace
-                    ? "min-h-dvh md:h-dvh md:overflow-hidden"
-                    : "min-h-dvh"
+                isNotWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"
             }`}
         >
             {tabletExpanded && (
@@ -1240,16 +1395,16 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             <div
                 className={`flex min-w-0 flex-1 flex-col ${
-                    isNotWorkspace ? "md:h-dvh md:overflow-hidden" : ""
+                    isNotWorkspace ? "h-dvh overflow-hidden" : ""
                 }`}
             >
                 <header className="pt-safe sticky top-0 z-40 border-b border-border-subtle bg-surface">
-                    <div className="flex h-14 items-center justify-between gap-2 px-4 sm:gap-3 sm:px-5 md:h-[60px] lg:px-6 xl:px-8">
-                        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+                    <div className="flex h-14 items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-5 md:h-[60px] lg:px-6 xl:px-8">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
                             <button
                                 type="button"
                                 onClick={() => setMobileOpen(true)}
-                                className="-ml-2 inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-primary transition-colors duration-150 hover:bg-surface-muted md:hidden"
+                                className="-ml-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-primary transition-colors duration-150 hover:bg-surface-muted md:hidden"
                                 aria-label="Buka menu"
                             >
                                 <Menu className="h-5 w-5" />
@@ -1257,14 +1412,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
                             <Link
                                 href={homePath}
-                                className="flex shrink-0 items-center gap-2 md:hidden"
+                                className="flex shrink-0 items-center gap-1.5 md:hidden"
                             >
                                 <img
                                     src="/icons/junso-app-icon.svg"
                                     alt="Junso"
                                     className="h-7 w-7 shrink-0 rounded-md"
                                 />
-                                <span className="text-[13.5px] font-semibold tracking-[0.14em] text-navy">
+                                <span className="hidden text-[13px] font-semibold tracking-[0.12em] text-navy min-[360px]:inline">
                                     JUNSO
                                 </span>
                             </Link>
@@ -1315,11 +1470,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </form>
                         </div>
 
-                        <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
+                        <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-2">
                             <button
                                 type="button"
                                 onClick={() => setPaletteOpen(true)}
-                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary md:hidden"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary md:hidden"
                                 aria-label="Cari dan loncat menu cepat"
                             >
                                 <Search className="h-[18px] w-[18px]" />
@@ -1362,11 +1517,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             )}
 
                             <PageTourButton />
+                            <AppNotifMute />
                             <div className="relative" ref={notifRef}>
                             <button
                                 type="button"
                                 onClick={() => setNotifOpen((prev) => !prev)}
-                                className="relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-9 sm:w-9"
+                                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-9 sm:w-9"
                                 aria-label={`Notifikasi${alertCount > 0 ? ` (${alertCount})` : ""}`}
                                 aria-expanded={notifOpen}
                             >
@@ -1393,6 +1549,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         </button>
                                     </div>
                                     <div className="space-y-1.5 text-xs">
+                                        <WebPushNotificationControl role={role} />
                                         {apiStatus &&
                                             !apiStatus.all_connected &&
                                             (role === "administrator" ||
@@ -1725,7 +1882,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 href="/account/security"
                                 title="Profil saya"
                                 aria-label="Profil saya"
-                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-muted md:hidden"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-surface-muted md:hidden"
                             >
                                 <RolePersonAvatar
                                     variant={
@@ -1804,12 +1961,37 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     const activeToast =
                         user && !notifOpen ? activity.toast : null;
 
-                    if (!showFlash && !activeToast) {
+                    if (!showFlash && !activeToast && !notToast) {
                         return null;
                     }
 
                     return (
                         <div className="pointer-events-none fixed inset-x-3 top-16 z-[65] flex flex-col gap-2 sm:inset-x-auto sm:top-[4.25rem] sm:right-5 sm:w-full sm:max-w-[390px]">
+                            {notToast && (
+                                <div className="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-navy/20 bg-surface p-3 shadow-lg">
+                                    <Bell className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                                    <Link
+                                        href={notToast.url}
+                                        onClick={() => setNotToast(null)}
+                                        className="min-w-0 flex-1"
+                                    >
+                                        <p className="text-[11px] font-semibold text-navy">
+                                            {notToast.section} · {notToast.title}
+                                        </p>
+                                        <p className="mt-0.5 line-clamp-2 text-[12.5px] text-text-primary">
+                                            {notToast.body}
+                                        </p>
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => setNotToast(null)}
+                                        aria-label="Tutup notifikasi"
+                                        className="rounded-md p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                    >
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                            )}
                             {showFlash && flashText && (
                                 <div
                                     role="status"
@@ -1848,9 +2030,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 })()}
 
                 <main
+                    data-not-workspace={isNotWorkspace ? "1" : "0"}
                     className={
                         isNotWorkspace
-                            ? "mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-3 pt-2.5 pb-20 sm:px-4 sm:pt-3 md:min-h-0 md:overflow-hidden md:px-5 md:py-4 lg:px-6"
+                            ? "mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col overflow-hidden px-0 pt-0 pb-[calc(4.15rem+env(safe-area-inset-bottom))] md:px-5 md:py-4 lg:px-6"
                             : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-24 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
                     }
                 >
@@ -1872,14 +2055,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
                         </div>
                     )}
-                    {swWaitingReg && (
+                    {(swWaitingReg || updatePending) && (
                         <div
                             role="status"
                             className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-navy"
                         >
                             <span>
-                                Pembaruan aplikasi Junso CRM tersedia. Muat
-                                ulang agar tampilan terbaru aktif.
+                                Pembaruan fitur CRM Junso baru sudah aktif di server. Muat ulang sekarang agar tampilan terbaru langsung berjalan.
                             </span>
                             <button
                                 type="button"
@@ -2181,6 +2363,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 </>
                             )}
 
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuickSheetOpen(false);
+                                    window.dispatchEvent(
+                                        new CustomEvent(OPEN_ASSISTANT_EVENT, {
+                                            detail: {},
+                                        }),
+                                    );
+                                }}
+                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
+                            >
+                                <Sparkles className="h-4 w-4 shrink-0 text-navy" />
+                                Asisten AI
+                            </button>
                             <Link
                                 href="/account/security"
                                 onClick={() => setQuickSheetOpen(false)}
@@ -2189,6 +2386,31 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
                                 Profil Akun
                             </Link>
+                            <a
+                                href="/unduh-aplikasi"
+                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
+                            >
+                                <Download className="h-4 w-4 shrink-0 text-navy" />
+                                Unduh Aplikasi HP
+                            </a>
+                            <button
+                                type="button"
+                                disabled={checkingUpdate}
+                                onClick={() => void checkForUpdatesNow()}
+                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-left text-text-primary hover:bg-surface-muted disabled:opacity-60"
+                            >
+                                <RefreshCw
+                                    className={`h-4 w-4 shrink-0 text-navy ${checkingUpdate ? "animate-spin" : ""}`}
+                                />
+                                {checkingUpdate
+                                    ? "Memeriksa..."
+                                    : "Cek Pembaruan"}
+                            </button>
+                            {updateCheckNote && (
+                                <p className="col-span-full rounded-lg bg-surface-muted px-3 py-2 text-[12px] font-normal text-text-secondary">
+                                    {updateCheckNote}
+                                </p>
+                            )}
                         </div>
                     </div>
                 </div>

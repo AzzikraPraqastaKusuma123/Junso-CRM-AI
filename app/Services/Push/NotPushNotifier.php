@@ -20,7 +20,9 @@ use function Illuminate\Support\defer;
  * Notifikasi HP aplikasi NOT Junso untuk NOT baru dan pesan chat baru.
  *
  * Penerima mengikuti aturan angka "belum dibaca" di halaman NOT website:
- * - Chat Semua Orang: semua Owner dan Karyawan.
+ * - Chat Semua Orang: semua Owner, Karyawan, dan Administrator.
+ * - Administrator hanya menerima kabar dari Chat Semua Orang dan grup yang ia ikuti,
+ *   dengan tautan ke halaman Update Tim karena halaman NOT bukan untuk Administrator.
  * - NOT pribadi, chat personal, dan grup: pembuat dan penerimanya.
  * - NOT tim tanpa penerima khusus: semua Owner dan Karyawan.
  * - NOT tim untuk satu orang: Owner, pembuat, penerima, dan siapa pun yang pernah ikut membalas.
@@ -138,8 +140,34 @@ class NotPushNotifier
                 'url' => '/tasks?app=not&task='.$task->id,
                 'tag' => 'not-'.$task->id,
                 'room_id' => $task->id,
+                'section' => $isGroup ? 'NOT · Grup baru' : 'NOT baru',
+                'room_path' => '/tasks/'.$task->id,
             ],
         ];
+    }
+
+    /**
+     * Isi notifikasi untuk satu akun di HP. Owner dan Karyawan membuka halaman NOT.
+     * Administrator hanya menerima Chat Semua Orang dan grup, dibuka di halaman Update Tim.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    private function forViewer(array $payload, DailyTask $task, User $user): ?array
+    {
+        if ($user->userRole() !== UserRole::Administrator) {
+            return $payload;
+        }
+        $isTeamRoom = (bool) $task->is_system_room || $task->room_kind === DailyTask::KIND_GROUP;
+        if (! $isTeamRoom) {
+            return null;
+        }
+
+        $payload['url'] = $task->is_system_room ? '/update-tim' : '/update-tim?room='.$task->id;
+        $payload['room_path'] = '/update-tim/rooms/'.$task->id;
+        $payload['section'] = 'Update Tim'.substr((string) ($payload['section'] ?? ' · Grup'), strlen('NOT'));
+
+        return $payload;
     }
 
     /** @param  list<int>  $messageIds */
@@ -188,7 +216,10 @@ class NotPushNotifier
             }
             $notice = $this->taskNotice($task);
             if (in_array($userId, $notice['ids'], true)) {
-                $items[] = $notice['payload'] + ['id' => 'task-'.$task->id];
+                $payload = $this->forViewer($notice['payload'], $task, $user);
+                if ($payload !== null) {
+                    $items[] = $payload + ['id' => 'task-'.$task->id];
+                }
             }
         }
 
@@ -215,13 +246,16 @@ class NotPushNotifier
             }
             foreach ($this->messageNotices($task, $unread) as $notice) {
                 if (in_array($userId, $notice['ids'], true)) {
-                    $items[] = $notice['payload'];
+                    $payload = $this->forViewer($notice['payload'], $task, $user);
+                    if ($payload !== null) {
+                        $items[] = $payload;
+                    }
                 }
             }
         }
 
         $active = (bool) $user->is_active
-            && in_array($user->userRole(), [UserRole::Owner, UserRole::Karyawan], true);
+            && in_array($user->userRole(), [UserRole::Owner, UserRole::Karyawan, UserRole::Administrator], true);
 
         return [
             'after_msg' => max($latestMessageId, $afterMessageId),
@@ -298,6 +332,15 @@ class NotPushNotifier
                     'id' => 'msg-'.$first->id,
                     'can_reply' => ! $groups->isNotificationOnlyRoom($task),
                     'is_bot' => $isBotBucket,
+                    // Bagian asal pesan, tampil di kepala notifikasi HP.
+                    'section' => match (true) {
+                        $isBotBucket => 'NOT · Asisten Junso',
+                        (bool) $task->is_system_room => 'NOT · Semua Orang',
+                        $task->room_kind === DailyTask::KIND_DIRECT => 'NOT · Chat pribadi',
+                        $task->room_kind === DailyTask::KIND_GROUP => 'NOT · Grup',
+                        default => 'NOT · Tugas',
+                    },
+                    'room_path' => '/tasks/'.$task->id,
                 ],
             ];
         }
@@ -309,14 +352,15 @@ class NotPushNotifier
     private function messageAudience(DailyTask $task): array
     {
         if ($task->is_system_room) {
-            return $this->operationalUserIds();
+            return $this->teamChatUserIds();
         }
 
         if ($task->is_private) {
             $ids = $task->recipients()->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
             $ids[] = (int) $task->created_by;
         } elseif ($task->assigned_to === null) {
-            $ids = $this->operationalUserIds();
+            // Grup terbuka juga tampil untuk Administrator di Update Tim.
+            $ids = $task->room_kind === DailyTask::KIND_GROUP ? $this->teamChatUserIds() : $this->operationalUserIds();
         } else {
             $ids = array_merge(
                 [(int) $task->created_by, (int) $task->assigned_to],
@@ -341,6 +385,14 @@ class NotPushNotifier
     {
         return User::query()
             ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    /** @return list<int> */
+    private function teamChatUserIds(): array
+    {
+        return User::query()
+            ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value, UserRole::Administrator->value])
             ->pluck('id')->map(fn ($id): int => (int) $id)->all();
     }
 

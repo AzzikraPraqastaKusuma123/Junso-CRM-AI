@@ -399,14 +399,14 @@ Schedule::call(function (): void {
     CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
 })->everyMinute()->name('crm:scheduler-heartbeat');
 
-Schedule::command('crm:sync-tiktok-content')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-content')->everyTwoMinutes()->withoutOverlapping();
 // Posting video Content Planner tepat pada jamnya. Hanya bekerja bila SOCIAL_PUBLISH_ENABLED=true (server hosting).
 Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(30);
 // Tiap jam: cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video yang sudah tidak dibutuhkan.
 Schedule::command('crm:social-maintenance')->hourly()->withoutOverlapping();
 Schedule::command('crm:social-insights')->hourlyAt(20)->withoutOverlapping(30);
 Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-analytics --days=3')->everyTwoMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-analytics --days=3')->everyMinute()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-affiliates --days=30')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-official-history --days=360')->everySixHours()->withoutOverlapping();
@@ -415,7 +415,7 @@ Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-shopee-media')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-shopee-media')->everyTwoMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 // Tim AI Marketing tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
@@ -498,9 +498,10 @@ Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:
 
 // Bot grup WhatsApp: kirim pengumuman terjadwal tiap menit, dan rangkuman 7 hari tiap Senin pagi.
 Schedule::command('crm:wa-group-community announcements')->everyMinute()->withoutOverlapping(10);
+Schedule::command('crm:wa-group-community followup')->everyMinute()->withoutOverlapping(10);
 Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping();
-// Peringatan proaktif AI asisten tiap 30 menit, jam 07.00 sampai 22.00 WIB.
-Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyThirtyMinutes()->between('07:00', '22:00')->withoutOverlapping(20);
+// Peringatan proaktif AI asisten tiap 15 menit, jam 07.00 sampai 22.00 WIB.
+Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyFifteenMinutes()->between('07:00', '22:00')->withoutOverlapping(12);
 // Peringatan QC Pesanan tiap 10 menit: menjelang cutoff, serah-terima, dan komplain berulang.
 Schedule::command('crm:qc-watch')->everyTenMinutes()->withoutOverlapping(8);
 // Jadwal AI tiap menit: draf video, pengumuman LIVE, status, dan lonceng posting. Posting foto, carousel, teks, dan LIVE hanya di hosting.
@@ -544,7 +545,7 @@ Artisan::command('crm:meta-sync-feeds', function (MetaPlatformSuiteService $meta
     }
 })->purpose('Sinkronkan postingan organik dan video terbaru dari Instagram, Facebook Page, dan Threads');
 
-Schedule::command('crm:meta-sync-feeds')->everyTenMinutes()->withoutOverlapping(8);
+Schedule::command('crm:meta-sync-feeds')->everyFiveMinutes()->withoutOverlapping(4);
 
 Artisan::command('crm:meta-capi-sync', function (MetaConversionsService $capi): void {
     $res = $capi->syncRecentPaidOrders(7);
@@ -587,6 +588,30 @@ Artisan::command('crm:meta-ads-sync {--days=7 : Rentang hari ke belakang}', func
 
 Schedule::command('crm:meta-ads-sync')->hourlyAt(35)->withoutOverlapping(10);
 
+Artisan::command('crm:shopee-ads-sync {--days=7 : Rentang hari ke belakang}', function (App\Services\ShopeeAdsSyncService $shopeeAds): void {
+    if (! $shopeeAds->isConfigured()) {
+        $this->info('[shopee.ads] dilewati: toko Shopee belum tersambung.');
+
+        return;
+    }
+    $res = $shopeeAds->syncAdSpend((int) $this->option('days'));
+    $this->info('[shopee.ads] '.$res['message']);
+})->purpose('Tarik biaya iklan CPC toko Shopee per hari untuk Keuangan dan Asisten AI');
+
+Schedule::command('crm:shopee-ads-sync')->hourlyAt(40)->withoutOverlapping(10);
+
+Artisan::command('crm:tiktok-daily-stats {--days=3 : Jumlah hari ke belakang}', function (App\Services\TikTokShopDailyStatsService $stats): void {
+    if (! $stats->isConfigured()) {
+        $this->info('[tiktok.daily] dilewati: TikTok Shop belum tersambung.');
+
+        return;
+    }
+    $res = $stats->sync((int) $this->option('days'));
+    $this->info('[tiktok.daily] '.$res['message']);
+})->purpose('Simpan ringkasan harian analitik TikTok Shop agar Asisten AI membaca tren tanpa menunggu API');
+
+Schedule::command('crm:tiktok-daily-stats')->timezone('Asia/Jakarta')->dailyAt('06:40')->withoutOverlapping(30);
+
 // Jalankan automasi retensi pelanggan aktif setiap hari pukul 10.30 WIB (deduplikasi 30 hari per kampanye).
 Artisan::command('crm:retention-run {--dry-run : Simulasi tanpa mengirim pesan}', function (RetentionAndLoyaltyService $retention): void {
     $res = $retention->runAllActive((bool) $this->option('dry-run'));
@@ -594,3 +619,12 @@ Artisan::command('crm:retention-run {--dry-run : Simulasi tanpa mengirim pesan}'
 })->purpose('Jalankan seluruh kampanye automasi retensi pelanggan (RFM win-back dan repeat order)');
 
 Schedule::command('crm:retention-run')->timezone('Asia/Jakarta')->dailyAt('10:30')->withoutOverlapping(15);
+
+// Mesin Auto-Chat Outreach dan AI Auto-Reply Inbox Kreator TikTok (berjalan hanya bila saklar diaktifkan Admin/Owner).
+Artisan::command('crm:affiliate-auto-chat-tick', function (\App\Services\AffiliateAutoChatService $autoChat): void {
+    $qRes = $autoChat->processQueue(maxPerRun: 5, manualTrigger: false);
+    $rRes = $autoChat->scanAndAutoReplyInbox(manualTrigger: false);
+    $this->info('[affiliate.auto_chat] '.$qRes['message'].' | '.$rRes['message']);
+})->purpose('Proses antrean Auto-Chat Outreach dan pindai AI Auto-Reply Inbox Kreator TikTok');
+
+Schedule::command('crm:affiliate-auto-chat-tick')->everyFiveMinutes()->withoutOverlapping(4);

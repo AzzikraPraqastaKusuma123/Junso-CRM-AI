@@ -86,8 +86,13 @@ class AdminTokenMonitorController extends Controller
         $path = $backups->resolveBackupPath($filename);
         abort_if($path === null, 404, 'File backup tidak ditemukan.');
 
+        $lower = strtolower($filename);
+        $contentType = str_ends_with($lower, '.zip')
+            ? 'application/zip'
+            : (str_ends_with($lower, '.sql') ? 'application/sql' : 'application/gzip');
+
         return response()->download($path, $filename, [
-            'Content-Type' => 'application/gzip',
+            'Content-Type' => $contentType,
         ]);
     }
 

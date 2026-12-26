@@ -138,35 +138,37 @@ export default function ShippingLabelsPage() {
                                         </div>
                                     </div>
 
-                                    <table className="mt-2 w-full text-left text-[11px]">
-                                        <thead>
-                                            <tr className="border-b border-slate-200 text-[10px] text-slate-500">
-                                                <th className="py-1">SKU</th>
-                                                <th className="py-1">Item</th>
-                                                <th className="py-1 text-right">
-                                                    Qty
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {label.items.map((it, idx) => (
-                                                <tr key={idx}>
-                                                    <td className="py-1 font-mono font-bold text-slate-900">
-                                                        {it.sku}
-                                                    </td>
-                                                    <td className="py-1 pr-2 text-slate-800">
-                                                        {it.product_name}
-                                                        {it.variant_name
-                                                            ? ` (${it.variant_name})`
-                                                            : ""}
-                                                    </td>
-                                                    <td className="py-1 text-right font-bold tabular-nums">
-                                                        x{it.qty}
-                                                    </td>
+                                    <div className="mt-2 overflow-x-auto print:overflow-visible">
+                                        <table className="w-full min-w-[240px] text-left text-[11px]">
+                                            <thead>
+                                                <tr className="border-b border-slate-200 text-[10px] text-slate-500">
+                                                    <th className="py-1">SKU</th>
+                                                    <th className="py-1">Item</th>
+                                                    <th className="py-1 text-right">
+                                                        Qty
+                                                    </th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {label.items.map((it, idx) => (
+                                                    <tr key={idx}>
+                                                        <td className="py-1 font-mono font-bold text-slate-900">
+                                                            {it.sku}
+                                                        </td>
+                                                        <td className="py-1 pr-2 text-slate-800">
+                                                            {it.product_name}
+                                                            {it.variant_name
+                                                                ? ` (${it.variant_name})`
+                                                                : ""}
+                                                        </td>
+                                                        <td className="py-1 text-right font-bold tabular-nums">
+                                                            x{it.qty}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
 
                                 <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] text-slate-500">

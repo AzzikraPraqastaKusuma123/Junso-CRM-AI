@@ -233,10 +233,6 @@ class WarehouseErpController extends Controller
         PurchaseOrder $purchaseOrder,
         InventoryService $inventory,
     ): RedirectResponse {
-        if ($purchaseOrder->status !== 'ordered') {
-            return back()->with('error', "PO {$purchaseOrder->po_number} sudah berstatus {$purchaseOrder->status}.");
-        }
-
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'integer', 'exists:purchase_order_items,id'],
@@ -245,60 +241,69 @@ class WarehouseErpController extends Controller
             'items.*.expired_at' => ['nullable', 'date'],
         ]);
 
-        $purchaseOrder->load('items.masterSku');
         $inputById = collect($validated['items'])->keyBy('id');
-        $receivedAny = false;
+        $actorId = $request->user()?->id;
 
-        foreach ($purchaseOrder->items as $item) {
-            $input = $inputById->get($item->id);
-            $qty = (int) ($input['qty_received'] ?? $item->qty_ordered);
-            $batchCode = trim((string) ($input['batch_code'] ?? ''));
-            if ($batchCode === '') {
-                $batchCode = 'BATCH-'.now('Asia/Jakarta')->format('ymd').'-'.$item->masterSku->sku;
+        $result = DB::transaction(function () use ($purchaseOrder, $inputById, $inventory, $actorId): array {
+            $lockedPo = PurchaseOrder::query()->lockForUpdate()->with('items.masterSku')->findOrFail($purchaseOrder->id);
+            if ($lockedPo->status !== 'ordered') {
+                return ['ok' => false, 'message' => "PO {$lockedPo->po_number} sudah berstatus {$lockedPo->status}."];
             }
-            $expiredAt = ! empty($input['expired_at']) ? (string) $input['expired_at'] : null;
 
-            $item->update([
-                'qty_received' => $qty,
-                'batch_code' => $batchCode,
-                'expired_at' => $expiredAt,
-            ]);
+            $receivedAny = false;
+            foreach ($lockedPo->items as $item) {
+                $input = $inputById->get($item->id);
+                $qty = (int) ($input['qty_received'] ?? $item->qty_ordered);
+                $batchCode = trim((string) ($input['batch_code'] ?? ''));
+                if ($batchCode === '') {
+                    $batchCode = 'BATCH-'.now('Asia/Jakarta')->format('ymd').'-'.$item->masterSku->sku;
+                }
+                $expiredAt = ! empty($input['expired_at']) ? (string) $input['expired_at'] : null;
 
-            if ($qty > 0 && $item->masterSku !== null && ! $item->masterSku->is_bundle) {
-                $receivedAny = true;
-
-                StockBatch::query()->create([
-                    'master_sku_id' => $item->master_sku_id,
-                    'purchase_order_id' => $purchaseOrder->id,
+                $item->update([
+                    'qty_received' => $qty,
                     'batch_code' => $batchCode,
                     'expired_at' => $expiredAt,
-                    'qty_initial' => $qty,
-                    'qty_remaining' => $qty,
-                    'received_at' => now(),
                 ]);
 
-                $inventory->adjustStock(
-                    sku: $item->masterSku,
-                    delta: $qty,
-                    source: 'purchase_receive',
-                    referenceId: $purchaseOrder->po_number.':'.$item->masterSku->sku,
-                    note: "Penerimaan PO {$purchaseOrder->po_number} (Batch {$batchCode})",
-                    idempotent: true,
-                );
+                if ($qty > 0 && $item->masterSku !== null && ! $item->masterSku->is_bundle) {
+                    $receivedAny = true;
+
+                    StockBatch::query()->create([
+                        'master_sku_id' => $item->master_sku_id,
+                        'purchase_order_id' => $lockedPo->id,
+                        'batch_code' => $batchCode,
+                        'expired_at' => $expiredAt,
+                        'qty_initial' => $qty,
+                        'qty_remaining' => $qty,
+                        'received_at' => now(),
+                    ]);
+
+                    $inventory->adjustStock(
+                        sku: $item->masterSku,
+                        delta: $qty,
+                        source: 'purchase_receive',
+                        referenceId: $lockedPo->po_number.':'.$item->masterSku->sku,
+                        note: "Penerimaan PO {$lockedPo->po_number} (Batch {$batchCode})",
+                        idempotent: true,
+                    );
+                }
             }
-        }
 
-        if (! $receivedAny) {
-            return back()->with('error', 'Masukkan minimal 1 item dengan jumlah diterima lebih dari 0.');
-        }
+            if (! $receivedAny) {
+                return ['ok' => false, 'message' => 'Masukkan minimal 1 item dengan jumlah diterima lebih dari 0.'];
+            }
 
-        $purchaseOrder->update([
-            'status' => 'received',
-            'received_at' => now(),
-            'received_by' => $request->user()?->id,
-        ]);
+            $lockedPo->update([
+                'status' => 'received',
+                'received_at' => now(),
+                'received_by' => $actorId,
+            ]);
 
-        return back()->with('success', "PO {$purchaseOrder->po_number} diterima. Stok gudang, batch expired dan 3 kanal toko otomatis diperbarui.");
+            return ['ok' => true, 'message' => "PO {$lockedPo->po_number} diterima. Stok gudang, batch expired dan 3 kanal toko otomatis diperbarui."];
+        });
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function cancelPo(PurchaseOrder $purchaseOrder): RedirectResponse
@@ -394,35 +399,40 @@ class WarehouseErpController extends Controller
         StockOpname $stockOpname,
         InventoryService $inventory,
     ): RedirectResponse {
-        if ($stockOpname->status === 'approved') {
-            return back()->with('error', 'Stock Opname sudah pernah disetujui.');
-        }
+        $actorId = $request->user()?->id;
 
-        $stockOpname->load('items.masterSku');
-        $adjustedCount = 0;
-
-        foreach ($stockOpname->items as $item) {
-            if ($item->physical_qty === null || $item->variance === 0 || $item->masterSku === null) {
-                continue;
+        $result = DB::transaction(function () use ($stockOpname, $inventory, $actorId): array {
+            $locked = StockOpname::query()->lockForUpdate()->with('items.masterSku')->findOrFail($stockOpname->id);
+            if ($locked->status === 'approved') {
+                return ['ok' => false, 'message' => 'Stock Opname sudah pernah disetujui.'];
             }
 
-            $inventory->adjustStock(
-                sku: $item->masterSku,
-                delta: $item->variance,
-                source: 'stock_opname',
-                referenceId: $stockOpname->opname_number.':'.$item->masterSku->sku,
-                note: $item->reason ?: "Penyesuaian Stock Opname {$stockOpname->opname_number}",
-                idempotent: true,
-            );
-            $adjustedCount++;
-        }
+            $adjustedCount = 0;
+            foreach ($locked->items as $item) {
+                if ($item->physical_qty === null || $item->variance === 0 || $item->masterSku === null) {
+                    continue;
+                }
 
-        $stockOpname->update([
-            'status' => 'approved',
-            'approved_by' => $request->user()?->id,
-            'approved_at' => now(),
-        ]);
+                $inventory->adjustStock(
+                    sku: $item->masterSku,
+                    delta: $item->variance,
+                    source: 'stock_opname',
+                    referenceId: $locked->opname_number.':'.$item->masterSku->sku,
+                    note: $item->reason ?: "Penyesuaian Stock Opname {$locked->opname_number}",
+                    idempotent: true,
+                );
+                $adjustedCount++;
+            }
 
-        return back()->with('success', "Stock Opname {$stockOpname->opname_number} disetujui ({$adjustedCount} SKU disesuaikan dan dipush ke 3 toko).");
+            $locked->update([
+                'status' => 'approved',
+                'approved_by' => $actorId,
+                'approved_at' => now(),
+            ]);
+
+            return ['ok' => true, 'message' => "Stock Opname {$locked->opname_number} disetujui ({$adjustedCount} SKU disesuaikan dan dipush ke 3 toko)."];
+        });
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 }

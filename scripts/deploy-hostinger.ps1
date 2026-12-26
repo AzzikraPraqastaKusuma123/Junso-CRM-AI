@@ -1,4 +1,4 @@
-# Deploy & update CRM Junso langsung dari CMD / PowerShell ke Hostinger via FTP + auto-migrate.
+# Deploy & update CRM Junso langsung dari CMD / PowerShell ke Hostinger via FTPS (TLS) + auto-migrate.
 #
 # Persiapan sekali saja:
 #   copy .deploy.env.example .deploy.env
@@ -14,7 +14,8 @@
 
 param(
     [switch]$CheckOnly,
-    [switch]$Build
+    [switch]$Build,
+    [switch]$AllowInsecureFtp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,15 +47,35 @@ $ftpPort = if ($cfg['FTP_PORT']) { $cfg['FTP_PORT'] } else { '21' }
 $ftpUser = $cfg['FTP_USER']
 $ftpPass = $cfg['FTP_PASSWORD']
 $remoteDir = $cfg['FTP_REMOTE_DIR']
-$useTls = ($cfg['FTP_USE_TLS'] -eq 'true' -or $cfg['FTP_USE_TLS'] -eq '1')
+$tlsSetting = if ($cfg.ContainsKey('FTP_USE_TLS')) { $cfg['FTP_USE_TLS'].ToLowerInvariant() } else { 'true' }
+$useTls = -not ($tlsSetting -eq 'false' -or $tlsSetting -eq '0')
 $crmUrl = if ($cfg['CRM_URL']) { $cfg['CRM_URL'].TrimEnd('/') } else { 'https://crm.junso.id' }
 
 if (-not $ftpUser -or -not $ftpPass) {
     throw 'FTP_USER atau FTP_PASSWORD di .deploy.env masih kosong.'
 }
 
+if (-not $useTls -and -not $AllowInsecureFtp) {
+    throw 'FTP tanpa TLS ditolak demi keamanan kredensial. Setel FTP_USE_TLS=true di .deploy.env (atau tambahkan -AllowInsecureFtp hanya untuk darurat).'
+}
+
+if (-not $crmUrl.StartsWith('https://')) {
+    throw "CRM_URL wajib menggunakan HTTPS (nilai saat ini: $crmUrl)."
+}
+
 function Escape-CurlConfig([string]$val) {
     return $val.Replace('\', '\\').Replace('"', '\"')
+}
+
+function New-RandomHex([int]$byteCount) {
+    $bytes = New-Object byte[] $byteCount
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($bytes)
+    } finally {
+        $rng.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
 }
 
 function Invoke-FtpCurl {
@@ -160,7 +181,12 @@ $addDir($root . '/bootstrap', 'crm-app/bootstrap', ['cache']);
 $addDir($root . '/config', 'crm-app/config');
 $addDir($root . '/database', 'crm-app/database', ['factories']);
 $addDir($root . '/resources/views', 'crm-app/resources/views');
+$addDir($root . '/resources/android', 'crm-app/resources/android');
 $addDir($root . '/routes', 'crm-app/routes');
+$crmHtaccess = $root . '/resources/hostinger/crm-app.htaccess';
+if (is_file($crmHtaccess)) {
+    $zip->addFile($crmHtaccess, 'crm-app/.htaccess');
+}
 $addDir($root . '/public/build', 'build');
 $addDir($root . '/public/icons', 'icons');
 foreach (['sw.js', 'not-app.webmanifest', 'manifest.webmanifest', 'offline.html'] as $pubFile) {
@@ -183,7 +209,7 @@ echo "ZIP OK: " . filesize($outZip) . " bytes\n";
     }
 }
 
-Write-Host "Memeriksa koneksi FTP ke ${ftpHost}:${ftpPort} sebagai ${ftpUser}..."
+Write-Host "Memeriksa koneksi FTPS (TLS=$useTls) ke ${ftpHost}:${ftpPort} sebagai ${ftpUser}..."
 $candidates = if ($remoteDir) {
     @($remoteDir)
 } else {
@@ -215,41 +241,177 @@ if (-not $targetDir) {
 }
 
 if ($CheckOnly) {
-    Write-Host 'CHECK SELESAI: Koneksi FTP aktif dan folder CRM terverifikasi aman untuk update.'
+    Write-Host 'CHECK SELESAI: Koneksi FTPS aktif dan folder CRM terverifikasi aman untuk update.'
     exit 0
 }
 
 $paketRoot = Join-Path (Split-Path -Parent $root) 'paket-hostinger'
 $zipPath = Join-Path $paketRoot 'update-crm.zip'
-$installerName = 'pasang-update-d85a021b7cfb03c4.php'
-$installerPath = Join-Path $paketRoot $installerName
-
 if (-not (Test-Path $zipPath)) { throw "File tidak ditemukan: $zipPath" }
-if (-not (Test-Path $installerPath)) { throw "File tidak ditemukan: $installerPath" }
+
+# Hasilkan nama file pemasang acak + token sekali pakai (header X-Deploy-Token) + masa berlaku 10 menit.
+$installerName = 'pasang-update-' + (New-RandomHex 12) + '.php'
+$deployToken = New-RandomHex 32
+$expiresAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 600
+$tmpInstaller = [System.IO.Path]::GetTempFileName()
+
+$installerCode = @'
+<?php
+declare(strict_types=1);
+
+@set_time_limit(300);
+header('Content-Type: text/plain; charset=utf-8');
+header('Cache-Control: no-store, private');
+header('X-Robots-Tag: noindex, nofollow');
+
+$expectedToken = '__DEPLOY_TOKEN__';
+$expiresAt = __EXPIRES_AT__;
+$root = __DIR__;
+$zipPath = $root.'/update-crm.zip';
+
+$cleanupAndExit = static function (int $status, string $message) use ($zipPath): never {
+    http_response_code($status);
+    @unlink($zipPath);
+    $deleted = @unlink(__FILE__);
+    echo $message."\n".($deleted
+        ? "File pemasang dan zip sudah dihapus.\n"
+        : "PERINGATAN: Hapus manual file pemasang ini dari File Manager Hostinger!\n");
+    exit;
+};
+
+if (time() > $expiresAt) {
+    $cleanupAndExit(410, 'Token pemasang sudah kedaluwarsa.');
+}
+
+$givenToken = (string) ($_SERVER['HTTP_X_DEPLOY_TOKEN'] ?? '');
+if ($givenToken === '' || ! hash_equals($expectedToken, $givenToken)) {
+    http_response_code(403);
+    echo "Akses ditolak.\n";
+    exit;
+}
+
+if (! is_file($zipPath)) {
+    $cleanupAndExit(400, 'File update-crm.zip tidak ditemukan di server.');
+}
+
+if (! class_exists(ZipArchive::class)) {
+    $cleanupAndExit(500, 'Server tidak mendukung ZipArchive.');
+}
+
+$zip = new ZipArchive;
+if ($zip->open($zipPath) !== true) {
+    $cleanupAndExit(400, 'Zip rusak atau tidak bisa dibuka.');
+}
+
+for ($i = 0; $i < $zip->numFiles; $i++) {
+    $name = (string) $zip->getNameIndex($i);
+    $stat = $zip->statIndex($i);
+    $extAttr = (int) ($stat['external_attributes'] ?? 0);
+    $unixMode = ($extAttr >> 16) & 0170000;
+    if ($unixMode === 0120000) {
+        $zip->close();
+        $cleanupAndExit(400, "Isi zip tidak valid (symlink ditolak): {$name}. Tidak ada yang dipasang.");
+    }
+    $allowed = str_starts_with($name, 'crm-app/')
+        || str_starts_with($name, 'build/')
+        || str_starts_with($name, 'icons/')
+        || in_array($name, ['sw.js', 'not-app.webmanifest', 'manifest.webmanifest', 'offline.html'], true);
+    $badPublicScript = (str_starts_with($name, 'build/') || str_starts_with($name, 'icons/'))
+        && (bool) preg_match('/\.(?:php|phtml|phar|htaccess|ini)$/i', $name);
+    if (! $allowed || $badPublicScript || str_contains($name, '..') || str_contains($name, chr(92)) || str_contains($name, '/.env')) {
+        $zip->close();
+        $cleanupAndExit(400, "Isi zip tidak dikenal: {$name}. Tidak ada yang dipasang.");
+    }
+}
+
+$total = $zip->numFiles;
+if (! $zip->extractTo($root)) {
+    $zip->close();
+    $cleanupAndExit(500, 'Gagal mengekstrak zip.');
+}
+$zip->close();
+echo "1. {$total} file terpasang.\n";
+
+if (function_exists('opcache_reset')) {
+    @opcache_reset();
+}
+
+require $root.'/crm-app/vendor/autoload.php';
+$app = require $root.'/crm-app/bootstrap/app.php';
+$app->usePublicPath($root);
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+$kernel->bootstrap();
+
+try {
+    $code = $kernel->call('migrate', ['--force' => true]);
+    echo "2. Database:\n".trim($kernel->output())."\n";
+} catch (Throwable $e) {
+    @file_put_contents($root.'/crm-app/storage/logs/laravel.log', '['.date('Y-m-d H:i:s')."] production.ERROR: Update migrate failed: ".$e->getMessage()."\n", FILE_APPEND);
+    $cleanupAndExit(500, '2. Migrasi database GAGAL. Cek detail di Log Run Aplikasi (/admin/run-logs).');
+}
+
+try {
+    $app->make(App\Services\Not\NotGroupService::class)->ensure();
+    echo "3. Grup wajib NOT (Asisten Junso dan Masalah Teknis) dipastikan aktif.\n";
+} catch (Throwable) {
+    // Akan otomatis terbentuk saat /tasks dibuka.
+}
+
+try {
+    $apkSynced = $app->make(App\Services\AndroidApp\AndroidAppReleaseService::class)->syncBundledRelease();
+    echo $apkSynced
+        ? "4. APK Android bawaan siap diunduh di /unduh-aplikasi.\n"
+        : "4. APK Android sudah tersedia pada versi terbaru.\n";
+} catch (Throwable) {
+    // Akan otomatis disiapkan saat halaman /unduh-aplikasi dibuka.
+}
+
+$kernel->call('optimize:clear');
+echo "5. Cache dibersihkan.\n";
+
+$cleanupAndExit($code === 0 ? 200 : 500, $code === 0 ? 'SELESAI. Update berhasil dipasang.' : 'Migrasi selesai dengan peringatan.');
+'@
+$installerCode = $installerCode.Replace('__DEPLOY_TOKEN__', $deployToken).Replace('__EXPIRES_AT__', [string]$expiresAt)
+[System.IO.File]::WriteAllText($tmpInstaller, $installerCode, (New-Object System.Text.UTF8Encoding($false)))
 
 $prefix = if ($targetDir -eq '/') { '/' } else { $targetDir + '/' }
 
-Write-Host "Mengunggah update-crm.zip ke ${prefix}update-crm.zip..."
-$upZip = Invoke-FtpCurl -RemotePath "${prefix}update-crm.zip" -UploadFile $zipPath
-if ($upZip.Code -ne 0) { throw "Gagal upload update-crm.zip: $($upZip.Output)" }
-
-Write-Host "Mengunggah $installerName ke ${prefix}${installerName}..."
-$upPhp = Invoke-FtpCurl -RemotePath "${prefix}${installerName}" -UploadFile $installerPath
-if ($upPhp.Code -ne 0) { throw "Gagal upload ${installerName}: $($upPhp.Output)" }
-
-$triggerUrl = "${crmUrl}/${installerName}"
-Write-Host "Menjalankan update & migrasi database lewat $triggerUrl..."
-$prevErr2 = $ErrorActionPreference
-$ErrorActionPreference = 'Continue'
 try {
-    $runOut = & "$env:WINDIR\System32\curl.exe" -sS --fail-with-body --max-time 180 $triggerUrl 2>&1
-    $runCode = $LASTEXITCODE
+    Write-Host "Mengunggah update-crm.zip ke ${prefix}update-crm.zip..."
+    $upZip = Invoke-FtpCurl -RemotePath "${prefix}update-crm.zip" -UploadFile $zipPath
+    if ($upZip.Code -ne 0) { throw "Gagal upload update-crm.zip: $($upZip.Output)" }
+
+    Write-Host "Mengunggah pemasang sekali pakai ($installerName) ke ${prefix}${installerName}..."
+    $upPhp = Invoke-FtpCurl -RemotePath "${prefix}${installerName}" -UploadFile $tmpInstaller
+    if ($upPhp.Code -ne 0) { throw "Gagal upload ${installerName}: $($upPhp.Output)" }
+
+    $triggerUrl = "${crmUrl}/${installerName}"
+    Write-Host "Menjalankan update dan migrasi database terautentikasi lewat $triggerUrl..."
+    $tmpHeaderCfg = [System.IO.Path]::GetTempFileName()
+    $prevErr2 = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $curlLines = @(
+            "url = `"$(Escape-CurlConfig $triggerUrl)`""
+            "header = `"X-Deploy-Token: $deployToken`""
+            'silent'
+            'show-error'
+            'fail-with-body'
+            'max-time = 180'
+        )
+        [System.IO.File]::WriteAllText($tmpHeaderCfg, ($curlLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        $runOut = & "$env:WINDIR\System32\curl.exe" --config $tmpHeaderCfg 2>&1
+        $runCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevErr2
+        Remove-Item $tmpHeaderCfg -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host (($runOut | ForEach-Object { $_.ToString() }) -join "`n")
+    if ($runCode -ne 0) {
+        throw "Eksekusi $triggerUrl gagal (exit $runCode). Cek error di atas dan hapus $installerName jika masih ada di server."
+    }
 } finally {
-    $ErrorActionPreference = $prevErr2
-}
-Write-Host (($runOut | ForEach-Object { $_.ToString() }) -join "`n")
-if ($runCode -ne 0) {
-    throw "Eksekusi $triggerUrl gagal (exit $runCode). Cek error di atas dan hapus $installerName jika masih ada di server."
+    Remove-Item $tmpInstaller -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ''

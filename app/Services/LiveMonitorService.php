@@ -44,8 +44,15 @@ class LiveMonitorService
             'live_session_id' => $s->id,
             'captured_at' => now(),
             'current_viewers' => (int) $s->current_viewers,
+            'engaged_viewers' => (int) $s->engaged_viewers,
+            'entering_viewers' => 0,
             'views_total' => $this->views($s),
+            'impressions' => (int) $s->live_impressions,
             'likes_count' => (int) $s->likes_count,
+            'comments_count' => (int) $s->comments_count,
+            'shares_count' => (int) $s->shares_count,
+            'product_clicks' => (int) $s->product_clicks,
+            'add_to_cart_count' => (int) $s->add_to_cart_count,
             'orders_count' => (int) $s->orders_count,
             'units_sold' => (int) $s->units_sold,
             'gmv' => (int) $s->gmv,
@@ -162,7 +169,7 @@ class LiveMonitorService
     /**
      * Simpan story per menit dari TikTok (menggantikan potret selama LIVE).
      *
-     * @param  list<array{captured_at: Carbon, current_viewers: int, views_total: int, likes_count: int, orders_count: int, units_sold: int, gmv: int}>  $rows
+     * @param  list<array<string, mixed>>  $rows
      */
     public function storeStory(LiveSession $s, array $rows): void
     {
@@ -178,12 +185,19 @@ class LiveMonitorService
                 LiveSessionSnapshot::query()->insert(array_map(fn (array $r): array => [
                     'live_session_id' => $s->id,
                     'captured_at' => $r['captured_at']->copy()->utc(),
-                    'current_viewers' => $r['current_viewers'],
-                    'views_total' => $r['views_total'],
-                    'likes_count' => $r['likes_count'],
-                    'orders_count' => $r['orders_count'],
-                    'units_sold' => $r['units_sold'],
-                    'gmv' => $r['gmv'],
+                    'current_viewers' => (int) ($r['current_viewers'] ?? 0),
+                    'engaged_viewers' => (int) ($r['engaged_viewers'] ?? 0),
+                    'entering_viewers' => (int) ($r['entering_viewers'] ?? 0),
+                    'views_total' => (int) ($r['views_total'] ?? 0),
+                    'impressions' => (int) ($r['impressions'] ?? 0),
+                    'likes_count' => (int) ($r['likes_count'] ?? 0),
+                    'comments_count' => (int) ($r['comments_count'] ?? 0),
+                    'shares_count' => (int) ($r['shares_count'] ?? 0),
+                    'product_clicks' => (int) ($r['product_clicks'] ?? 0),
+                    'add_to_cart_count' => (int) ($r['add_to_cart_count'] ?? 0),
+                    'orders_count' => (int) ($r['orders_count'] ?? 0),
+                    'units_sold' => (int) ($r['units_sold'] ?? 0),
+                    'gmv' => (int) ($r['gmv'] ?? 0),
                     'source' => 'tiktok_minute',
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -193,13 +207,21 @@ class LiveMonitorService
             $maxPeak = (int) max(array_column($rows, 'current_viewers'));
             // Like dari TikTok per menit (bukan kumulatif): total sesi = jumlah semua menit.
             $maxLikes = (int) array_sum(array_column($rows, 'likes_count'));
+            $sumImpressions = (int) array_sum(array_map(static fn (array $r): int => (int) ($r['impressions'] ?? 0), $rows));
+            $sumComments = (int) array_sum(array_map(static fn (array $r): int => (int) ($r['comments_count'] ?? 0), $rows));
+            $sumShares = (int) array_sum(array_map(static fn (array $r): int => (int) ($r['shares_count'] ?? 0), $rows));
+            $sumClicks = (int) array_sum(array_map(static fn (array $r): int => (int) ($r['product_clicks'] ?? 0), $rows));
 
             $s->update([
                 'story_synced_at' => now(),
                 'peak_viewers' => max((int) $s->peak_viewers, $maxPeak),
                 'views_total' => max((int) $s->views_total, $maxViews),
                 'viewers_total' => max((int) $s->viewers_total, $maxViews),
+                'live_impressions' => max((int) $s->live_impressions, $sumImpressions),
                 'likes_count' => max((int) $s->likes_count, $maxLikes),
+                'comments_count' => max((int) $s->comments_count, $sumComments),
+                'shares_count' => max((int) $s->shares_count, $sumShares),
+                'product_clicks' => max((int) $s->product_clicks, $sumClicks),
             ]);
         });
     }

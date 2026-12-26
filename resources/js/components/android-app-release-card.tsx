@@ -1,8 +1,17 @@
 import { router, usePage } from "@inertiajs/react";
-import { Smartphone, Upload } from "lucide-react";
+import {
+    Check,
+    Copy,
+    ExternalLink,
+    Globe,
+    RefreshCw,
+    Smartphone,
+    Upload,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
+import { LATEST_RELEASE } from "@/lib/release-notes";
 
 type Release = {
     available: boolean;
@@ -94,9 +103,36 @@ export function AndroidAppReleaseCard() {
 
     return (
         <SectionCard
-            title="Update Aplikasi Android"
-            subtitle="Unggah APK versi baru. Aplikasi di HP tim otomatis menawarkan pembaruan saat dibuka."
+            title="Pembaruan Web CRM dan Aplikasi Android"
+            subtitle="Pantau versi CRM aktif dan unggah APK versi baru agar aplikasi di HP tim otomatis menawarkan pembaruan."
         >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[13px]">
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <Globe className="h-4 w-4 shrink-0 text-navy" />
+                    <div className="min-w-0">
+                        <p className="font-semibold text-text-primary">
+                            Web CRM Junso{" "}
+                            <span className="ml-1.5 rounded-md bg-navy px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+                                v{LATEST_RELEASE?.version ?? "2026.12.26"}
+                            </span>
+                        </p>
+                        <p className="truncate text-[12px] text-text-muted">
+                            Dirilis {LATEST_RELEASE?.date ?? "26 Desember 2026"}{" "}
+                            · pembaruan otomatis terdeteksi setiap 5 detik saat
+                            deploy
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => void load()}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary hover:bg-surface-muted"
+                >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Segarkan status
+                </button>
+            </div>
+
             <div className="grid gap-4 lg:grid-cols-2">
                 <div className="space-y-2.5">
                     {PACKAGES.map((p) => {
@@ -130,6 +166,7 @@ export function AndroidAppReleaseCard() {
                             </div>
                         );
                     })}
+                    <AppDownloadPageLink />
                 </div>
 
                 <form onSubmit={submit} className="space-y-2.5">
@@ -176,5 +213,60 @@ export function AndroidAppReleaseCard() {
                 </form>
             </div>
         </SectionCard>
+    );
+}
+
+/** Tautan halaman khusus unduh aplikasi untuk dibagikan ke tim. */
+function AppDownloadPageLink() {
+    const [copied, setCopied] = useState(false);
+    const url =
+        typeof window === "undefined"
+            ? "/unduh-aplikasi"
+            : `${window.location.origin}/unduh-aplikasi`;
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    return (
+        <div className="rounded-xl border border-border-subtle px-3.5 py-3 text-[13px]">
+            <p className="font-semibold text-text-primary">
+                Halaman unduh untuk tim
+            </p>
+            <p className="mt-0.5 text-[12px] text-text-muted">
+                Bagikan tautan ini. Isinya versi terbaru, tombol unduh, dan
+                cara memasang. APK hanya bisa diunduh setelah masuk.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-lg bg-surface-muted px-2.5 py-1.5 text-[12px] text-text-primary">
+                    {url}
+                </code>
+                <button
+                    type="button"
+                    onClick={copy}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-[12px] font-medium text-text-secondary hover:bg-surface-muted"
+                >
+                    {copied ? (
+                        <Check className="h-3.5 w-3.5" />
+                    ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copied ? "Tersalin" : "Salin"}
+                </button>
+                <a
+                    href="/unduh-aplikasi"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-[12px] font-medium text-text-secondary hover:bg-surface-muted"
+                >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Buka
+                </a>
+            </div>
+        </div>
     );
 }
