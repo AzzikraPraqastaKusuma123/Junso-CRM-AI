@@ -116,6 +116,11 @@ return [
         'monthly_token_limit' => (int) env('AI_MONTHLY_TOKEN_LIMIT', 0),
     ],
 
+    // Studio Editor AI. Bawaan https://edit.junso.id; di laptop memakai server lokal editor.
+    'editor' => [
+        'url' => rtrim((string) env('EDITOR_URL', env('APP_ENV') === 'local' ? 'http://127.0.0.1:8020' : 'https://edit.junso.id'), '/'),
+    ],
+
     'public_forms' => [
         // Opsional: isi domain khusus form publik (mis. form.junso.id) agar seluruh rute login/CRM diblokir 404 di host tersebut.
         'host' => env('PUBLIC_FORM_HOST', ''),

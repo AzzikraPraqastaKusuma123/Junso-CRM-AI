@@ -37,8 +37,8 @@ export const RELEASES: Release[] = [
         items: [
             {
                 tag: "Baru",
-                title: "Deteksi update otomatis dan tombol Cek Pembaruan",
-                body: "Saat versi baru dipasang di server, tampilan otomatis diperbarui ketika Anda sedang tidak mengetik, atau menawarkan tombol Perbarui Sekarang tanpa mengganggu form. Anda juga bisa menekan Cek pembaruan kapan saja dari menu akun.",
+                title: "Pembaruan otomatis penuh tanpa tombol muat ulang",
+                body: "Setiap kali versi baru dipasang di server, tampilan otomatis memperbarui dirinya sendiri dalam hitungan detik tanpa banner muat ulang. Jika Anda sedang mengetik atau membuka form, pembaruan menunggu diam-diam lalu langsung aktif saat Anda selesai atau berpindah halaman.",
             },
             {
                 tag: "Baru",

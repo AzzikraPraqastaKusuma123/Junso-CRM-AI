@@ -81,10 +81,10 @@ export function MessageActionMenu({
                 aria-label="Aksi pesan"
                 aria-expanded={isOpen}
                 title="Aksi pesan"
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-muted hover:text-text-primary ${
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-text-muted transition-all duration-150 hover:bg-black/5 hover:text-text-primary ${
                     isOpen
-                        ? "bg-surface-muted text-text-primary opacity-100"
-                        : "opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                        ? "bg-black/5 text-text-primary opacity-100"
+                        : "opacity-40 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                 }`}
             >
                 <MoreVertical className="h-3.5 w-3.5" />

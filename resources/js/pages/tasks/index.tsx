@@ -54,6 +54,9 @@ import {
     formatFullDateTimeWib,
     formatSidebarDateTime,
     getWibDateKey,
+    isSimpleInlineChatText,
+    senderNameTone,
+    WhatsAppBubbleTail,
 } from "@/components/not/attachment-block";
 import type { TaskMessageRow, TaskRow } from "@/components/not/attachment-block";
 import { SidePanel } from "@/components/side-panel";
@@ -1561,7 +1564,7 @@ export default function TasksIndex() {
                 className={
                     notApp
                         ? "relative flex min-h-0 flex-1 flex-col sm:gap-2"
-                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-surface md:rounded-[10px] md:border md:border-border-subtle"
+                        : "flex min-h-0 flex-1 flex-col overflow-hidden bg-surface"
                 }
             >
                 {/* Bar Navigasi Workspace Executive Minimal. Saat chat dibuka di HP disembunyikan agar ruang chat lega. */}
@@ -1659,7 +1662,11 @@ export default function TasksIndex() {
                         })}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 py-1.5 text-xs">
+                    <div
+                        className={`shrink-0 items-center gap-1.5 py-1.5 text-xs ${
+                            shownMode === "chat" ? "hidden lg:flex" : "flex"
+                        }`}
+                    >
                         <span className="hidden h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-2.5 text-[12px] text-text-muted tabular-nums xl:inline-flex">
                             <span className="h-1.5 w-1.5 rounded-full bg-navy" />
                             <span>
@@ -1747,16 +1754,16 @@ export default function TasksIndex() {
                     </div>
                 ) : (
                     /* Split-Pane WhatsApp Layout */
-                    <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden lg:grid-cols-12 ${boardFrameClass}`}>
+                    <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden lg:grid-cols-[312px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)] ${boardFrameClass}`}>
                         {/* PANEL KIRI: Daftar Obrolan Tugas */}
                         <aside
-                            className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r 2xl:col-span-3 ${
+                            className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:flex lg:border-r ${
                                 mobileChatOpen ? "hidden" : "flex"
                             }`}
                         >
                             <div
-                                className={`space-y-2.5 border-b border-border-subtle ${
-                                    notApp ? "px-3.5 py-2.5 sm:p-3" : "p-3"
+                                className={`space-y-2 border-b border-border-subtle ${
+                                    notApp ? "px-3 py-2.5 sm:p-3" : "px-2.5 py-2.5 sm:p-3"
                                 }`}
                             >
                                 <div className="flex items-center gap-1.5">
@@ -1764,8 +1771,8 @@ export default function TasksIndex() {
                                         <Search
                                             className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-text-muted ${
                                                 notApp
-                                                    ? "left-3.5 h-4 w-4 sm:left-3 sm:h-3.5 sm:w-3.5"
-                                                    : "left-3 h-3.5 w-3.5"
+                                                    ? "left-3 h-3.5 w-3.5"
+                                                    : "left-2.5 h-3.5 w-3.5"
                                             }`}
                                         />
                                         <input
@@ -1781,103 +1788,103 @@ export default function TasksIndex() {
                                             }
                                             className={
                                                 notApp
-                                                    ? "h-10 w-full rounded-full border border-border-subtle/80 bg-surface-muted/80 pr-4 pl-9 text-[13.5px] text-text-primary outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10 sm:h-9 sm:rounded-lg sm:pr-3 sm:pl-8 sm:text-[13px]"
-                                                    : "h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10"
+                                                    ? "h-9 w-full rounded-lg border border-border-subtle/80 bg-surface-muted/80 pr-2.5 pl-8 text-[13.5px] text-text-primary outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10 sm:text-[13px]"
+                                                    : "h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-2.5 pl-8 text-[13.5px] text-text-primary outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10 sm:text-[13px]"
                                             }
                                         />
                                     </div>
-                                    {!isNotesView && (
-                                        <div
-                                            className={
-                                                notApp
-                                                    ? "hidden shrink-0 items-center gap-1 sm:flex"
-                                                    : "flex shrink-0 items-center gap-1"
-                                            }
-                                        >
-                                            {filteredTasks.some(
-                                                (t) => t.can_delete,
-                                            ) && (
+                                    <div className="flex shrink-0 items-center gap-1">
+                                        {!isNotesView && (
+                                            <div
+                                                className={
+                                                    notApp
+                                                        ? "hidden shrink-0 items-center gap-1 sm:flex"
+                                                        : "flex shrink-0 items-center gap-1"
+                                                }
+                                            >
+                                                {filteredTasks.some(
+                                                    (t) => t.can_delete,
+                                                ) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectTasksMode(
+                                                                (v) => !v,
+                                                            );
+                                                            setSelectedTaskIds(
+                                                                [],
+                                                            );
+                                                            setConfirmBulkTasks(
+                                                                false,
+                                                            );
+                                                        }}
+                                                        aria-label={
+                                                            selectTasksMode
+                                                                ? "Batal pilih chat"
+                                                                : "Pilih beberapa NOT"
+                                                        }
+                                                        title={
+                                                            selectTasksMode
+                                                                ? "Batal pilih"
+                                                                : "Pilih beberapa NOT untuk dihapus"
+                                                        }
+                                                        className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border text-xs font-semibold transition-colors ${
+                                                            selectTasksMode
+                                                                ? "border-rose-300 bg-rose-50 px-2 text-rose-700"
+                                                                : "w-8 border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy min-[400px]:w-9"
+                                                        }`}
+                                                    >
+                                                        <CheckSquare className="h-4 w-4" />
+                                                        {selectTasksMode && (
+                                                            <span>Batal</span>
+                                                        )}
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
-                                                        setSelectTasksMode(
+                                                    onClick={() =>
+                                                        setShowFilters(
                                                             (v) => !v,
-                                                        );
-                                                        setSelectedTaskIds([]);
-                                                        setConfirmBulkTasks(
-                                                            false,
-                                                        );
-                                                    }}
-                                                    aria-label={
-                                                        selectTasksMode
-                                                            ? "Batal pilih chat"
-                                                            : "Pilih beberapa NOT"
+                                                        )
                                                     }
-                                                    title={
-                                                        selectTasksMode
-                                                            ? "Batal pilih"
-                                                            : "Pilih beberapa NOT untuk dihapus"
-                                                    }
-                                                    className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border text-xs font-semibold transition-colors ${
-                                                        selectTasksMode
-                                                            ? "border-rose-300 bg-rose-50 px-2.5 text-rose-700"
-                                                            : "w-9 border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy"
+                                                    aria-expanded={showFilters}
+                                                    aria-label="Filter daftar chat"
+                                                    title="Filter status, kategori, dan staf"
+                                                    className={`relative inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors min-[400px]:w-9 ${
+                                                        showFilters ||
+                                                        activeFilterCount > 0
+                                                            ? "border-navy/35 bg-indigo-50 text-navy"
+                                                            : "border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy"
                                                     }`}
                                                 >
-                                                    <CheckSquare className="h-4 w-4" />
-                                                    {selectTasksMode && (
-                                                        <span>Batal</span>
+                                                    <SlidersHorizontal className="h-4 w-4" />
+                                                    {activeFilterCount > 0 && (
+                                                        <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white tabular-nums ring-2 ring-surface">
+                                                            {activeFilterCount}
+                                                        </span>
                                                     )}
                                                 </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setShowFilters((v) => !v)
-                                                }
-                                                aria-expanded={showFilters}
-                                                aria-label="Filter daftar chat"
-                                                title="Filter status, kategori, dan staf"
-                                                className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                                                    showFilters ||
-                                                    activeFilterCount > 0
-                                                        ? "border-navy/35 bg-indigo-50 text-navy"
-                                                        : "border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy"
-                                                }`}
-                                            >
-                                                <SlidersHorizontal className="h-4 w-4" />
-                                                {activeFilterCount > 0 && (
-                                                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white tabular-nums ring-2 ring-surface">
-                                                        {activeFilterCount}
-                                                    </span>
-                                                )}
-                                            </button>
-                                        </div>
-                                    )}
-                                    {notApp && (
-                                        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setShowRecap(true)
-                                                }
-                                                aria-label="Ringkasan mingguan"
-                                                title="Ringkasan mingguan"
-                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-navy shadow-2xs transition active:scale-95 active:bg-surface-muted"
-                                            >
-                                                <CalendarRange className="h-[18px] w-[18px]" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={openGuide}
-                                                aria-label="Buka panduan NOT"
-                                                title="Panduan NOT"
-                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-text-muted shadow-2xs transition active:scale-95 active:bg-surface-muted"
-                                            >
-                                                <CircleHelp className="h-[18px] w-[18px]" />
-                                            </button>
-                                        </div>
-                                    )}
+                                            </div>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowRecap(true)}
+                                            aria-label="Ringkasan mingguan"
+                                            title="Ringkasan mingguan: selesai, tertunda, dan keputusan penting"
+                                            className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-navy transition-colors hover:border-navy/35 hover:bg-surface-muted/60 min-[400px]:w-9 lg:hidden"
+                                        >
+                                            <CalendarRange className="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={openGuide}
+                                            aria-label="Buka panduan NOT"
+                                            title="Panduan singkat NOT"
+                                            className="inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:border-navy/35 hover:bg-surface-muted/60 hover:text-navy min-[400px]:w-9 lg:hidden"
+                                        >
+                                            <CircleHelp className="h-4 w-4" />
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div
@@ -3065,7 +3072,7 @@ export default function TasksIndex() {
                                     handlePickedFiles(dropped);
                                 }
                             }}
-                            className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F3F5F9] lg:col-span-8 lg:flex 2xl:col-span-9 ${
+                            className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F3F5F9] lg:flex ${
                                 mobileChatOpen ? "flex" : "hidden"
                             }`}
                         >
@@ -3627,19 +3634,19 @@ export default function TasksIndex() {
                                                     el.clientHeight <
                                                 110;
                                         }}
-                                        className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto bg-[#F5F7FA] px-3 py-3 sm:p-5"
+                                        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#EEF2F7] px-3 py-3 sm:px-5 sm:py-4"
                                     >
                                         {activeTask.room_kind === "direct" ? (
-                                            <div className="flex justify-center">
-                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs">
+                                            <div className="mb-3 flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle/80 bg-white/95 px-3 py-1 text-[11px] font-medium text-text-secondary shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                                                     <Lock className="h-3 w-3 text-navy" />
                                                     {activeTask.peer_name ??
                                                         activeTask.title}
                                                 </span>
                                             </div>
                                         ) : activeTask.is_system_room ? (
-                                            <div className="flex justify-center">
-                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
+                                            <div className="mb-3 flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle/80 bg-white/95 px-3 py-1 text-[11px] font-medium text-navy shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                                                     <Users className="h-3 w-3" />
                                                     Grup Junso · Owner, Admin dan
                                                     Karyawan
@@ -3647,8 +3654,8 @@ export default function TasksIndex() {
                                             </div>
                                         ) : activeTask.room_kind ===
                                               "group" || activeTask.is_group ? (
-                                            <div className="flex justify-center">
-                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
+                                            <div className="mb-3 flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle/80 bg-white/95 px-3 py-1 text-[11px] font-medium text-navy shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                                                     <Users className="h-3 w-3" />
                                                     Grup Tim ·{" "}
                                                     {activeTask.title} (
@@ -3659,8 +3666,8 @@ export default function TasksIndex() {
                                             </div>
                                         ) : (
                                             <>
-                                                <div className="flex justify-center">
-                                                    <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-1 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                <div className="mb-2.5 flex justify-center">
+                                                    <span className="rounded-lg border border-border-subtle/80 bg-white/95 px-3 py-1 text-[11px] font-medium text-text-secondary shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                                                         {formatRange(
                                                             activeTask.start_date,
                                                             activeTask.end_date,
@@ -3678,7 +3685,7 @@ export default function TasksIndex() {
                                                 </div>
 
                                                 {/* Kartu Instruksi Awal */}
-                                                <div className="mx-auto max-w-xl rounded-[10px] border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
+                                                <div className="mx-auto mb-3 max-w-xl rounded-[12px] border border-border-subtle bg-surface p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
                                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                                         <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy">
                                                             <RolePersonAvatar
@@ -3802,8 +3809,8 @@ export default function TasksIndex() {
 
                                                 const dateDividerNode =
                                                     showDateDivider && (
-                                                        <div className="my-1 flex justify-center">
-                                                            <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-0.5 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                        <div className="my-3 flex justify-center">
+                                                            <span className="rounded-lg border border-border-subtle/80 bg-white/95 px-3 py-1 text-[11px] font-medium text-text-secondary shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                                                                 {formatChatDateDivider(
                                                                     curDateKey,
                                                                     todayDate,
@@ -3811,6 +3818,50 @@ export default function TasksIndex() {
                                                             </span>
                                                         </div>
                                                     );
+
+                                                const isDirectRoom =
+                                                    activeTask.room_kind ===
+                                                    "direct";
+                                                const prevMsg =
+                                                    idx > 0
+                                                        ? activeMessages[
+                                                              idx - 1
+                                                          ]
+                                                        : null;
+                                                const isFirstInGroup =
+                                                    showDateDivider ||
+                                                    prevMsg === null ||
+                                                    prevMsg.message_type ===
+                                                        "status_update" ||
+                                                    Boolean(prevMsg.is_bot) ||
+                                                    prevMsg.user_id !==
+                                                        msg.user_id ||
+                                                    prevMsg.is_mine !==
+                                                        msg.is_mine;
+                                                const showSenderHeader =
+                                                    (!msg.is_mine &&
+                                                        !isDirectRoom &&
+                                                        isFirstInGroup) ||
+                                                    msg.is_daily_note ||
+                                                    msg.is_decision ||
+                                                    msg.is_proof;
+                                                const hasImageMedia = Boolean(
+                                                    msg.attachment_url &&
+                                                        msg.attachment_is_image,
+                                                );
+                                                const inlineTimestamp =
+                                                    !msg.attachment_url &&
+                                                    !msg.routed_task_id &&
+                                                    promoteMsgId !== msg.id &&
+                                                    isSimpleInlineChatText(
+                                                        msg.message,
+                                                    );
+                                                const rowGapClass =
+                                                    idx === 0 || showDateDivider
+                                                        ? ""
+                                                        : isFirstInGroup
+                                                          ? "mt-2.5"
+                                                          : "mt-[3px]";
 
                                                 if (
                                                     msg.message_type ===
@@ -3824,13 +3875,13 @@ export default function TasksIndex() {
                                                                 {
                                                                     dateDividerNode
                                                                 }
-                                                                <div className="flex items-start gap-2.5">
+                                                                <div className="mt-2.5 flex items-start gap-2.5">
                                                                     <AssistantAvatar
                                                                         size={36}
                                                                         shape="circle"
                                                                         className="mt-0.5 ring-1 ring-border-subtle"
                                                                     />
-                                                                    <div className="min-w-0 max-w-3xl flex-1 rounded-[10px] rounded-tl-md border border-border-subtle bg-surface px-4 py-3 xl:max-w-4xl text-xs text-text-primary">
+                                                                    <div className="min-w-0 flex-1 rounded-[10px] rounded-tl-md border border-border-subtle bg-surface px-4 py-3 text-xs text-text-primary">
                                                                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[13px] font-semibold tracking-tight text-navy">
@@ -3871,7 +3922,7 @@ export default function TasksIndex() {
                                                     return (
                                                         <Fragment key={msg.id}>
                                                             {dateDividerNode}
-                                                            <div className="flex justify-center">
+                                                            <div className="my-2 flex justify-center">
                                                             <div className="max-w-md rounded-[10px] border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
                                                                 <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
                                                                     <RolePersonAvatar
@@ -3958,7 +4009,7 @@ export default function TasksIndex() {
                                                                 );
                                                             }
                                                         }}
-                                                        className={`group flex min-w-0 max-w-full scroll-mt-24 items-end gap-1.5 sm:gap-2 rounded-[10px] transition-colors ${
+                                                        className={`group flex min-w-0 max-w-full scroll-mt-24 items-start gap-1.5 rounded-[10px] px-1.5 transition-colors sm:gap-2 ${rowGapClass} ${
                                                             msg.is_mine
                                                                 ? "justify-end"
                                                                 : "justify-start"
@@ -3980,7 +4031,7 @@ export default function TasksIndex() {
                                                             canDeleteMsg && (
                                                                 <span
                                                                     aria-hidden
-                                                                    className={`mb-2 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                                                                    className={`mt-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
                                                                         msgPicked
                                                                             ? "border-rose-600 bg-rose-600 text-white"
                                                                             : "border-border-subtle bg-surface"
@@ -3992,22 +4043,27 @@ export default function TasksIndex() {
                                                                 </span>
                                                             )}
                                                         {!msg.is_mine &&
-                                                            activeTask.room_kind !==
-                                                                "direct" && (
-                                                            <RolePersonAvatar
-                                                                variant={
-                                                                    senderVariant
-                                                                }
-                                                                avatarUrl={
-                                                                    msg.sender_avatar_url
-                                                                }
-                                                                preset={
-                                                                    msg.sender_avatar_preset
-                                                                }
-                                                                size="sm"
-                                                                title={`${msg.sender_name} (${msg.sender_role_label})`}
-                                                            />
-                                                        )}
+                                                            !isDirectRoom &&
+                                                            (isFirstInGroup ? (
+                                                                <RolePersonAvatar
+                                                                    variant={
+                                                                        senderVariant
+                                                                    }
+                                                                    avatarUrl={
+                                                                        msg.sender_avatar_url
+                                                                    }
+                                                                    preset={
+                                                                        msg.sender_avatar_preset
+                                                                    }
+                                                                    size="sm"
+                                                                    title={`${msg.sender_name} (${msg.sender_role_label})`}
+                                                                />
+                                                            ) : (
+                                                                <span
+                                                                    aria-hidden
+                                                                    className="w-7 shrink-0"
+                                                                />
+                                                            ))}
                                                         {msg.is_mine && (
                                                             <MessageActionMenu
                                                                 msg={msg}
@@ -4132,10 +4188,22 @@ export default function TasksIndex() {
                                                             />
                                                         )}
                                                         <div
-                                                            className={`w-fit min-w-0 max-w-[84%] overflow-hidden rounded-[10px] px-3 py-2 [overflow-wrap:anywhere] sm:max-w-[75%] sm:px-3.5 sm:py-2.5 ${
+                                                            className={`relative w-fit min-w-0 max-w-[82%] [overflow-wrap:anywhere] sm:max-w-[70%] lg:max-w-[64%] ${
+                                                                hasImageMedia
+                                                                    ? "p-1.5"
+                                                                    : "px-3 py-1.5"
+                                                            } ${
                                                                 msg.is_mine
-                                                                    ? `${bubbleMine} rounded-br-sm`
-                                                                    : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
+                                                                    ? `${bubbleMine} shadow-[0_1px_1.5px_rgba(9,16,58,0.14)] ${
+                                                                          isFirstInGroup
+                                                                              ? "rounded-[14px] rounded-tr-[3px]"
+                                                                              : "rounded-[14px]"
+                                                                      }`
+                                                                    : `border border-border-subtle/90 bg-white text-text-primary shadow-[0_1px_1.5px_rgba(15,23,42,0.06)] ${
+                                                                          isFirstInGroup
+                                                                              ? "rounded-[14px] rounded-tl-[3px]"
+                                                                              : "rounded-[14px]"
+                                                                      }`
                                                             } ${
                                                                 msg.is_decision
                                                                     ? "ring-2 ring-violet-400/80"
@@ -4144,12 +4212,23 @@ export default function TasksIndex() {
                                                                       : ""
                                                             }`}
                                                         >
+                                                            {isFirstInGroup && (
+                                                                <WhatsAppBubbleTail
+                                                                    mine={
+                                                                        msg.is_mine
+                                                                    }
+                                                                />
+                                                            )}
                                                             {msg.forwarded_from && (
                                                                 <p
                                                                     title={`Diteruskan dari ${msg.forwarded_from}`}
                                                                     className={`mb-1 flex items-center gap-1 text-[11px] italic ${
+                                                                        hasImageMedia
+                                                                            ? "px-1.5 pt-0.5"
+                                                                            : ""
+                                                                    } ${
                                                                         msg.is_mine
-                                                                            ? "text-white/80"
+                                                                            ? "text-white/75"
                                                                             : "text-text-muted"
                                                                     }`}
                                                                 >
@@ -4176,10 +4255,10 @@ export default function TasksIndex() {
                                                                                 .id,
                                                                         );
                                                                     }}
-                                                                    className={`mb-1.5 block w-full rounded-lg border-l-2 px-2 py-1 text-left text-[11px] transition-colors ${
+                                                                    className={`mb-1.5 block w-full rounded-lg border-l-[3px] px-2.5 py-1 text-left text-[11.5px] transition-colors ${
                                                                         msg.is_mine
-                                                                            ? "border-white/70 bg-white/15 text-white/95 hover:bg-white/25"
-                                                                            : "border-navy/50 bg-surface-muted/80 text-text-primary hover:bg-surface-muted"
+                                                                            ? "border-sky-300/80 bg-white/12 text-white/95 hover:bg-white/20"
+                                                                            : "border-navy bg-surface-muted/85 text-text-primary hover:bg-surface-muted"
                                                                     }`}
                                                                 >
                                                                     <span className="block truncate font-semibold">
@@ -4189,7 +4268,7 @@ export default function TasksIndex() {
                                                                                 .sender_name
                                                                         }
                                                                     </span>
-                                                                    <span className="line-clamp-2 opacity-85">
+                                                                    <span className="line-clamp-2 opacity-80">
                                                                         {
                                                                             msg
                                                                                 .reply_to
@@ -4198,27 +4277,34 @@ export default function TasksIndex() {
                                                                     </span>
                                                                 </button>
                                                             )}
-                                                            {(!msg.is_mine ||
-                                                                msg.is_daily_note ||
-                                                                msg.is_decision ||
-                                                                msg.is_proof) && (
-                                                                <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                                                                    {!msg.is_mine && (
-                                                                        <span className="text-[11px] font-semibold text-navy">
-                                                                            {
-                                                                                msg.sender_name
-                                                                            }{" "}
-                                                                            <span className="font-normal text-text-muted">
-                                                                                ·{" "}
+                                                            {showSenderHeader && (
+                                                                <div
+                                                                    className={`mb-0.5 flex flex-wrap items-center gap-1.5 ${
+                                                                        hasImageMedia
+                                                                            ? "px-1.5 pt-0.5"
+                                                                            : ""
+                                                                    }`}
+                                                                >
+                                                                    {!msg.is_mine &&
+                                                                        !isDirectRoom &&
+                                                                        isFirstInGroup && (
+                                                                            <span
+                                                                                className={`text-[12px] leading-snug font-semibold ${senderNameTone(msg.sender_role)}`}
+                                                                            >
                                                                                 {
-                                                                                    msg.sender_role_label
-                                                                                }
+                                                                                    msg.sender_name
+                                                                                }{" "}
+                                                                                <span className="text-[10.5px] font-normal text-text-muted">
+                                                                                    ·{" "}
+                                                                                    {
+                                                                                        msg.sender_role_label
+                                                                                    }
+                                                                                </span>
                                                                             </span>
-                                                                        </span>
-                                                                    )}
+                                                                        )}
                                                                     {msg.is_daily_note && (
                                                                         <span
-                                                                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                                                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-semibold ${
                                                                                 msg.is_mine
                                                                                     ? "bg-amber-300 text-slate-900"
                                                                                     : "bg-amber-100 text-amber-900"
@@ -4235,7 +4321,7 @@ export default function TasksIndex() {
                                                                                     ? `Ditandai oleh ${msg.decision_marked_by}`
                                                                                     : undefined
                                                                             }
-                                                                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                                                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-semibold ${
                                                                                 msg.is_mine
                                                                                     ? "bg-violet-300 text-slate-900"
                                                                                     : "bg-violet-100 text-violet-900"
@@ -4247,7 +4333,7 @@ export default function TasksIndex() {
                                                                     )}
                                                                     {msg.is_proof && (
                                                                         <span
-                                                                            className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                                                            className={`rounded px-1.5 py-0.5 text-[10.5px] font-semibold ${
                                                                                 msg.is_mine
                                                                                     ? "bg-emerald-400/25 text-white"
                                                                                     : "bg-emerald-100 text-emerald-800"
@@ -4261,7 +4347,13 @@ export default function TasksIndex() {
                                                             )}
 
                                                             {msg.attachment_url && (
-                                                                <div className="mb-1.5">
+                                                                <div
+                                                                    className={
+                                                                        msg.message.trim()
+                                                                            ? "mb-1.5"
+                                                                            : "mb-1"
+                                                                    }
+                                                                >
                                                                     <AttachmentBlock
                                                                         msg={
                                                                             msg
@@ -4284,69 +4376,112 @@ export default function TasksIndex() {
                                                                 </div>
                                                             )}
 
-                                                             <RichMessage
-                                                                 text={
-                                                                     msg.message
-                                                                 }
-                                                                 tone={
-                                                                     msg.is_mine
-                                                                         ? "dark"
-                                                                         : "light"
-                                                                 }
-                                                             />
-
-                                                             {msg.routed_task_id ? (
-                                                                 <button
-                                                                     type="button"
-                                                                     onClick={(
-                                                                         e,
-                                                                     ) => {
-                                                                         e.stopPropagation();
-                                                                         selectTask(
-                                                                             msg.routed_task_id!,
-                                                                         );
-                                                                     }}
-                                                                     className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
-                                                                         msg.is_mine
-                                                                             ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
-                                                                             : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
-                                                                     }`}
-                                                                 >
-                                                                     <span>
-                                                                         Masuk NOT
-                                                                         {msg.routed_category_label
-                                                                             ? ` · ${msg.routed_category_label}`
-                                                                             : ""}{" "}
-                                                                         → Buka NOT
-                                                                     </span>
-                                                                 </button>
-                                                             ) : null}
-
-                                                            <div
-                                                                className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                                                                    msg.is_mine
-                                                                        ? "text-white/75"
-                                                                        : "text-text-muted"
-                                                                }`}
-                                                            >
-                                                                <span
-                                                                    title={
-                                                                        msgFullWib
+                                                            {inlineTimestamp ? (
+                                                                <div className="flex flex-wrap items-end justify-between gap-x-2.5 gap-y-0.5">
+                                                                    <span className="text-[13.5px] leading-[1.42]">
+                                                                        {msg.message.trim()}
+                                                                    </span>
+                                                                    <span
+                                                                        title={
+                                                                            msgFullWib
+                                                                        }
+                                                                        className={`ml-auto inline-flex shrink-0 translate-y-[1px] items-center gap-0.5 text-[10.5px] leading-none tabular-nums ${
+                                                                            msg.is_mine
+                                                                                ? "text-white/70"
+                                                                                : "text-text-muted"
+                                                                        }`}
+                                                                    >
+                                                                        <span>
+                                                                            {
+                                                                                msgClock
+                                                                            }
+                                                                        </span>
+                                                                        {msg.is_mine &&
+                                                                            (msg.id >
+                                                                            0 ? (
+                                                                                <CheckCheck className="h-3.5 w-3.5 text-sky-300" />
+                                                                            ) : (
+                                                                                <Check className="h-3.5 w-3.5 opacity-75" />
+                                                                            ))}
+                                                                    </span>
+                                                                </div>
+                                                            ) : (
+                                                                <div
+                                                                    className={
+                                                                        hasImageMedia
+                                                                            ? "px-1.5 pb-0.5"
+                                                                            : ""
                                                                     }
-                                                                    className="tabular-nums"
                                                                 >
-                                                                    {msgClock
-                                                                        ? `${msgClock} WIB`
-                                                                        : ""}
-                                                                </span>
-                                                                {msg.is_mine &&
-                                                                    (msg.id >
-                                                                    0 ? (
-                                                                        <CheckCheck className="h-3.5 w-3.5" />
-                                                                    ) : (
-                                                                        <Check className="h-3.5 w-3.5 opacity-75" />
-                                                                    ))}
-                                                            </div>
+                                                                    {msg.message.trim() && (
+                                                                        <RichMessage
+                                                                            text={
+                                                                                msg.message
+                                                                            }
+                                                                            tone={
+                                                                                msg.is_mine
+                                                                                    ? "dark"
+                                                                                    : "light"
+                                                                            }
+                                                                        />
+                                                                    )}
+
+                                                                    {msg.routed_task_id ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(
+                                                                                e,
+                                                                            ) => {
+                                                                                e.stopPropagation();
+                                                                                selectTask(
+                                                                                    msg.routed_task_id!,
+                                                                                );
+                                                                            }}
+                                                                            className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                                                                msg.is_mine
+                                                                                    ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
+                                                                                    : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                                                                            }`}
+                                                                        >
+                                                                            <span>
+                                                                                Masuk
+                                                                                NOT
+                                                                                {msg.routed_category_label
+                                                                                    ? ` · ${msg.routed_category_label}`
+                                                                                    : ""}{" "}
+                                                                                →
+                                                                                Buka
+                                                                                NOT
+                                                                            </span>
+                                                                        </button>
+                                                                    ) : null}
+
+                                                                    <div
+                                                                        className={`mt-1 flex items-center justify-end gap-0.5 text-[10.5px] leading-none tabular-nums ${
+                                                                            msg.is_mine
+                                                                                ? "text-white/70"
+                                                                                : "text-text-muted"
+                                                                        }`}
+                                                                    >
+                                                                        <span
+                                                                            title={
+                                                                                msgFullWib
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                msgClock
+                                                                            }
+                                                                        </span>
+                                                                        {msg.is_mine &&
+                                                                            (msg.id >
+                                                                            0 ? (
+                                                                                <CheckCheck className="h-3.5 w-3.5 text-sky-300" />
+                                                                            ) : (
+                                                                                <Check className="h-3.5 w-3.5 opacity-75" />
+                                                                            ))}
+                                                                    </div>
+                                                                </div>
+                                                            )}
                                                             {promoteMsgId ===
                                                                 msg.id && (
                                                                 <div

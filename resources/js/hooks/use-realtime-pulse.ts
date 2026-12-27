@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { scheduleAutoUpdate } from "@/lib/auto-updater";
 
 export type LivePulsePayload = {
     build_version: string;
@@ -19,70 +20,18 @@ export const PULSE_BRIEFING_EVENT = "junso:pulse-briefing";
 
 const PULSE_INTERVAL_MS = 5_000;
 
-function isUserBusyEditing(): boolean {
-    if (typeof document === "undefined") return true;
-    if (
-        document.body.dataset.sidePanel === "open" ||
-        document.querySelector('[role="dialog"], [aria-modal="true"]')
-    ) {
-        return true;
-    }
-    const active = document.activeElement as HTMLElement | null;
-    if (active) {
-        const tag = active.tagName;
-        if (
-            tag === "INPUT" ||
-            tag === "TEXTAREA" ||
-            tag === "SELECT" ||
-            active.isContentEditable
-        ) {
-            return true;
-        }
-    }
-    const fileInputs = document.querySelectorAll<HTMLInputElement>(
-        'input[type="file"]',
-    );
-    for (const input of fileInputs) {
-        if (input.files && input.files.length > 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
  * Detak real-time terpadu tiap 5 detik ke /live/pulse:
- * - Mendeteksi deploy build baru secara otomatis lalu memperbarui tampilan tanpa refresh manual
- *   (atau menampilkan banner aman jika user sedang mengetik/mengisi form).
+ * - Mendeteksi deploy build baru secara otomatis lalu memperbarui tampilan sendiri tanpa banner manual
+ *   (jika sedang mengetik/mengisi form, menunggu senyap lalu langsung memperbarui begitu selesai).
  * - Memicu pembaruan instan (< 5 detik) untuk Lonceng Aktivitas, Chat NOT, Asisten Junso (LIVE dan konten),
  *   Alert Sistem, dan Briefing Asisten AI.
  */
 export function useRealtimePulse(enabled: boolean) {
-    const [updatePending, setUpdatePending] = useState(false);
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [updateCheckNote, setUpdateCheckNote] = useState<string | null>(null);
     const baselineRef = useRef<LivePulsePayload | null>(null);
     const inFlightRef = useRef(false);
-    const reloadedRef = useRef(false);
-
-    const applyBuildUpdate = useCallback(async (forceReload = false) => {
-        if (reloadedRef.current) return;
-        try {
-            if ("serviceWorker" in navigator) {
-                const reg = await navigator.serviceWorker.getRegistration();
-                await reg?.update();
-                reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
-            }
-        } catch {
-            // Abaikan error update SW; reload tetap memuat aset baru.
-        }
-        if (forceReload || !isUserBusyEditing()) {
-            reloadedRef.current = true;
-            window.location.reload();
-            return;
-        }
-        setUpdatePending(true);
-    }, []);
 
     const checkForUpdatesNow = useCallback(async () => {
         if (typeof window === "undefined" || checkingUpdate) return;
@@ -98,13 +47,13 @@ export function useRealtimePulse(enabled: boolean) {
                 android.postMessage("check-update");
             }
 
-            let swHasWaiting = false;
+            let waitingReg: ServiceWorkerRegistration | null = null;
             if ("serviceWorker" in navigator) {
                 try {
                     const reg = await navigator.serviceWorker.getRegistration();
                     await reg?.update();
                     if (reg?.waiting) {
-                        swHasWaiting = true;
+                        waitingReg = reg;
                     }
                 } catch {
                     // Lanjutkan cek ke server.
@@ -126,9 +75,9 @@ export function useRealtimePulse(enabled: boolean) {
                         next.build_version !== prev.build_version,
                 );
                 baselineRef.current = next;
-                if (buildChanged || swHasWaiting) {
-                    setUpdateCheckNote("Versi baru ditemukan, memuat ulang...");
-                    await applyBuildUpdate(true);
+                if (buildChanged || waitingReg) {
+                    setUpdateCheckNote("Memperbarui ke versi terbaru...");
+                    scheduleAutoUpdate({ force: true, waitingReg });
                     return;
                 }
             }
@@ -141,7 +90,7 @@ export function useRealtimePulse(enabled: boolean) {
         } finally {
             setCheckingUpdate(false);
         }
-    }, [applyBuildUpdate, checkingUpdate]);
+    }, [checkingUpdate]);
 
     useEffect(() => {
         if (!enabled || typeof window === "undefined") {
@@ -180,7 +129,7 @@ export function useRealtimePulse(enabled: boolean) {
                     next.build_version !== prev.build_version
                 ) {
                     baselineRef.current = next;
-                    void applyBuildUpdate(false);
+                    scheduleAutoUpdate();
                     return;
                 }
 
@@ -240,10 +189,9 @@ export function useRealtimePulse(enabled: boolean) {
             window.removeEventListener("focus", onWake);
             window.removeEventListener("online", onWake);
         };
-    }, [applyBuildUpdate, enabled]);
+    }, [enabled]);
 
     return {
-        updatePending,
         checkingUpdate,
         updateCheckNote,
         checkForUpdatesNow,

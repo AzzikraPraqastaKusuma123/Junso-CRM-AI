@@ -98,6 +98,8 @@ final class JobPresenter
             'threshold' => $settings['qc_threshold'],
             'actions' => array_values((array) ($job->decisions ?? [])),
             'task_id' => $job->daily_task_id,
+            // Posisi produksi tiap konten di Studio Editor AI dan Upload Konten.
+            'produksi' => (object) (array) (((array) ($job->flags ?? []))['produksi'] ?? []),
             'finished_at' => $job->finished_at?->toIso8601String(),
             'timeline' => $this->timeline($job, $steps, true),
             'steps' => $steps->map(fn (AiMarketingStep $s): array => [

@@ -16,6 +16,7 @@ import {
     RotateCcw,
     Send,
     Square,
+    Video,
     XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +46,7 @@ import type {
     JobAction,
     JobDetail,
     NodeState,
+    ProductionState,
     StatusTone,
     Step,
     TimelineNode,
@@ -401,6 +403,13 @@ function DeliveryCard({
                             <p className="text-[11px] text-text-muted">
                                 {k.platform} · {k.durasi_detik} detik
                             </p>
+                            {!preview ? (
+                                <ProductionActions
+                                    jobId={job.id}
+                                    index={i}
+                                    state={job.produksi?.[String(i)]}
+                                />
+                            ) : null}
                         </li>
                     ))}
                 </ol>
@@ -423,6 +432,47 @@ function DeliveryCard({
                 </Link>
             ) : null}
         </section>
+    );
+}
+
+/**
+ * Lanjutan skrip ke Studio Editor AI: buka proyek yang tersusun dari skrip,
+ * lalu video jadi dikirim ke Upload Konten untuk disetujui dan diposting.
+ */
+function ProductionActions({
+    jobId,
+    index,
+    state,
+}: {
+    jobId: number;
+    index: number;
+    state?: ProductionState;
+}) {
+    return (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <a
+                href={`/editor/buka?job=${jobId}&k=${index}`}
+                className="inline-flex items-center gap-1 rounded-md bg-navy px-2 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
+            >
+                <Video className="h-3.5 w-3.5" />
+                {state
+                    ? "Lanjut edit di Studio Editor"
+                    : "Produksi di Studio Editor"}
+            </a>
+            {state?.status === "diedit" ? (
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-700 ring-1 ring-sky-200">
+                    Sedang diedit{state.by ? ` oleh ${state.by}` : ""}
+                </span>
+            ) : null}
+            {state?.status === "dikirim" ? (
+                <Link
+                    href="/tasks?mode=upload"
+                    className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:underline"
+                >
+                    Video jadi, menunggu persetujuan di Upload Konten
+                </Link>
+            ) : null}
+        </div>
     );
 }
 

@@ -256,7 +256,16 @@ export type JobAction = {
     at: string;
 };
 
+export type ProductionState = {
+    status: "diedit" | "dikirim";
+    project_url?: string;
+    plan_id?: number;
+    by?: string;
+    at?: string;
+};
+
 export type JobDetail = JobSummary & {
+    produksi?: Record<string, ProductionState>;
     brief: {
         produk: string | null;
         tujuan: string;

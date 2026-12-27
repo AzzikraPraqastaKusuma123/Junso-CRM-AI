@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             __DIR__.'/../routes/social.php',
             // Aplikasi HP NOT Junso: chat NOT dan notifikasi.
             __DIR__.'/../routes/not-app.php',
+            // Studio Editor AI di edit.junso.id: tiket masuk dan tukar tiket.
+            __DIR__.'/../routes/editor.php',
         ],
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
@@ -54,6 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/shopee',
             'webhooks/tiktok',
             'webhooks/wa',
+            'api/editor/*',
         ]);
 
         $middleware->web(prepend: [

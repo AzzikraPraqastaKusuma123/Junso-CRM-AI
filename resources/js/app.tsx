@@ -1,6 +1,10 @@
 import { createInertiaApp, router } from "@inertiajs/react";
 import CrmLayout from "@/layouts/crm-layout";
 import NotAppLayout from "@/layouts/not-app-layout";
+import {
+    installAutoUpdateHooks,
+    scheduleAutoUpdate,
+} from "@/lib/auto-updater";
 import { isNotAppMode } from "@/lib/not-app-mode";
 
 // Layar muat saat pindah halaman / menyimpan data. Muncul hanya bila proses
@@ -58,6 +62,8 @@ if (typeof window !== "undefined") {
         window.clearTimeout(timer);
         loader()?.classList.add("is-hidden");
     });
+
+    installAutoUpdateHooks();
 }
 
 if (
@@ -67,13 +73,19 @@ if (
     !window.location.pathname.startsWith("/klaim-poin")
 ) {
     window.addEventListener("load", () => {
+        let hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (hadController) {
+                scheduleAutoUpdate();
+            }
+            hadController = true;
+        });
+
         navigator.serviceWorker
             .register("/sw.js")
             .then((reg) => {
-                if (reg.waiting) {
-                    window.dispatchEvent(
-                        new CustomEvent("junso:sw-waiting", { detail: reg }),
-                    );
+                if (reg.waiting && navigator.serviceWorker.controller) {
+                    scheduleAutoUpdate({ waitingReg: reg });
                 }
                 reg.addEventListener("updatefound", () => {
                     const installing = reg.installing;
@@ -85,11 +97,7 @@ if (
                             installing.state === "installed" &&
                             navigator.serviceWorker.controller
                         ) {
-                            window.dispatchEvent(
-                                new CustomEvent("junso:sw-waiting", {
-                                    detail: reg,
-                                }),
-                            );
+                            scheduleAutoUpdate({ waitingReg: reg });
                         }
                     });
                 });

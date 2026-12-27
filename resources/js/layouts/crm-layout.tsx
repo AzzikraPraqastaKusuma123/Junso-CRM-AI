@@ -9,6 +9,7 @@ import {
     ChevronsUpDown,
     Boxes,
     Calculator,
+    Clapperboard,
     CalendarDays,
     ClipboardCheck,
     ClipboardList,
@@ -243,8 +244,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const [isOnline, setIsOnline] = useState(
         typeof window === "undefined" ? true : window.navigator.onLine,
     );
-    const [swWaitingReg, setSwWaitingReg] =
-        useState<ServiceWorkerRegistration | null>(null);
     const [mobileImeOpen, setMobileImeOpen] = useState(false);
 
     // Deteksi virtual keyboard pada Android WebView (junso:android-ime) dan browser HP (visualViewport)
@@ -327,7 +326,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const role = user?.role ?? "karyawan";
     const homePath = user?.home_path ?? "/karyawan";
     const {
-        updatePending,
         checkingUpdate,
         updateCheckNote,
         checkForUpdatesNow,
@@ -526,35 +524,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
         const onOnline = () => setIsOnline(true);
         const onOffline = () => setIsOnline(false);
-        const onSwWaiting = (e: Event) => {
-            const detail = (e as CustomEvent<ServiceWorkerRegistration>).detail;
-            if (detail) {
-                setSwWaitingReg(detail);
-            }
-        };
 
         window.addEventListener("online", onOnline);
         window.addEventListener("offline", onOffline);
-        window.addEventListener("junso:sw-waiting", onSwWaiting);
         return () => {
             window.removeEventListener("online", onOnline);
             window.removeEventListener("offline", onOffline);
-            window.removeEventListener("junso:sw-waiting", onSwWaiting);
         };
     }, []);
-
-    const handleApplySwUpdate = async () => {
-        try {
-            swWaitingReg?.waiting?.postMessage({ type: "SKIP_WAITING" });
-            if ("serviceWorker" in navigator) {
-                const reg = await navigator.serviceWorker.getRegistration();
-                reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
-            }
-        } catch {
-            // Lanjutkan reload agar aset terbaru langsung dimuat.
-        }
-        window.location.reload();
-    };
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -632,9 +609,17 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             href: "/live",
             icon: Video,
         };
+        // Studio Editor AI di edit.junso.id: tombol sendiri, dibuka dengan tiket masuk sekali pakai dari CRM.
+        const studioEditor: NavItem = {
+            label: "Studio Editor AI",
+            shortLabel: "Editor",
+            href: "/editor/buka",
+            icon: Clapperboard,
+        };
+        // Pusat ide dan analisis konten: Tim AI Marketing.
         const timAi: NavItem = {
-            label: "Tim AI Marketing",
-            shortLabel: "Tim AI",
+            label: "AI Marketing Konten",
+            shortLabel: "AI Konten",
             href: "/ai-marketing",
             icon: Sparkles,
             badge: stats?.aiAttention,
@@ -796,6 +781,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             beranda("/admin"),
                             webChat,
                             waGroups,
+                            studioEditor,
                             {
                                 label: "Pusat Pengetahuan",
                                 shortLabel: "Pengetahuan",
@@ -863,7 +849,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     },
                     {
                         title: "Marketing",
-                        items: [timAi, live, affiliate, affiliateForms, affiliateAutoChat],
+                        items: [timAi, studioEditor, live, affiliate, affiliateForms, affiliateAutoChat],
                     },
                     agenSop,
                     { title: "Gudang dan Toko", items: [stok, tokoPromo, gudang] },
@@ -913,7 +899,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 },
                 {
                     title: "Konten dan Affiliate",
-                    items: [timAi, live, affiliate, affiliateForms],
+                    items: [timAi, studioEditor, live, affiliate, affiliateForms],
                 },
                 agenSop,
                 {
@@ -2033,7 +2019,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     data-not-workspace={isNotWorkspace ? "1" : "0"}
                     className={
                         isNotWorkspace
-                            ? "mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col overflow-hidden px-0 pt-0 pb-[calc(4.15rem+env(safe-area-inset-bottom))] md:px-5 md:py-4 lg:px-6"
+                            ? "flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(4.15rem+env(safe-area-inset-bottom))] md:pb-0"
                             : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-24 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
                     }
                 >
@@ -2052,24 +2038,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
                             >
                                 Muat Ulang
-                            </button>
-                        </div>
-                    )}
-                    {(swWaitingReg || updatePending) && (
-                        <div
-                            role="status"
-                            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-navy"
-                        >
-                            <span>
-                                Pembaruan fitur CRM Junso baru sudah aktif di server. Muat ulang sekarang agar tampilan terbaru langsung berjalan.
-                            </span>
-                            <button
-                                type="button"
-                                onClick={handleApplySwUpdate}
-                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
-                            >
-                                <RefreshCw className="h-3 w-3" />
-                                Perbarui Sekarang
                             </button>
                         </div>
                     )}
