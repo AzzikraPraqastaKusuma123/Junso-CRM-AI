@@ -64,7 +64,33 @@ final class JobPresenter
                 'temuan_sedang' => (int) (($job->flags ?? [])['temuan_sedang'] ?? 0),
             ],
             'timeline' => $this->timeline($job, $steps, false),
+            // Penghubung ke Studio Editor AI: jumlah skrip siap produksi dan posisi produksinya.
+            'konten_count' => $this->kontenCount($job, $steps),
+            'produksi' => (object) (array) (((array) ($job->flags ?? []))['produksi'] ?? []),
         ];
+    }
+
+    /**
+     * Jumlah skrip Nara yang siap diproduksi. Daftar pekerjaan memuat langkah tanpa kolom output
+     * supaya ringan, jadi output hanya diambil untuk pekerjaan yang sudah terkirim.
+     */
+    private function kontenCount(AiMarketingJob $job, Collection $steps): int
+    {
+        if ($job->status !== AiMarketingJob::SENT) {
+            return 0;
+        }
+        $nara = $steps->where('agent', 'nara')->where('status', 'done')->sortByDesc('id')->first();
+        if ($nara === null) {
+            return 0;
+        }
+        $output = array_key_exists('output', $nara->getAttributes())
+            ? $nara->output
+            : AiMarketingStep::query()->whereKey($nara->id)->value('output');
+        if (is_string($output)) {
+            $output = json_decode($output, true);
+        }
+
+        return count((array) (((array) $output)['konten'] ?? []));
     }
 
     /**
@@ -98,8 +124,6 @@ final class JobPresenter
             'threshold' => $settings['qc_threshold'],
             'actions' => array_values((array) ($job->decisions ?? [])),
             'task_id' => $job->daily_task_id,
-            // Posisi produksi tiap konten di Studio Editor AI dan Upload Konten.
-            'produksi' => (object) (array) (((array) ($job->flags ?? []))['produksi'] ?? []),
             'finished_at' => $job->finished_at?->toIso8601String(),
             'timeline' => $this->timeline($job, $steps, true),
             'steps' => $steps->map(fn (AiMarketingStep $s): array => [

@@ -92,7 +92,7 @@ class MarketplaceAnalysisService
     /**
      * @return list<array<string, mixed>>
      */
-    public function analyze(string $from, string $to, ?string $channel = null): array
+    public function analyze(string $from, string $to, ?string $channel = null, bool $includeFinancial = true): array
     {
         $stats = MarketplaceProductStat::query()
             ->whereDate('period_start', '>=', $from)
@@ -138,6 +138,9 @@ class MarketplaceAnalysisService
         foreach ($rows as $row) {
             $row['crm_paid'] ??= 0;
             $row['crm_completed'] ??= 0;
+            if (! $includeFinancial) {
+                $row['gmv'] = null;
+            }
             $row['channel_label'] = self::CHANNELS[$row['channel']] ?? $row['channel'];
             $row['ctr'] = $this->pct($row['clicks'], $row['impressions']);
             $row['conversion'] = $this->pct($row['orders_paid'], $row['clicks']);

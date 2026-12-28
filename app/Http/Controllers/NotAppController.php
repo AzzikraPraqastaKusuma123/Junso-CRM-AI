@@ -88,10 +88,11 @@ class NotAppController extends Controller
 
         $testSent = null;
         if (! ($data['silent'] ?? false)) {
+            $isAdmin = $user->userRole() === \App\Enums\UserRole::Administrator;
             $testSent = $push->send($sub, [
-                'title' => 'Notifikasi NOT aktif',
-                'body' => 'HP ini akan menerima notifikasi NOT baru dan pesan chat baru.',
-                'url' => '/tasks?app=not',
+                'title' => 'Notifikasi CRM Junso aktif',
+                'body' => 'HP/browser ini akan menerima seluruh notifikasi CRM Junso sesuai akun Anda.',
+                'url' => $isAdmin ? '/admin' : '/tasks?app=not',
                 'tag' => 'not-welcome',
             ]);
         }

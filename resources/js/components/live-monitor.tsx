@@ -14,6 +14,7 @@ import {
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RecordHistoryButton } from "@/components/record-history";
 import type { SharedProps } from "@/types";
 
 export type LiveDayRow = {
@@ -60,6 +61,8 @@ export type LiveScheduleRow = {
     planned_minutes: number;
     status: "scheduled" | "started" | "missed" | "cancelled";
     live_session_id: number | null;
+    created_by_name?: string | null;
+    created_at_label?: string | null;
 };
 
 export type LiveMonitorData = {
@@ -1337,9 +1340,25 @@ export function ScheduleList({
                                             {cd}
                                         </span>
                                     )}
+                                    {r.created_by_name && (
+                                        <span>
+                                            · Diinput oleh{" "}
+                                            <b className="font-medium text-text-secondary">
+                                                {r.created_by_name}
+                                            </b>
+                                            {r.created_at_label
+                                                ? ` (${r.created_at_label})`
+                                                : ""}
+                                        </span>
+                                    )}
                                 </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
+                                <RecordHistoryButton
+                                    type="jadwal-live"
+                                    id={r.id}
+                                    label="Riwayat"
+                                />
                                 {r.live_url && (
                                     <a
                                         href={r.live_url}

@@ -15,7 +15,7 @@ use App\Services\AndroidApp\AndroidAppReleaseService;
 use App\Services\WaGroupStaff;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -28,18 +28,6 @@ use Throwable;
  */
 class LivePulseController extends Controller
 {
-    /** @var array<string, bool> */
-    private static array $tableCache = [];
-
-    private static function tableExists(string $table): bool
-    {
-        if (! app()->runningUnitTests() && array_key_exists($table, self::$tableCache)) {
-            return self::$tableCache[$table];
-        }
-
-        return self::$tableCache[$table] = Schema::hasTable($table);
-    }
-
     public function __invoke(Request $request, AndroidAppReleaseService $androidReleases): JsonResponse
     {
         /** @var User $user */
@@ -57,15 +45,33 @@ class LivePulseController extends Controller
         $activeLiveCount = 0;
         $apkVersionCode = 0;
 
+        // Gabungkan 4 agregat utama dalam 1 query agar tidak membebani koneksi database.
         try {
-            $latestNotMsgId = (int) DailyTaskMessage::query()->max('id');
-            $latestTaskId = (int) DailyTask::query()->max('id');
+            $row = DB::selectOne(
+                'SELECT
+                    (SELECT MAX(id) FROM daily_task_messages) AS max_not_msg_id,
+                    (SELECT MAX(id) FROM daily_tasks) AS max_task_id,
+                    (SELECT MAX(id) FROM activity_events) AS max_activity_id,
+                    (SELECT COUNT(*) FROM live_sessions WHERE is_live = 1) AS active_live_count'
+            );
+            $latestNotMsgId = (int) ($row->max_not_msg_id ?? 0);
+            $latestTaskId = (int) ($row->max_task_id ?? 0);
+            $latestActivityId = (int) ($row->max_activity_id ?? 0);
+            $activeLiveCount = (int) ($row->active_live_count ?? 0);
         } catch (Throwable) {
-        }
-
-        try {
-            $latestActivityId = (int) ActivityEvent::query()->max('id');
-        } catch (Throwable) {
+            try {
+                $latestNotMsgId = (int) DailyTaskMessage::query()->max('id');
+                $latestTaskId = (int) DailyTask::query()->max('id');
+            } catch (Throwable) {
+            }
+            try {
+                $latestActivityId = (int) ActivityEvent::query()->max('id');
+            } catch (Throwable) {
+            }
+            try {
+                $activeLiveCount = (int) LiveSession::query()->where('is_live', true)->count();
+            } catch (Throwable) {
+            }
         }
 
         if ($canSeeAlerts) {
@@ -77,28 +83,17 @@ class LivePulseController extends Controller
 
         if ($canSeeWa) {
             try {
-                if (self::tableExists('wa_group_messages')) {
-                    $latestWaMsgId = (int) WaGroupMessage::query()->max('id');
-                }
+                $latestWaMsgId = (int) WaGroupMessage::query()->max('id');
             } catch (Throwable) {
             }
         }
 
         try {
-            if (self::tableExists('assistant_briefings')) {
-                $briefing = AssistantBriefing::query()
-                    ->where('role', $role->value)
-                    ->orderByDesc('updated_at')
-                    ->first(['updated_at']);
-                $latestBriefingAt = $briefing?->updated_at?->toIso8601String();
-            }
-        } catch (Throwable) {
-        }
-
-        try {
-            if (self::tableExists('live_sessions')) {
-                $activeLiveCount = (int) LiveSession::query()->where('is_live', true)->count();
-            }
+            $briefing = AssistantBriefing::query()
+                ->where('role', $role->value)
+                ->orderByDesc('updated_at')
+                ->first(['updated_at']);
+            $latestBriefingAt = $briefing?->updated_at?->toIso8601String();
         } catch (Throwable) {
         }
 

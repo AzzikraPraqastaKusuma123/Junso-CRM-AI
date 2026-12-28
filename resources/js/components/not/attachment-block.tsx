@@ -7,6 +7,7 @@ import {
     Maximize2,
 } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { formatBytes } from "@/components/not/file-rules";
 import type { TaskPriorityCode, TaskStatusCode } from "@/types";
 
@@ -278,12 +279,15 @@ export function WhatsAppBubbleTail({ mine }: { mine: boolean }) {
                 viewBox="0 0 8 13"
                 width="8"
                 height="13"
-                className="pointer-events-none absolute top-0 -right-[7px] text-navy"
+                className="pointer-events-none absolute -top-[1px] -right-[7px]"
             >
                 <path
-                    fill="currentColor"
+                    fill="#E2E9F7"
+                    stroke="#C9D5EE"
+                    strokeWidth="1"
                     d="M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z"
                 />
+                <rect x="-0.5" y="1" width="2" height="11.5" fill="#E2E9F7" />
             </svg>
         );
     }
@@ -294,7 +298,7 @@ export function WhatsAppBubbleTail({ mine }: { mine: boolean }) {
             viewBox="0 0 8 13"
             width="8"
             height="13"
-            className="pointer-events-none absolute top-0 -left-[7px]"
+            className="pointer-events-none absolute -top-[1px] -left-[7px]"
         >
             <path
                 fill="#FFFFFF"
@@ -311,10 +315,12 @@ export function AttachmentBlock({
     msg,
     mine,
     onZoom,
+    overlayTimestamp,
 }: {
     msg: TaskMessageRow;
     mine: boolean;
     onZoom: (url: string, name: string) => void;
+    overlayTimestamp?: ReactNode;
 }) {
     const [imgBroken, setImgBroken] = useState(false);
     const [imgLoaded, setImgLoaded] = useState(false);
@@ -328,47 +334,42 @@ export function AttachmentBlock({
     if (msg.attachment_is_image) {
         if (imgBroken) {
             return (
-                <div
-                    className={`flex w-[220px] max-w-full items-center justify-between gap-2.5 rounded-[10px] border px-3 py-2.5 text-xs sm:w-[260px] ${
-                        mine
-                            ? "border-white/15 bg-white/10 text-white"
-                            : "border-border-subtle bg-surface-muted/70 text-text-primary"
-                    }`}
-                >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                                mine
-                                    ? "bg-white/15 text-white"
-                                    : "bg-white text-navy shadow-2xs"
-                            }`}
-                        >
-                            <ImageIcon className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                            <p className="truncate text-[12.5px] font-medium">
-                                {displayName}
-                            </p>
-                            <p
-                                className={`text-[11px] ${
-                                    mine ? "text-white/70" : "text-text-muted"
-                                }`}
-                            >
-                                {msg.attachment_size
-                                    ? `Foto · ${formatBytes(msg.attachment_size)}`
-                                    : "Lampiran foto"}
-                            </p>
-                        </div>
-                    </div>
-                    <a
-                        href={`${msg.attachment_url}?download=1`}
-                        aria-label="Unduh gambar"
-                        className={`shrink-0 rounded-lg p-1.5 transition-colors ${
-                            mine ? "hover:bg-white/20" : "hover:bg-surface"
+                <div className="w-full">
+                    <div
+                        className={`flex w-full items-center justify-between gap-2.5 rounded-[9px] border px-3 py-2.5 text-xs ${
+                            mine
+                                ? "border-navy/10 bg-navy/[0.06] text-text-primary"
+                                : "border-border-subtle bg-surface-muted/75 text-text-primary"
                         }`}
                     >
-                        <Download className="h-3.5 w-3.5" />
-                    </a>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-navy shadow-2xs">
+                                <ImageIcon className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                                <p className="truncate text-[12.5px] font-medium">
+                                    {displayName}
+                                </p>
+                                <p className="text-[11px] text-text-muted">
+                                    {msg.attachment_size
+                                        ? `Foto · ${formatBytes(msg.attachment_size)}`
+                                        : "Lampiran foto"}
+                                </p>
+                            </div>
+                        </div>
+                        <a
+                            href={`${msg.attachment_url}?download=1`}
+                            aria-label="Unduh gambar"
+                            className="shrink-0 rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-white"
+                        >
+                            <Download className="h-3.5 w-3.5" />
+                        </a>
+                    </div>
+                    {overlayTimestamp && (
+                        <div className="mt-1 flex items-center justify-end gap-0.5 px-1 text-[10.5px] leading-none text-text-muted tabular-nums">
+                            {overlayTimestamp}
+                        </div>
+                    )}
                 </div>
             );
         }
@@ -377,10 +378,10 @@ export function AttachmentBlock({
             <button
                 type="button"
                 onClick={() => onZoom(msg.attachment_url!, displayName)}
-                className={`group relative block w-[220px] max-w-full overflow-hidden rounded-[10px] sm:w-[270px] ${
+                className={`group relative block w-full overflow-hidden rounded-[9px] ${
                     imgLoaded
-                        ? "bg-black/5"
-                        : "min-h-[150px] animate-pulse bg-surface-muted"
+                        ? "bg-black/[0.04]"
+                        : "min-h-[160px] animate-pulse bg-slate-200/70"
                 }`}
             >
                 <img
@@ -388,34 +389,35 @@ export function AttachmentBlock({
                     alt={displayName}
                     onLoad={() => setImgLoaded(true)}
                     onError={() => setImgBroken(true)}
-                    className={`block max-h-[290px] w-full object-cover transition-transform duration-150 group-hover:scale-[1.015] ${
-                        imgLoaded ? "opacity-100" : "h-[150px] opacity-0"
+                    className={`block max-h-[300px] w-full object-cover transition-transform duration-150 group-hover:scale-[1.015] ${
+                        imgLoaded ? "opacity-100" : "h-[160px] opacity-0"
                     }`}
                 />
-                <span className="pointer-events-none absolute right-2 bottom-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/60 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                <span className="pointer-events-none absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/55 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                     <Maximize2 className="h-3.5 w-3.5" />
                 </span>
+                {overlayTimestamp && (
+                    <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-0.5 rounded-full bg-slate-950/60 px-2 py-[3px] text-[10.5px] leading-none text-white tabular-nums">
+                        {overlayTimestamp}
+                    </span>
+                )}
             </button>
         );
     }
 
     if (msg.attachment_is_video) {
         return (
-            <div className="w-[230px] max-w-full space-y-1.5 overflow-hidden sm:w-[290px]">
+            <div className="w-full space-y-1.5 overflow-hidden">
                 <video
                     src={msg.attachment_url}
                     controls
                     playsInline
                     preload="metadata"
-                    className="max-h-72 w-full rounded-[10px] bg-black"
+                    className="max-h-72 w-full rounded-[9px] bg-black"
                 >
                     Browser ini tidak bisa memutar video ini.
                 </video>
-                <div
-                    className={`flex items-center justify-between gap-2 px-0.5 text-[11px] ${
-                        mine ? "text-white/80" : "text-text-muted"
-                    }`}
-                >
+                <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-text-muted">
                     <span className="flex min-w-0 items-center gap-1">
                         <Film className="h-3 w-3 shrink-0" />
                         <span className="truncate">{displayName}</span>
@@ -427,7 +429,7 @@ export function AttachmentBlock({
                     </span>
                     <a
                         href={`${msg.attachment_url}?download=1`}
-                        className="inline-flex shrink-0 items-center gap-1 font-medium hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1 font-medium text-navy hover:underline"
                     >
                         <Download className="h-3 w-3" />
                         Unduh
@@ -443,31 +445,21 @@ export function AttachmentBlock({
 
     return (
         <div
-            className={`flex w-[220px] max-w-full items-center justify-between gap-2.5 overflow-hidden rounded-[10px] border px-2.5 py-2 text-xs sm:w-[270px] ${
+            className={`flex w-full items-center justify-between gap-2.5 overflow-hidden rounded-[9px] border px-2.5 py-2 text-xs ${
                 mine
-                    ? "border-white/15 bg-white/10 text-white"
-                    : "border-border-subtle bg-surface-muted/75 text-text-primary"
+                    ? "border-navy/10 bg-navy/[0.06] text-text-primary"
+                    : "border-border-subtle bg-surface-muted/80 text-text-primary"
             }`}
         >
             <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                        mine
-                            ? "bg-white/15 text-white"
-                            : "bg-white text-navy shadow-2xs"
-                    }`}
-                >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-navy shadow-2xs">
                     <FileText className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
                     <p className="truncate text-[12.5px] font-medium">
                         {displayName}
                     </p>
-                    <p
-                        className={`text-[11px] tabular-nums ${
-                            mine ? "text-white/70" : "text-text-muted"
-                        }`}
-                    >
+                    <p className="text-[11px] text-text-muted tabular-nums">
                         {extLabel}
                         {msg.attachment_size
                             ? ` · ${formatBytes(msg.attachment_size)}`
@@ -476,16 +468,14 @@ export function AttachmentBlock({
                 </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="flex shrink-0 items-center gap-0.5 text-text-secondary">
                 {isPdf && (
                     <a
                         href={msg.attachment_url}
                         target="_blank"
                         rel="noreferrer"
                         aria-label="Buka PDF"
-                        className={`rounded-lg p-1.5 transition-colors ${
-                            mine ? "hover:bg-white/20" : "hover:bg-surface"
-                        }`}
+                        className="rounded-lg p-1.5 transition-colors hover:bg-white hover:text-navy"
                     >
                         <ExternalLink className="h-3.5 w-3.5" />
                     </a>
@@ -493,9 +483,7 @@ export function AttachmentBlock({
                 <a
                     href={`${msg.attachment_url}?download=1`}
                     aria-label="Unduh file"
-                    className={`rounded-lg p-1.5 transition-colors ${
-                        mine ? "hover:bg-white/20" : "hover:bg-surface"
-                    }`}
+                    className="rounded-lg p-1.5 transition-colors hover:bg-white hover:text-navy"
                 >
                     <Download className="h-3.5 w-3.5" />
                 </a>

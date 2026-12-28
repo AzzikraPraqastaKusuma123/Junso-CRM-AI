@@ -9,12 +9,14 @@ export type DailyTaskPreview = {
     id: number;
     title: string;
     description?: string | null;
+    category?: string | null;
     priority: TaskPriorityCode;
     priority_label: string;
     status: TaskStatusCode;
     status_label: string;
     task_date: string;
     due_time: string | null;
+    is_overdue?: boolean;
     is_pinned_note?: boolean;
     source_path?: string | null;
     source_label?: string | null;
@@ -214,7 +216,9 @@ export type PermissionCode =
     | "live_schedule.manage"
     | "content_planner.manage"
     | "schedule.manage"
-    | "affiliate.auto_chat";
+    | "affiliate.auto_chat"
+    | "attendance.manage"
+    | "attendance.review";
 
 export type PermissionOption = {
     value: PermissionCode;

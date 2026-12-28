@@ -28,10 +28,12 @@ import type { LiveMonitorData } from "@/components/live-monitor";
 import { HostRecap } from "@/components/live/host-recap";
 import type { HostRecapData } from "@/components/live/host-recap";
 import { LiveSessionInsightDrawer } from "@/components/live/live-session-insight-drawer";
+import { ScheduleAuditTab } from "@/components/live/schedule-audit-tab";
+import type { ScheduleAuditData } from "@/components/live/schedule-audit-tab";
 import { PageHeader, Pagination, Tabs } from "@/components/ui";
 import type { Paginated, SharedProps } from "@/types";
 
-type Tab = "now" | "history" | "content" | "host" | "ai";
+type Tab = "now" | "schedule" | "history" | "content" | "host" | "ai";
 
 type SessionRow = {
     id: number;
@@ -157,6 +159,8 @@ type PageProps = SharedProps & {
     contents: Paginated<ContentRow>;
     contentSummary?: ContentSummary;
     hostRecap?: HostRecapData;
+    scheduleAudit?: ScheduleAuditData;
+    canOpenNot?: boolean;
     financial: boolean;
 };
 
@@ -335,6 +339,14 @@ export default function LivePage() {
             key: "now" as const,
             label: isLive ? "Sedang LIVE" : "Sekarang dan Jadwal",
             count: monitor.now.length || undefined,
+        },
+        {
+            key: "schedule" as const,
+            label: "Jadwal dan Riwayat Input",
+            count:
+                (props.scheduleAudit?.live_slots.length ?? 0) +
+                    (props.scheduleAudit?.content_items.length ?? 0) ||
+                undefined,
         },
         {
             key: "history" as const,
@@ -576,6 +588,13 @@ export default function LivePage() {
                         filters={filters}
                         financial={financial}
                         onSelect={setSelectedContent}
+                    />
+                )}
+
+                {tab === "schedule" && props.scheduleAudit && (
+                    <ScheduleAuditTab
+                        data={props.scheduleAudit}
+                        canOpenNot={Boolean(props.canOpenNot)}
                     />
                 )}
 

@@ -2,6 +2,8 @@
 
 @source '../views';
 @source '../js';
+/* Studio Editor AI punya file gaya sendiri (studio.css), jadi tidak ikut memperbesar CSS CRM. */
+@source not '../js/studio';
 
 /*
  * Design token Junso CRM — identitas brand resmi JUNSO:
@@ -83,10 +85,7 @@
 
     html {
         -webkit-tap-highlight-color: transparent;
-        -webkit-text-size-adjust: 100%;
-        text-size-adjust: 100%;
         -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
         overflow-x: clip;
     }
@@ -369,46 +368,46 @@
 
     /*
      * HP Lipat — Posisi Buku (2 segmen horizontal berdampingan):
-     * Pisahkan panel samping/detail di segmen kanan dan jaga kontrol utama jauh dari engsel.
+     * Diaktifkan lewat atribut data-fold-posture="book" (Viewport Segments JS API)
+     * agar tidak memunculkan peringatan parser media query di Firefox.
      */
-    @media (horizontal-viewport-segments: 2) {
-        aside[data-side-panel-sheet="1"] {
-            left: env(viewport-segment-left 1 0, 50%) !important;
-            width: env(viewport-segment-width 1 0, 50%) !important;
-            right: auto !important;
-            border-left: 1px solid var(--color-border-subtle);
-        }
+    html[data-fold-posture="book"] aside[data-side-panel-sheet="1"] {
+        left: 50% !important;
+        width: 50% !important;
+        right: auto !important;
+        border-left: 1px solid var(--color-border-subtle);
+    }
 
-        nav[aria-label="Navigasi Mobile"] {
-            left: 0;
-            right: auto;
-            width: env(viewport-segment-width 0 0, 100%);
-            border-right: 1px solid var(--color-border-subtle);
-        }
+    html[data-fold-posture="book"] nav[aria-label="Navigasi Mobile"] {
+        left: 0;
+        right: auto;
+        width: 50%;
+        border-right: 1px solid var(--color-border-subtle);
+    }
 
-        .junso-fold-book {
-            display: grid !important;
-            grid-template-columns: env(viewport-segment-width 0 0, 1fr) env(viewport-segment-width 1 0, 1fr);
-            column-gap: calc(
-                env(viewport-segment-left 1 0, 50%) -
-                    env(viewport-segment-right 0 0, 50%)
-            );
-            align-items: start;
-        }
+    html[data-fold-posture="book"] .junso-fold-book {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.25rem;
+        align-items: start;
     }
 
     /*
-     * HP Lipat — Posisi Laptop / Tabletop (2 segmen vertikal bertumpuk):
-     * Tempatkan pratinjau/grafik di segmen atas dan kontrol/formulir di segmen bawah.
+     * HP Lipat — Posisi Laptop / Tabletop (2 segmen vertikal bertumpuk).
      */
-    @media (vertical-viewport-segments: 2) {
-        .junso-fold-tabletop {
-            display: grid !important;
-            grid-template-rows: env(viewport-segment-height 0 0, auto) 1fr;
-            row-gap: calc(
-                env(viewport-segment-top 0 1, 50%) -
-                    env(viewport-segment-bottom 0 0, 50%)
-            );
-        }
+    html[data-fold-posture="tabletop"] .junso-fold-tabletop {
+        display: grid !important;
+        grid-template-rows: auto 1fr;
+        row-gap: 1rem;
     }
+}
+
+/* Kanvas chat bergaya WhatsApp Web dengan pola titik mikro super halus */
+.wa-chat-canvas {
+    background-color: #ebeef4;
+    background-image: radial-gradient(
+        rgb(9 16 58 / 0.055) 1px,
+        transparent 1px
+    );
+    background-size: 20px 20px;
 }

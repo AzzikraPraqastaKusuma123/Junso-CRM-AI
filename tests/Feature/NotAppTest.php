@@ -148,7 +148,10 @@ class NotAppTest extends TestCase
 
         $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
         $this->actingAs($admin)->get('/not-app')->assertForbidden();
-        $this->actingAs($admin)->getJson('/not-app/push')->assertForbidden();
+        // Administrator boleh mengaktifkan Web Push untuk notifikasi semua modul (Akses, Alert, Absensi, Update Tim).
+        $this->actingAs($admin)->getJson('/not-app/push')
+            ->assertOk()
+            ->assertJsonPath('supported', true);
     }
 
     public function test_subscribe_validates_push_service_and_sends_confirmation(): void
@@ -166,7 +169,7 @@ class NotAppTest extends TestCase
         $this->subscribe($this->budi, silent: false);
         $this->assertSame(1, PushSubscription::query()->where('user_id', $this->budi->id)->count());
         $this->assertCount(1, $this->pushed);
-        $this->assertSame('Notifikasi NOT aktif', $this->pushed[0]['payload']['title']);
+        $this->assertSame('Notifikasi CRM Junso aktif', $this->pushed[0]['payload']['title']);
 
         // VAPID ditandatangani kunci server dan bisa diverifikasi dengan kunci publiknya.
         $auth = $this->pushed[0]['headers']['Authorization'][0];

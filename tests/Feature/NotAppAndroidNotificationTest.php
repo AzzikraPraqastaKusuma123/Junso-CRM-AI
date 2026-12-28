@@ -171,4 +171,26 @@ class NotAppAndroidNotificationTest extends TestCase
     {
         $this->getJson('/not-app/notifications')->assertUnauthorized();
     }
+
+    public function test_non_not_modules_flow_into_android_activity_feed(): void
+    {
+        app(\App\Services\AffiliateFormService::class)->ensureDefaultForm();
+        $this->post('/f/affiliate-junso', [
+            'answers' => [
+                'full_name' => 'Kreator Baru Tes',
+                'whatsapp' => '081234567890',
+                'tiktok_username' => '@kreatorbaru',
+                'shopee_username' => 'kreatorbaru_shop',
+                'age' => 24,
+                'consent' => true,
+            ],
+        ])->assertRedirect()->assertSessionHas('reference_code');
+
+        $feed = $this->actingAs($this->owner)->getJson('/activity?limit=30')->assertOk()->json();
+        $items = collect($feed['items'] ?? []);
+        $aff = $items->first(fn (array $i): bool => ($i['module'] ?? '') === 'Affiliate' && str_contains((string) ($i['message'] ?? ''), 'Kreator Baru Tes'));
+        $this->assertNotNull($aff, 'Pendaftar affiliate baru harus masuk ke feed /activity untuk notifikasi aplikasi Android.');
+        $this->assertSame('/affiliates', $aff['link']);
+        $this->assertSame('affiliates.submissions.incoming', $aff['action']);
+    }
 }

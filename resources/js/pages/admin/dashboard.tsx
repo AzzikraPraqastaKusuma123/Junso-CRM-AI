@@ -641,7 +641,7 @@ export default function AdminDashboard() {
                             </Link>
                         }
                     >
-                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                             {tokenMonitor.channel_tokens.map((tk) => (
                                 <div
                                     key={tk.id}

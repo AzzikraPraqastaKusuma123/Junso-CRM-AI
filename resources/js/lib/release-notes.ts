@@ -29,6 +29,74 @@ export type Release = {
 
 export const RELEASES: Release[] = [
     {
+        version: "2026.12.28",
+        date: "28 Desember 2026",
+        title: "Absensi karyawan dengan zona kantor dan skor bukti foto",
+        summary:
+            "Karyawan kini absen masuk dan pulang dari CRM atau aplikasi HP. Jam diambil dari server. Berada di dalam radius kantor PT Bangun Prima Makmur memberi skor bukti 60%, dan foto yang memperlihatkan tulisan PT Bangun Prima Makmur menjadikannya 100%.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Absen masuk dan pulang",
+                body: "Buka menu Absensi, tekan Absen Masuk, lalu foto tulisan PT Bangun Prima Makmur di pintu kantor langsung dari kamera. Jam absen memakai jam server WIB, jadi tidak bisa diubah dari HP. Izin, sakit, cuti, dan dinas luar diajukan dari halaman yang sama.",
+                roles: ["karyawan"],
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Skor bukti kehadiran 60% dan 100%",
+                body: "Lokasi di dalam radius kantor memberi 60%. AI membaca tulisan di foto, lalu server mencocokkannya dengan PT Bangun Prima Makmur untuk menambah 40% menjadi 100%. Karyawan melihat kantor tujuan, jarak dari posisinya lewat tombol Cek posisi saya, dan skor buktinya. Kamera langsung terbuka saat Absen Masuk, dan peta menampilkan titik kantor, lingkaran merah radius absen, dan titik karyawan untuk karyawan maupun Owner. Admin bisa menggeser pin kantor di peta dan mengatur besar radius di Kontrol.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Absensi Tim dan antrean review",
+                body: "Papan kehadiran hari ini, antrean foto atau lokasi yang perlu dicek, persetujuan pengajuan, skor disiplin bulanan, pola keterlambatan, analisis AI, dan ekspor CSV.",
+                roles: ["owner", "administrator"],
+                href: "/absensi?tab=tim",
+            },
+            {
+                tag: "Baru",
+                title: "Kontrol Absensi untuk Admin",
+                body: "Atur lokasi kantor dan radius zona, foto patokan, jam kerja, hari libur, jadwal khusus per karyawan, batas skor AI, IP Wi-Fi kantor, dan koreksi manual yang tercatat di riwayat.",
+                roles: ["administrator"],
+                href: "/absensi?tab=kontrol",
+            },
+            {
+                tag: "Baru",
+                title: "Peta langsung, story absensi, dan akumulasi",
+                body: "Owner melihat titik karyawan di peta secara langsung sejak absen masuk sampai absen pulang, hijau di dalam radius dan merah di luar. Setiap karyawan punya story absensi harian: jam masuk, foto, keluar dan kembali ke zona, sampai pulang. Akumulasi bulanan dan tahunan menghitung telat, total menit telat, alpha, izin, sakit, cuti, dan dinas luar.",
+                roles: ["owner", "administrator"],
+                href: "/absensi?tab=tim",
+            },
+            {
+                tag: "Baru",
+                title: "Tanda merah dan peringatan telat",
+                body: "Lewat jam 09.00 tercatat telat. Bila 30 menit setelah jam masuk belum absen, menu Absensi menyala merah dan karyawan serta Owner mendapat notifikasi. Telat lebih dari 5 kali dalam sebulan memunculkan peringatan dengan ringkasan AI untuk Owner.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Kotak pembaca tulisan di kamera absen",
+                body: "Saat Absen Masuk, kamera langsung membaca tulisan PT Bangun Prima Makmur di HP. Kotak mengikuti letak tulisan, kata yang terbaca menyala satu per satu, dan kotak berubah hijau bila tulisan dan tata letaknya sama dengan pintu kantor, termasuk baris General Contractor di bawahnya. Foto tidak dikirim ke mana pun selama dibaca, dan keputusan sah tetap dari pemeriksaan server.",
+                roles: ["karyawan"],
+                href: "/absensi",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Pengajuan langsung ke Owner dan AI lebih ketat",
+                body: "Izin, sakit, cuti, dan dinas luar kini hanya disetujui Owner, dan sakit wajib melampirkan foto atau PDF surat sakit. AI kini mewajibkan tulisan PT Bangun Prima Makmur terbaca utuh dan foto sama tempatnya dengan foto patokan pintu kantor. Owner bisa membandingkan foto absen dengan foto patokan.",
+                href: "/absensi",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Aplikasi HP Android v1.3.6 (Notifikasi Semua Modul dan GPS Absensi)",
+                body: "Semua notifikasi CRM — tidak hanya NOT, tetapi juga Absensi, Pesanan, Stok, Affiliate, Chat Website, LIVE, Asisten AI, Studio Editor AI, Bot Grup WA, dan Peringatan Sistem — kini tampil langsung sebagai popup di layar HP Android dengan kategori terpisah, ditambah pembacaan GPS langsung dan deteksi lokasi palsu untuk Absensi. Versi 1.3.6 membagikan lokasi kerja ke peta Owner sampai absen pulang, tetap berjalan saat layar HP terkunci dengan notifikasi yang selalu terlihat.",
+                href: "/unduh-aplikasi",
+            },
+        ],
+    },
+    {
         version: "2026.12.26",
         date: "26 Desember 2026",
         title: "Update real-time, notifikasi layar HP, dan tampilan responsif penuh",

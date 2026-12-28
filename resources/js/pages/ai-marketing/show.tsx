@@ -691,7 +691,7 @@ export default function AiMarketingShow() {
                     className="inline-flex items-center gap-1 text-xs font-medium text-text-muted transition-colors hover:text-navy"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Tim AI Marketing
+                    AI Marketing Konten
                 </Link>
 
                 {demo ? (

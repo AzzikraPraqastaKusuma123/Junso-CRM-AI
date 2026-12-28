@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="junso-studio-bg" x1="32" y1="24" x2="480" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#142264"/>
+      <stop offset="55%" stop-color="#09103A"/>
+      <stop offset="100%" stop-color="#050922"/>
+    </linearGradient>
+    <linearGradient id="junso-studio-gold" x1="150" y1="96" x2="378" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE08C"/>
+      <stop offset="50%" stop-color="#F2B544"/>
+      <stop offset="100%" stop-color="#D99526"/>
+    </linearGradient>
+    <linearGradient id="junso-studio-rim" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE08C" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#F2B544" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#F2B544" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#junso-studio-bg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="98" stroke="url(#junso-studio-rim)" stroke-width="5"/>
+  <path d="M318 114 L382 94 V294 A126 126 0 0 1 130 294 H194 A62 62 0 0 0 318 294 Z" fill="url(#junso-studio-gold)"/>
+  <path d="M236 254.5 C236 248.4 242.7 244.7 247.9 247.9 L302.4 281.4 C307.3 284.4 307.3 291.6 302.4 294.6 L247.9 328.1 C242.7 331.3 236 327.6 236 321.5 Z" fill="#FFFFFF"/>
+  <path d="M180 112 C183.5 141.5 190.5 148.5 220 152 C190.5 155.5 183.5 162.5 180 192 C176.5 162.5 169.5 155.5 140 152 C169.5 148.5 176.5 141.5 180 112 Z" fill="#FFE08C"/>
+  <circle cx="228" cy="116" r="7" fill="#FFFFFF" fill-opacity="0.9"/>
+</svg>

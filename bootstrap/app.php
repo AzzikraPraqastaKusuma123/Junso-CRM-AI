@@ -14,6 +14,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -23,11 +24,19 @@ return Application::configure(basePath: dirname(__DIR__))
             __DIR__.'/../routes/social.php',
             // Aplikasi HP NOT Junso: chat NOT dan notifikasi.
             __DIR__.'/../routes/not-app.php',
-            // Studio Editor AI di edit.junso.id: tiket masuk dan tukar tiket.
+            // Tombol Studio Editor AI di menu CRM dan AI Marketing.
             __DIR__.'/../routes/editor.php',
+            // Studio Editor AI di dalam CRM, halaman sendiri di /studio.
+            __DIR__.'/../routes/studio.php',
+            // Absensi kehadiran karyawan dengan zona GPS dan foto AI.
+            __DIR__.'/../routes/attendance.php',
         ],
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // Connector Claude Desktop di /studio/mcp: tanpa sesi dan cookie, memakai kunci di header.
+        then: function (): void {
+            Route::group([], __DIR__.'/../routes/studio-mcp.php');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Percayai reverse proxy lokal/internal hosting (atau daftar IP/CIDR dari TRUSTED_PROXIES di .env)
@@ -56,7 +65,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/shopee',
             'webhooks/tiktok',
             'webhooks/wa',
-            'api/editor/*',
         ]);
 
         $middleware->web(prepend: [

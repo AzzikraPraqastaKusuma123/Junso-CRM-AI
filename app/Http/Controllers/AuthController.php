@@ -210,12 +210,26 @@ class AuthController extends Controller
         if (is_string($intended) && $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan) && $this->isNotAppUrl($request, $intended)) {
             return redirect($intended);
         }
+        // Dari halaman Izinkan connector Claude: kembali ke sana supaya Claude bisa tersambung.
+        if (is_string($intended) && $this->isStudioOauthUrl($request, $intended)) {
+            return redirect($intended);
+        }
         // Dari halaman unduh aplikasi: kembali ke halaman itu untuk semua peran.
         if (is_string($intended) && $this->isAppDownloadUrl($request, $intended)) {
             return redirect('/unduh-aplikasi');
         }
 
         return redirect($user->userRole()->homePath());
+    }
+
+    private function isStudioOauthUrl(Request $request, string $url): bool
+    {
+        $parts = parse_url($url);
+        if ($parts === false || (isset($parts['host']) && $parts['host'] !== $request->getHost())) {
+            return false;
+        }
+
+        return ($parts['path'] ?? '') === '/studio/oauth/authorize';
     }
 
     private function isAppDownloadUrl(Request $request, string $url): bool

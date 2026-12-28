@@ -7,6 +7,7 @@ use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
 use App\Models\AffiliateTrackingLink;
 use App\Models\AiProductFact;
+use App\Models\AttendanceRecord;
 use App\Models\BoothEvent;
 use App\Models\ChannelListing;
 use App\Models\ChannelPromotion;
@@ -65,6 +66,7 @@ class RecordHistoryService
         'postingan' => [SocialPost::class, 'Postingan Social'],
         'fakta-produk' => [AiProductFact::class, 'Fakta Produk'],
         'akun' => [User::class, 'Akun Tim'],
+        'absensi' => [AttendanceRecord::class, 'Absensi'],
     ];
 
     /** Kolom teknis yang tidak perlu dicatat. */
@@ -160,6 +162,10 @@ class RecordHistoryService
         if (! $this->isAdmin($viewer)) {
             $query->where('auditable_type', '!=', 'akun');
         }
+        // Koreksi absensi hanya untuk Owner dan Administrator.
+        if ($viewer->userRole() === UserRole::Karyawan) {
+            $query->where('auditable_type', '!=', 'absensi');
+        }
 
         $type = $filters['type'] ?? null;
         if (is_string($type) && isset(self::TYPES[$type])) {
@@ -208,7 +214,8 @@ class RecordHistoryService
 
     public function canSeeType(User $viewer, string $alias): bool
     {
-        return isset(self::TYPES[$alias]) && ($alias !== 'akun' || $this->isAdmin($viewer));
+        return isset(self::TYPES[$alias]) && ($alias !== 'akun' || $this->isAdmin($viewer))
+            && ($alias !== 'absensi' || $viewer->userRole() !== UserRole::Karyawan);
     }
 
     /** @return array<string, mixed> */

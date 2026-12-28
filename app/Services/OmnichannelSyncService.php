@@ -936,12 +936,11 @@ class OmnichannelSyncService
             'external_id' => null,
             'status' => 'success',
             'message' => "Sinkron {$liveSynced} sesi Live & {$videoSynced} konten video dari TikTok Shop Analytics API.",
-            'payload' => array_filter([
+            'payload' => [
                 'live_synced' => $liveSynced,
                 'video_synced' => $videoSynced,
                 'days' => $days,
-                'raw_sample' => $this->tiktokAdapter->lastAnalyticsRawSample() ?: null,
-            ], static fn ($v) => $v !== null),
+            ],
             'created_at' => now(),
         ]);
 
@@ -1434,7 +1433,6 @@ class OmnichannelSyncService
                 'lives_synced' => $livesSynced,
                 'oldest_date' => $oldestDate,
                 'stop_reason' => $stopReason,
-                'raw_sample' => $this->tiktokAdapter->lastAnalyticsRawSample() ?: null,
             ], static fn ($v) => $v !== null),
             'created_at' => now(),
         ]);

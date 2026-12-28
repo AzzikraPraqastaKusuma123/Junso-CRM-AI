@@ -4,6 +4,7 @@ import {
     BookCheck,
     ChevronDown,
     CircleAlert,
+    Clapperboard,
     ClipboardList,
     Film,
     KeyRound,
@@ -153,6 +154,54 @@ function HowItWorks({ open }: { open: boolean }) {
     );
 }
 
+/**
+ * Penghubung ke Studio Editor AI di kartu pekerjaan yang sudah lolos dan terkirim:
+ * status produksi dan tombol untuk langsung mengedit videonya.
+ */
+function ProductionStrip({ job }: { job: JobSummary }) {
+    const count = job.konten_count ?? 0;
+    const states = Object.values(job.produksi ?? {});
+    const editing = states.filter((s) => s.status === "diedit");
+    const sent = states.filter((s) => s.status === "dikirim").length;
+    const single = count === 1;
+    const href = single
+        ? `/editor/buka?job=${job.id}&k=0`
+        : "/editor/buka?to=tim-ai";
+    const label = single
+        ? states.length > 0
+            ? "Lanjut edit video"
+            : "Edit video di Studio Editor"
+        : `Pilih dari ${count} skrip di Studio Editor`;
+    const status = [
+        sent > 0 ? `${sent} video masuk Upload Konten` : null,
+        editing.length > 0
+            ? single && editing[0].by
+                ? `Sedang diedit oleh ${editing[0].by}`
+                : `${editing.length} sedang diedit`
+            : null,
+    ].filter(Boolean);
+
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-navy/[0.03] px-3 py-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-text-muted">
+                <Clapperboard className="h-3.5 w-3.5 shrink-0 text-navy" />
+                <span className="truncate">
+                    {status.length > 0
+                        ? status.join(" · ")
+                        : `${count} skrip siap diproduksi`}
+                </span>
+            </span>
+            <a
+                href={href}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
+            >
+                {label}
+                <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+        </div>
+    );
+}
+
 function JobRow({ job }: { job: JobSummary }) {
     const needsAttention = [
         "running",
@@ -162,11 +211,8 @@ function JobRow({ job }: { job: JobSummary }) {
     ].includes(job.status);
 
     return (
-        <li>
-            <Link
-                href={`/ai-marketing/jobs/${job.id}`}
-                className="block rounded-xl border border-border-subtle bg-surface p-3 transition hover:border-navy/40 hover:shadow-xs"
-            >
+        <li className="overflow-hidden rounded-xl border border-border-subtle bg-surface transition hover:border-navy/40 hover:shadow-xs">
+            <Link href={`/ai-marketing/jobs/${job.id}`} className="block p-3">
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                         <p className="flex items-start gap-1.5 text-[13.5px] leading-snug font-semibold text-text-primary">
@@ -216,6 +262,9 @@ function JobRow({ job }: { job: JobSummary }) {
                     </span>
                 </div>
             </Link>
+            {job.status === "sent" && (job.konten_count ?? 0) > 0 ? (
+                <ProductionStrip job={job} />
+            ) : null}
         </li>
     );
 }
@@ -335,11 +384,11 @@ export default function AiMarketingIndex() {
 
     return (
         <>
-            <Head title="Tim AI Marketing" />
+            <Head title="AI Marketing Konten" />
 
             <div className="@container space-y-4 sm:space-y-6">
                 <PageHeader
-                    title="Tim AI Marketing"
+                    title="AI Marketing Konten"
                     description="Lima agent AI menyiapkan konten dari ide sampai skrip, lalu dikirim ke NOT."
                     actions={
                         <>
@@ -356,6 +405,13 @@ export default function AiMarketingIndex() {
                                 <Sparkles className="h-4 w-4" />
                                 Bedah di Asisten AI
                             </button>
+                            <a
+                                href="/editor/buka?to=tim-ai"
+                                className={btn.secondary}
+                            >
+                                <Clapperboard className="h-4 w-4" />
+                                Buka Studio Editor AI
+                            </a>
                             {access.demo ? (
                                 <Link
                                     href="/ai-marketing/demo"

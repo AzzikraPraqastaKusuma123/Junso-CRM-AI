@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
+use App\Services\ActivityService;
 use App\Services\AffiliateFormService;
 use App\Services\TikTokAffiliateSyncService;
 use Illuminate\Http\RedirectResponse;
@@ -249,6 +250,19 @@ class PublicAffiliateFormController extends Controller
 
         // Otomatis tautkan transaksi TikTok Affiliate yang sudah ada bila username TikTok cocok.
         $affiliateSync->relinkSubmission($submission);
+
+        // Kirim notifikasi ke tim CRM dan aplikasi HP saat ada pendaftar affiliate baru.
+        $who = trim((string) ($submission->full_name ?: 'Kreator baru'));
+        $handle = trim((string) ($submission->tiktok_username ?? ''));
+        $handleText = $handle !== '' ? ' (@'.ltrim($handle, '@').')' : '';
+        app(ActivityService::class)->record(
+            actor: null,
+            module: 'Affiliate',
+            message: "Pendaftar affiliate baru: {$who}{$handleText} lewat {$form->title}.",
+            publicMessage: "Pendaftar affiliate baru: {$who}{$handleText} lewat {$form->title}.",
+            link: '/affiliates',
+            action: 'affiliates.submissions.incoming',
+        );
 
         // Cek otomatis akun TikTok (validitas, followers, viewers) jika Creator Marketplace aktif.
         if (! app()->runningUnitTests() && ! $affiliateSync->statusSummary()['marketplace_scope_missing']) {

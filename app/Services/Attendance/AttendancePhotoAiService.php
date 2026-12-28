@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Services\Attendance;
+
+use App\Models\AttendanceLocation;
+use App\Services\Assistant\GeminiAssistant;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Pemeriksa foto absen dengan Gemini Vision: wajah terlihat, penanda kantor seperti Logo Lion Parcel
+ * terlihat, tulisan wajib seperti plang "PT Bangun Prima Makmur" terbaca, dan bukan foto ulang dari layar atau kertas.
+ * Kecocokan tulisan diputuskan server dari teks yang dibaca AI, tidak hanya dari jawaban ya atau tidak AI. Satu panggilan hemat per absen masuk.
+ * Mode presisi: tulisan harus terbaca lengkap dengan urutan yang sama, dan foto dibandingkan dengan sampai empat foto patokan kantor.
+ * Bila AI mati, kuota habis, atau jaringan gangguan, hasilnya "unavailable" dan absen masuk antrean review,
+ * jadi karyawan tidak dirugikan.
+ */
+class AttendancePhotoAiService
+{
+    public const VERIFIED = 'verified';
+
+    public const NEEDS_REVIEW = 'needs_review';
+
+    public const REJECTED = 'rejected';
+
+    public const UNAVAILABLE = 'manual_fallback';
+
+    public function __construct(
+        private readonly GeminiAssistant $gemini,
+        private readonly AttendanceSettings $settings,
+    ) {}
+
+    public function available(): bool
+    {
+        return $this->gemini->isConfigured() && $this->gemini->provider() === 'gemini';
+    }
+
+    /**
+     * @return array{status: string, score: ?int, logo: ?bool, face: ?bool, spoof: ?bool, text_read: ?string, text_match: ?bool, photo_match: ?bool, summary: string, raw: ?array<string, mixed>}
+     */
+    public function analyze(string $photoPath, ?AttendanceLocation $location, ?int $userId = null): array
+    {
+        $marker = trim((string) ($location?->required_visual_marker ?: 'Logo Lion Parcel'));
+        $requiredText = trim((string) ($location?->required_text ?? ''));
+        if (! $this->available()) {
+            return $this->unavailable('AI foto belum diatur atau bukan Google Gemini, jadi foto dicek manual oleh Owner atau Admin.');
+        }
+
+        $disk = Storage::disk('local');
+        $s = $this->settings->all();
+        $parts = [];
+        $refCount = 0;
+        foreach ($location?->referencePaths() ?? [] as $ref) {
+            if ($disk->exists($ref)) {
+                $parts[] = ['inlineData' => ['mimeType' => $this->mime($ref), 'data' => base64_encode((string) $disk->get($ref))]];
+                $refCount++;
+            }
+        }
+        $hasReference = $refCount > 0;
+        if (! $disk->exists($photoPath)) {
+            return $this->unavailable('File foto tidak terbaca, jadi foto dicek manual.');
+        }
+        $parts[] = ['inlineData' => ['mimeType' => $this->mime($photoPath), 'data' => base64_encode((string) $disk->get($photoPath))]];
+
+        $schema = [
+            'type' => 'OBJECT',
+            'properties' => [
+                'logo_detected' => ['type' => 'BOOLEAN'],
+                'face_detected' => ['type' => 'BOOLEAN'],
+                'spoof_suspected' => ['type' => 'BOOLEAN'],
+                'location_match_score' => ['type' => 'INTEGER'],
+                'text_read' => ['type' => 'STRING'],
+                'alasan' => ['type' => 'STRING'],
+            ],
+            'required' => ['logo_detected', 'face_detected', 'spoof_suspected', 'location_match_score', 'text_read', 'alasan'],
+        ];
+
+        $system = 'Kamu pemeriksa foto absensi kantor. Nilai foto apa adanya dan jangan menebak. '
+            .'Jangan menilai penampilan, fisik, atau pribadi orangnya. Jawab dalam bahasa Indonesia yang singkat.';
+        $prompt = ($hasReference
+            ? ($refCount > 1
+                ? "Gambar 1 sampai {$refCount} adalah foto patokan pintu, tulisan, dan {$marker} di kantor. Gambar terakhir adalah foto absen karyawan.\n"
+                : "Gambar pertama adalah foto patokan {$marker} di kantor. Gambar terakhir adalah foto absen karyawan.\n")
+            : "Gambar ini adalah foto absen karyawan. Tidak ada foto patokan, jadi nilai dari penanda {$marker} saja.\n")
+            ."Isi:\n"
+            ."- logo_detected: true bila {$marker} benar-benar terlihat jelas di foto absen, termasuk tulisan atau ciri visualnya.\n"
+            ."- face_detected: true bila ada wajah manusia asli yang jelas menghadap kamera, tidak gelap dan tidak buram.\n"
+            ."- spoof_suspected: true bila foto absen tampak difoto ulang dari layar HP, monitor, atau kertas cetak, misalnya ada bingkai layar, pantulan, pola piksel, atau tepi kertas.\n"
+            .($hasReference
+                ? '- location_match_score: 0 sampai 100, seberapa yakin foto absen memotret tempat yang sama persis dengan foto patokan: pintu, stiker tulisan, logo, warna, dan susunan yang sama. Beri di bawah 50 bila tempatnya hanya mirip atau tidak terlihat jelas.'."\n"
+                : "- location_match_score: 0 sampai 100, seberapa yakin latar foto absen adalah kantor yang sama dan {$marker} terlihat.\n")
+            .'- text_read: salin persis tulisan plang, papan nama, atau spanduk fisik yang benar-benar terbaca di latar foto absen, paling banyak 120 huruf. '
+            .'Tulisan bisa berupa stiker di pintu kaca buram yang memantulkan cahaya, tetap baca bila hurufnya jelas. Isi kosong bila tidak ada tulisan yang terbaca. Jangan menebak atau melengkapi huruf yang tidak terlihat.'
+            .($requiredText !== '' ? ' Kantor ini memasang tulisan "'.$requiredText.'", salin hanya bila memang terbaca di latar foto fisik.' : '')."\n"
+            ."- catatan_stempel: bagian bawah foto dapat memuat bilah stempel resmi sistem berisi jam WIB, hari/tanggal, koordinat GPS, alamat, dan peta mini zona. ABAIKAN seluruh teks dan gambar di dalam bilah stempel tersebut saat menilai logo_detected, spoof_suspected, dan text_read; nilai hanya objek fisik nyata pada foto.\n"
+            .'- alasan: satu kalimat untuk Owner, misalnya bagian mana yang kurang jelas.';
+
+        try {
+            $data = $this->gemini->structured($system, $prompt, $schema, 'attendance.photo_check', 384, null, $userId, $parts)['data'] ?? null;
+        } catch (RuntimeException $e) {
+            return $this->unavailable('AI foto sedang tidak tersedia: '.mb_substr($e->getMessage(), 0, 160));
+        } catch (Throwable) {
+            return $this->unavailable('AI foto sedang gangguan, jadi foto dicek manual.');
+        }
+        if (! is_array($data)) {
+            return $this->unavailable('Jawaban AI tidak terbaca, jadi foto dicek manual.');
+        }
+
+        $score = max(0, min(100, (int) ($data['location_match_score'] ?? 0)));
+        $logo = (bool) ($data['logo_detected'] ?? false);
+        $face = (bool) ($data['face_detected'] ?? false);
+        $spoof = (bool) ($data['spoof_suspected'] ?? false);
+        $summary = mb_substr(trim((string) ($data['alasan'] ?? '')), 0, 400);
+        $textRead = mb_substr(trim((string) ($data['text_read'] ?? '')), 0, 160);
+        $strict = (bool) $s['ai_strict'];
+        $textMatch = $requiredText !== '' ? self::textMatches($requiredText, $textRead, $strict) : null;
+        $photoMatch = $hasReference ? $score >= (int) $s['photo_match_min'] : null;
+
+        return [
+            'status' => $this->decide($score, $logo, $face, $spoof, $textMatch),
+            'score' => $score,
+            'logo' => $logo,
+            'face' => $face,
+            'spoof' => $spoof,
+            'text_read' => $textRead !== '' ? $textRead : null,
+            'text_match' => $textMatch,
+            'photo_match' => $photoMatch,
+            'summary' => $summary !== '' ? $summary : 'AI tidak memberi alasan.',
+            'raw' => ['logo_detected' => $logo, 'face_detected' => $face, 'spoof_suspected' => $spoof, 'location_match_score' => $score, 'marker' => $marker, 'reference' => $hasReference,
+                'required_text' => $requiredText !== '' ? $requiredText : null, 'text_read' => $textRead !== '' ? $textRead : null, 'text_match' => $textMatch,
+                'reference_count' => $refCount, 'photo_match' => $photoMatch, 'photo_match_min' => (int) $s['photo_match_min'], 'strict' => $strict],
+        ];
+    }
+
+    /**
+     * Keputusan tiga tingkat dari angka AI, dengan ambang yang diatur Administrator.
+     * Bila lokasi punya tulisan wajib, penanda lolos bila logo atau tulisan terlihat, atau keduanya bila aturannya "all".
+     */
+    public function decide(int $score, bool $logo, bool $face, bool $spoof, ?bool $textMatch = null): string
+    {
+        $s = $this->settings->all();
+        $spoofCounts = $spoof && $s['anti_spoof'];
+        $markerOk = match (true) {
+            $textMatch === null => $logo,
+            $s['marker_rule'] === 'all' => $logo && $textMatch,
+            default => $logo || $textMatch,
+        };
+
+        if ($score < $s['ai_review_score'] || ! $face || ! $markerOk || $spoofCounts) {
+            return self::REJECTED;
+        }
+
+        return $score >= $s['ai_pass_score'] ? self::VERIFIED : self::NEEDS_REVIEW;
+    }
+
+    /**
+     * Cocokkan tulisan wajib dengan teks yang dibaca AI.
+     * Mode presisi: semua kata, termasuk PT, harus terbaca lengkap dengan urutan yang sama; yang diabaikan hanya
+     * huruf besar kecil, titik, dan spasi. Mode longgar: awalan PT boleh hilang dan salah baca satu atau dua huruf diterima.
+     */
+    public static function textMatches(string $required, string $read, bool $strict = false): bool
+    {
+        $norm = fn (string $t): string => trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^A-Z0-9]+/', ' ', mb_strtoupper($t))));
+        if ($strict) {
+            $need = $norm($required);
+            $got = $norm($read);
+
+            return $need !== '' && $got !== '' && str_contains(' '.$got.' ', ' '.$need.' ');
+        }
+        $need = (string) preg_replace('/^(PT|CV|UD)\s+/', '', $norm($required));
+        $got = $norm($read);
+        if ($need === '' || $got === '') {
+            return false;
+        }
+        if (str_contains($got, $need)) {
+            return true;
+        }
+        $limit = max(1, intdiv(strlen($need), 10));
+        $words = explode(' ', $got);
+        $needWords = count(explode(' ', $need));
+        foreach (array_keys($words) as $i) {
+            for ($n = max(1, $needWords - 1); $n <= $needWords + 1; $n++) {
+                $window = implode(' ', array_slice($words, $i, $n));
+                if ($window !== '' && levenshtein($need, $window) <= $limit) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function mime(string $path): string
+    {
+        return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => 'image/jpeg',
+        };
+    }
+
+    /** @return array{status: string, score: null, logo: null, face: null, spoof: null, text_read: null, text_match: null, photo_match: null, summary: string, raw: null} */
+    private function unavailable(string $why): array
+    {
+        return ['status' => self::UNAVAILABLE, 'score' => null, 'logo' => null, 'face' => null, 'spoof' => null, 'text_read' => null, 'text_match' => null, 'photo_match' => null, 'summary' => $why, 'raw' => null];
+    }
+}

@@ -208,6 +208,16 @@ class DataCatalog
             'roles' => ['owner', 'administrator'],
             'cols' => ['id', 'user_id', 'email', 'role', 'event', 'ip_address', 'note', 'created_at'],
         ],
+        'attendance_records' => [
+            'label' => 'Absensi harian karyawan, jam WIB dari server (status: on_time tepat waktu, late terlambat, excused izin, sick sakit, leave cuti, field dinas luar, absent alpha; review_status: approved, pending, rejected; check_in_zone: in, gray, out)',
+            'roles' => ['owner', 'administrator'],
+            'cols' => ['id', 'user_id', 'attendance_date', 'mode', 'status', 'check_in_at', 'check_out_at', 'late_minutes', 'work_minutes', 'early_leave_minutes', 'overtime_minutes', 'check_in_distance_m', 'check_in_zone', 'check_in_office_network', 'ai_status', 'ai_score', 'review_status', 'is_manual'],
+        ],
+        'attendance_requests' => [
+            'label' => 'Pengajuan izin, sakit, cuti, dan dinas luar (type: excused, sick, leave, field; status: pending, approved, rejected)',
+            'roles' => ['owner', 'administrator'],
+            'cols' => ['id', 'user_id', 'type', 'start_date', 'end_date', 'reason', 'status', 'decided_at', 'created_at'],
+        ],
     ];
 
     /**
@@ -252,6 +262,12 @@ class DataCatalog
         ],
         'system_alerts' => [
             'channels' => ['local' => 'channel_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'channel_name'],
+        ],
+        'attendance_records' => [
+            'users' => ['local' => 'user_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'employee_name'],
+        ],
+        'attendance_requests' => [
+            'users' => ['local' => 'user_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'employee_name'],
         ],
     ];
 

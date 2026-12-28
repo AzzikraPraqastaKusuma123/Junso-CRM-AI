@@ -21,6 +21,8 @@ enum Permission: string
     case ContentPlannerManage = 'content_planner.manage';
     case ScheduleManage = 'schedule.manage';
     case AffiliateAutoChat = 'affiliate.auto_chat';
+    case AttendanceManage = 'attendance.manage';
+    case AttendanceReview = 'attendance.review';
 
     public function label(): string
     {
@@ -38,6 +40,8 @@ enum Permission: string
             self::ContentPlannerManage => 'Buat jadwal konten',
             self::ScheduleManage => 'Atur jadwal Minggu Ini & Timeline',
             self::AffiliateAutoChat => 'Auto-Chat dan AI Inbox Affiliate',
+            self::AttendanceManage => 'Kelola Kontrol Absensi',
+            self::AttendanceReview => 'Review absensi tim',
         };
     }
 
@@ -57,6 +61,8 @@ enum Permission: string
             self::ScheduleManage => 'Menambah dan mengubah data jadwal tanggal serta jam pada tab Minggu Ini dan Timeline di NOT. Tanpa izin ini, karyawan tetap bisa melihat jadwal dan menandai tugas miliknya selesai.',
             self::AiMarketingRun => 'Mulai pekerjaan Tim AI Marketing dan melihat hasil pekerjaan sendiri. Hasil yang lolos pemeriksaan langsung dikirim ke NOT untuk orang yang dipilih.',
             self::AffiliateAutoChat => 'Mengatur data penawaran, template outreach, aturan AI Auto-Reply, simulasi, dan menjalankan antrean Auto-Chat ke kreator TikTok Affiliate. Administrator dan Owner sudah punya akses otomatis.',
+            self::AttendanceManage => 'Mengatur lokasi kantor dan zona GPS, jam kerja, hari libur, aturan foto AI, serta koreksi manual absensi yang tercatat di Riwayat Aktivitas.',
+            self::AttendanceReview => 'Melihat absensi tim, lalu menyetujui atau menolak foto absen yang perlu dicek serta pengajuan izin, sakit, cuti, dan dinas luar. Owner sudah bisa lewat perannya.',
         };
     }
 
@@ -77,6 +83,10 @@ enum Permission: string
             self::ContentPlannerManage => [UserRole::Karyawan],
             self::ScheduleManage => [UserRole::Karyawan],
             self::AffiliateAutoChat => [UserRole::Karyawan],
+            // Administrator sudah memegang Kontrol Absensi lewat perannya.
+            self::AttendanceManage => [UserRole::Owner, UserRole::Karyawan],
+            // Owner sudah bisa review lewat perannya; izin ini untuk staf HR yang ditunjuk.
+            self::AttendanceReview => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }
@@ -101,7 +111,8 @@ enum Permission: string
     public static function legacyDefaults(UserRole $role): array
     {
         return match ($role) {
-            UserRole::Owner => self::forRole(UserRole::Owner),
+            // Kelola Kontrol Absensi baru diberikan Administrator bila diperlukan, tidak otomatis.
+            UserRole::Owner => array_values(array_filter(self::forRole(UserRole::Owner), fn (self $p): bool => $p !== self::AttendanceManage)),
             UserRole::Karyawan => [self::StockManage, self::OrdersManage, self::WarehouseManage, self::SalesManage],
             UserRole::Administrator => [],
         };
@@ -114,6 +125,7 @@ enum Permission: string
 
         return match (true) {
             (bool) preg_match('/\b(auto\s*chat|autochat|auto\s*reply|balas\s*otomatis|outreach\s*kreator|inbox\s*kreator)\b/u', $t) => self::AffiliateAutoChat,
+            (bool) preg_match('/\b(absen|absensi|kehadiran|presensi)\b/u', $t) => self::AttendanceReview,
             (bool) preg_match('/\b(event|acara|booth|bazar|bazaar)\b/u', $t) => self::OrdersEventInput,
             (bool) preg_match('/\b(tim ai|ai marketing|agent ai|agen ai)\b/u', $t) => self::AiMarketingRun,
             (bool) preg_match('/\bjadwal\b.*\b(live|host)\b|\b(host|live)\b.*\bjadwal\b|\bshift\b/u', $t) => self::LiveScheduleManage,

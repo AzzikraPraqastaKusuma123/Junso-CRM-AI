@@ -5,12 +5,16 @@ import {
     installAutoUpdateHooks,
     scheduleAutoUpdate,
 } from "@/lib/auto-updater";
+import { installEditorDeviceGuard } from "@/lib/editor-device-guard";
 import { isNotAppMode } from "@/lib/not-app-mode";
 
 // Layar muat saat pindah halaman / menyimpan data. Muncul hanya bila proses
 // lebih dari 200 ms supaya perpindahan cepat tidak berkedip. Pembaruan latar
 // (partial reload, prefetch, async) tidak memunculkan layar muat.
 if (typeof window !== "undefined") {
+    // Studio Editor AI hanya untuk komputer: HP dan jendela kecil dapat pemberitahuan.
+    installEditorDeviceGuard();
+
     let timer: number | undefined;
     const loader = () => document.getElementById("junso-loader");
 
@@ -64,6 +68,27 @@ if (typeof window !== "undefined") {
     });
 
     installAutoUpdateHooks();
+
+    // Deteksi HP lipat (Viewport Segments API) secara progresif tanpa media query eksperimental di CSS.
+    const syncFoldPosture = () => {
+        const segs = (
+            window as unknown as {
+                viewport?: { segments?: DOMRectReadOnly[] };
+            }
+        ).viewport?.segments;
+        if (!Array.isArray(segs) || segs.length < 2) {
+            delete document.documentElement.dataset.foldPosture;
+            return;
+        }
+        const [a, b] = segs;
+        if (Math.abs(a.left - b.left) > Math.abs(a.top - b.top)) {
+            document.documentElement.dataset.foldPosture = "book";
+        } else {
+            document.documentElement.dataset.foldPosture = "tabletop";
+        }
+    };
+    window.addEventListener("load", syncFoldPosture, { once: true });
+    window.addEventListener("resize", syncFoldPosture, { passive: true });
 }
 
 if (

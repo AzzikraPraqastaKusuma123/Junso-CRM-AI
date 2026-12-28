@@ -11,6 +11,8 @@ import type { ComponentType } from "react";
 
 const STORAGE_KEY = "junso.not.guide.v1";
 
+export const OPEN_NOT_GUIDE_EVENT = "junso:open-not-guide";
+
 type Step = {
     icon: ComponentType<{ className?: string }>;
     title: string;
@@ -72,6 +74,12 @@ export function useNotOnboarding(): [boolean, () => void, () => void] {
         } catch {
             // Penyimpanan diblokir browser: panduan tetap bisa dibuka manual.
         }
+    }, []);
+
+    useEffect(() => {
+        const onOpen = () => setOpen(true);
+        window.addEventListener(OPEN_NOT_GUIDE_EVENT, onOpen);
+        return () => window.removeEventListener(OPEN_NOT_GUIDE_EVENT, onOpen);
     }, []);
 
     const close = () => {

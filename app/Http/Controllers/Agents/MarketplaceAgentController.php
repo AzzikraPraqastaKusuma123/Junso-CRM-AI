@@ -24,11 +24,12 @@ class MarketplaceAgentController extends Controller
     public function index(Request $request): Response
     {
         [$from, $to, $channel] = $this->filters($request);
+        $financial = $request->user()?->canViewFinancialReports() ?? false;
 
         return Inertia::render('agents/marketplace', [
             'filters' => ['from' => $from, 'to' => $to, 'channel' => $channel ?? ''],
             'channels' => MarketplaceAnalysisService::CHANNELS,
-            'rows' => fn () => $this->service->analyze($from, $to, $channel),
+            'rows' => fn () => $this->service->analyze($from, $to, $channel, $financial),
             'imports' => fn () => MarketplaceProductStat::query()
                 ->selectRaw('channel_code, period_start, period_end, COUNT(*) as total, MAX(updated_at) as last_at')
                 ->groupBy('channel_code', 'period_start', 'period_end')

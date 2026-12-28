@@ -54,14 +54,14 @@ export function DataReminders() {
                     <X className="h-4 w-4" />
                 </button>
             </div>
-            <ul className="grid gap-px bg-border-subtle md:grid-cols-2">
+            <ul className="grid gap-px bg-border-subtle sm:grid-cols-2 xl:grid-cols-4">
                 {items.map((r) => (
-                    <li key={r.key} className="flex flex-col bg-surface p-4 sm:px-5">
-                        <p className="text-[13.5px] font-semibold text-text-primary">{r.title}</p>
-                        <p className="mt-0.5 flex-1 text-[13px] leading-relaxed text-text-muted">{r.detail}</p>
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[12px] text-text-muted">PIC: {r.pic}</span>
-                            <Link href={r.href} className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline">
+                    <li key={r.key} className="flex flex-col bg-surface p-3.5 sm:px-4">
+                        <p className="text-[13px] font-semibold text-text-primary">{r.title}</p>
+                        <p className="mt-1 flex-1 text-[12.5px] leading-relaxed text-text-muted">{r.detail}</p>
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span className="text-[11.5px] text-text-muted">PIC: {r.pic}</span>
+                            <Link href={r.href} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-navy hover:underline">
                                 {r.action} <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
                         </div>

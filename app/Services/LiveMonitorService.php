@@ -296,6 +296,7 @@ class LiveMonitorService
             ->groupBy('live_session_id');
 
         $schedules = LiveSchedule::query()
+            ->with('creator:id,name')
             ->whereIn('status', ['scheduled', 'started', 'missed'])
             ->whereBetween('scheduled_at', [$today->copy()->utc(), $today->copy()->addDays(7)->endOfDay()->utc()])
             ->orderBy('scheduled_at')
@@ -338,6 +339,8 @@ class LiveMonitorService
                 'planned_minutes' => $s->planned_minutes,
                 'status' => $s->status,
                 'live_session_id' => $s->live_session_id,
+                'created_by_name' => $s->creator?->name,
+                'created_at_label' => $s->created_at?->timezone(self::TZ)->format('d M H.i'),
             ])->all(),
             'today' => $todayRow,
             'yesterday' => $yesterdayRow,

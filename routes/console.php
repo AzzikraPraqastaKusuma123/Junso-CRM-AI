@@ -399,14 +399,18 @@ Schedule::call(function (): void {
     CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
 })->everyMinute()->name('crm:scheduler-heartbeat');
 
-Schedule::command('crm:sync-tiktok-content')->everyTwoMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-content')->everyFiveMinutes()->withoutOverlapping();
 // Posting video Content Planner tepat pada jamnya. Hanya bekerja bila SOCIAL_PUBLISH_ENABLED=true (server hosting).
 Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(30);
 // Tiap jam: cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video yang sudah tidak dibutuhkan.
 Schedule::command('crm:social-maintenance')->hourly()->withoutOverlapping();
 Schedule::command('crm:social-insights')->hourlyAt(20)->withoutOverlapping(30);
 Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-analytics --days=3')->everyMinute()->withoutOverlapping();
+// Sinkron LIVE/konten TikTok adaptif: tiap 1 menit hanya saat LIVE sedang berlangsung, tiap 5 menit saat tidak ada LIVE.
+Schedule::command('crm:sync-tiktok-analytics --days=3')
+    ->everyMinute()
+    ->when(fn (): bool => \App\Models\LiveSession::query()->where('is_live', true)->exists() || (now()->minute % 5 === 0))
+    ->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-affiliates --days=30')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-official-history --days=360')->everySixHours()->withoutOverlapping();
@@ -415,7 +419,11 @@ Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-shopee-media')->everyTwoMinutes()->withoutOverlapping();
+// Sinkron Shopee Video & LIVE adaptif: tiap 1 menit saat ada sesi Shopee LIVE aktif, tiap 5 menit saat idle.
+Schedule::command('crm:sync-shopee-media')
+    ->everyMinute()
+    ->when(fn (): bool => (int) (CrmSetting::get('shopee_live_active_session_id') ?? 0) > 0 || (now()->minute % 5 === 0))
+    ->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 // Tim AI Marketing tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
@@ -498,7 +506,7 @@ Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:
 
 // Bot grup WhatsApp: kirim pengumuman terjadwal tiap menit, dan rangkuman 7 hari tiap Senin pagi.
 Schedule::command('crm:wa-group-community announcements')->everyMinute()->withoutOverlapping(10);
-Schedule::command('crm:wa-group-community followup')->everyMinute()->withoutOverlapping(10);
+Schedule::command('crm:wa-group-community followup')->everyTwoMinutes()->withoutOverlapping(10);
 Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping();
 // Peringatan proaktif AI asisten tiap 15 menit, jam 07.00 sampai 22.00 WIB.
 Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyFifteenMinutes()->between('07:00', '22:00')->withoutOverlapping(12);
@@ -628,3 +636,14 @@ Artisan::command('crm:affiliate-auto-chat-tick', function (\App\Services\Affilia
 })->purpose('Proses antrean Auto-Chat Outreach dan pindai AI Auto-Reply Inbox Kreator TikTok');
 
 Schedule::command('crm:affiliate-auto-chat-tick')->everyFiveMinutes()->withoutOverlapping(4);
+
+// Absensi: pengingat absen masuk dan pulang, rekap harian untuk Owner dan Admin, dan penutupan Alpha 23.55 WIB.
+// Jamnya diatur Administrator di Kontrol Absensi; tiap jenis hanya terkirim sekali sehari.
+Artisan::command('crm:attendance-tick', function (App\Services\Attendance\AttendanceService $attendance): void {
+    $done = $attendance->tick();
+    if ($done !== []) {
+        $this->info('[absensi] '.json_encode($done));
+    }
+})->purpose('Kirim pengingat dan rekap absensi sesuai jam di Kontrol Absensi, lalu tandai Alpha di akhir hari');
+
+Schedule::command('crm:attendance-tick')->everyMinute()->withoutOverlapping(5);

@@ -499,7 +499,7 @@ export default function OwnerDashboard() {
                         data={tiktokAffiliate}
                         canManage={true}
                         showNotShortcut={true}
-                        showChannelsShortcut={true}
+                        showChannelsShortcut={false}
                         defaultExpanded={true}
                     />
                 )}
@@ -1048,7 +1048,7 @@ export default function OwnerDashboard() {
                                 {dailyTasks.slice(0, 5).map((t) => (
                                     <li key={t.id}>
                                         <Link
-                                            href="/tasks"
+                                            href={`/tasks?task=${t.id}`}
                                             className="flex items-start justify-between gap-3 py-2.5 hover:text-navy"
                                         >
                                             <div className="min-w-0">

@@ -102,12 +102,8 @@ class NotPushNotifier
     private function notifyTask(DailyTask $task): int
     {
         $notice = $this->taskNotice($task);
-        $ids = $this->onlySubscribedActive($notice['ids']);
-        if ($ids === []) {
-            return 0;
-        }
 
-        return $this->push->sendToUsers($ids, $notice['payload']);
+        return $this->sendPerViewer($notice['ids'], $notice['payload'], $task);
     }
 
     /**
@@ -181,10 +177,58 @@ class NotPushNotifier
 
         $sent = 0;
         foreach ($this->messageNotices($task, $messages) as $notice) {
-            $ids = $this->onlySubscribedActive($notice['ids']);
-            if ($ids !== []) {
-                $sent += $this->push->sendToUsers($ids, $notice['payload']);
+            $sent += $this->sendPerViewer($notice['ids'], $notice['payload'], $task);
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Kirim Web Push dengan tautan yang tepat per peran (Administrator ke /update-tim, Owner/Karyawan ke /tasks).
+     *
+     * @param  array<int, int>  $ids
+     * @param  array<string, mixed>  $payload
+     */
+    private function sendPerViewer(array $ids, array $payload, DailyTask $task): int
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $users = User::query()
+            ->whereKey($ids)
+            ->where('is_active', true)
+            ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value, UserRole::Administrator->value])
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('push_subscriptions')->whereColumn('push_subscriptions.user_id', 'users.id'))
+            ->get(['id', 'role']);
+
+        if ($users->isEmpty()) {
+            return 0;
+        }
+
+        $standardIds = [];
+        $adminIds = [];
+        $adminPayload = null;
+
+        foreach ($users as $u) {
+            if ($u->userRole() === UserRole::Administrator) {
+                $mapped = $this->forViewer($payload, $task, $u);
+                if ($mapped !== null) {
+                    $adminIds[] = (int) $u->id;
+                    $adminPayload = $mapped;
+                }
+            } else {
+                $standardIds[] = (int) $u->id;
             }
+        }
+
+        $sent = 0;
+        if ($standardIds !== []) {
+            $sent += $this->push->sendToUsers($standardIds, $payload);
+        }
+        if ($adminIds !== [] && $adminPayload !== null) {
+            $sent += $this->push->sendToUsers($adminIds, $adminPayload);
         }
 
         return $sent;

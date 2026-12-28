@@ -11,6 +11,7 @@ import {
     Download,
     ExternalLink,
     FileSpreadsheet,
+    History,
     KeyRound,
     Lock,
     Pencil,
@@ -25,6 +26,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { RecordHistoryButton } from "@/components/record-history";
 import { isNotAppMode } from "@/lib/not-app-mode";
 import {
     SocialMarks,
@@ -61,6 +63,7 @@ export type ContentPlannerItemRow = {
     note: string | null;
     source_sheet: string | null;
     created_by_name: string | null;
+    created_at?: string | null;
     updated_by_name: string | null;
     approved_by_name: string | null;
     approved_at: string | null;
@@ -154,7 +157,7 @@ const EMPTY_DRAFT: ItemDraft = {
     post_date: "",
     post_time: "",
     work_date: "",
-    creator_name: "MATTHEW",
+    creator_name: "",
     title: "",
     products: [],
     platforms: ["INSTAGRAM", "TIKTOK", "YT SHORT", "FACEBOOK"],
@@ -474,9 +477,8 @@ function ItemEditorModal({
                         />
                     </div>
                     <div>
-                        <label className={labelCls}>Creator</label>
-                        <input
-                            list="cp-creators"
+                        <label className={labelCls}>Creator (Karyawan)</label>
+                        <select
                             value={form.creator_name}
                             onChange={(e) =>
                                 setForm({
@@ -484,14 +486,25 @@ function ItemEditorModal({
                                     creator_name: e.target.value,
                                 })
                             }
-                            placeholder="MATTHEW / RESTI / EGI"
                             className={inputCls}
-                        />
-                        <datalist id="cp-creators">
+                        >
+                            <option value="">Pilih Karyawan</option>
+                            {form.creator_name &&
+                            !options.creators.some(
+                                (c) =>
+                                    c.toUpperCase() ===
+                                    form.creator_name.toUpperCase(),
+                            ) ? (
+                                <option value={form.creator_name}>
+                                    {form.creator_name}
+                                </option>
+                            ) : null}
                             {options.creators.map((c) => (
-                                <option key={c} value={c} />
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
                             ))}
-                        </datalist>
+                        </select>
                     </div>
                 </div>
 
@@ -1134,13 +1147,34 @@ function DetailModal({
                     ) : null}
                 </div>
 
-                <p className="text-[11px] text-text-muted">
-                    Dibuat oleh: {item.created_by_name ?? "Impor Excel"} ·
-                    Diperbarui: {item.updated_by_name ?? "-"}
-                    {item.approved_by_name
-                        ? ` · Disetujui: ${item.approved_by_name} (${item.approved_at ?? "-"})`
-                        : ""}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[11px] text-text-muted">
+                    <div className="space-y-0.5">
+                        <p>
+                            Diinput oleh:{" "}
+                            <span className="font-semibold text-text-primary">
+                                {item.created_by_name ?? "Impor Excel"}
+                            </span>
+                            {item.created_at ? ` (${item.created_at})` : ""}
+                        </p>
+                        <p>
+                            Terakhir diubah:{" "}
+                            <span className="font-semibold text-text-primary">
+                                {item.updated_by_name ??
+                                    item.created_by_name ??
+                                    "-"}
+                            </span>
+                            {item.updated_at ? ` (${item.updated_at})` : ""}
+                            {item.approved_by_name
+                                ? ` · Disetujui: ${item.approved_by_name} (${item.approved_at ?? "-"})`
+                                : ""}
+                        </p>
+                    </div>
+                    <RecordHistoryButton
+                        type="rencana-konten"
+                        id={item.id}
+                        label="Riwayat lengkap"
+                    />
+                </div>
 
                 {canEdit ? (
                     <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
@@ -1542,6 +1576,19 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                     <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
                         REVISI: {data.summary.need_revision}
                     </span>
+                    {data.logs[0] ? (
+                        <button
+                            type="button"
+                            onClick={() => setTab("log")}
+                            className="inline-flex min-w-0 items-center gap-1 font-medium text-navy hover:underline sm:ml-auto"
+                        >
+                            <History className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                                Terakhir: {data.logs[0].actor},{" "}
+                                {data.logs[0].at ?? "-"}
+                            </span>
+                        </button>
+                    ) : null}
                 </div>
             </div>
 
@@ -1821,6 +1868,28 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 {it.note}
                                             </p>
                                         ) : null}
+                                        <div
+                                            className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/70 pt-2 text-[11px] text-text-muted"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <span className="min-w-0 truncate">
+                                                Input:{" "}
+                                                <b className="font-medium text-text-primary">
+                                                    {it.created_by_name ??
+                                                        "Impor Excel"}
+                                                </b>
+                                                {it.updated_by_name &&
+                                                it.updated_by_name !==
+                                                    it.created_by_name
+                                                    ? ` · Edit: ${it.updated_by_name}`
+                                                    : ""}
+                                            </span>
+                                            <RecordHistoryButton
+                                                type="rencana-konten"
+                                                id={it.id}
+                                                label="Riwayat"
+                                            />
+                                        </div>
                                     </div>
                                 ))
                             )}
@@ -1839,6 +1908,9 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                         <th className="px-3 py-2">Platform</th>
                                         <th className="px-2 py-2">Tautan</th>
                                         <th className="px-3 py-2">Status</th>
+                                        <th className="px-3 py-2">
+                                            Diinput oleh
+                                        </th>
                                         <th className="px-3 py-2">Note</th>
                                     </tr>
                                 </thead>
@@ -1846,7 +1918,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                     {data.items.length === 0 ? (
                                         <tr>
                                             <td
-                                                colSpan={9}
+                                                colSpan={10}
                                                 className="px-4 py-8 text-center text-xs text-text-muted"
                                             >
                                                 Belum ada jadwal konten yang
@@ -1966,6 +2038,35 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                     >
                                                         {it.status}
                                                     </span>
+                                                </td>
+                                                <td
+                                                    className="px-3 py-2 whitespace-nowrap"
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
+                                                    }
+                                                >
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="min-w-0 text-[11px]">
+                                                            <p className="font-semibold text-text-primary">
+                                                                {it.created_by_name ??
+                                                                    "Impor Excel"}
+                                                            </p>
+                                                            <p className="text-[10px] text-text-muted">
+                                                                {it.updated_by_name &&
+                                                                it.updated_by_name !==
+                                                                    it.created_by_name
+                                                                    ? `Edit: ${it.updated_by_name}`
+                                                                    : (it.updated_at ??
+                                                                      it.created_at ??
+                                                                      "")}
+                                                            </p>
+                                                        </div>
+                                                        <RecordHistoryButton
+                                                            type="rencana-konten"
+                                                            id={it.id}
+                                                            label="Riwayat"
+                                                        />
+                                                    </div>
                                                 </td>
                                                 <td className="max-w-[160px] truncate px-3 py-2 text-[11px] text-text-muted">
                                                     {it.note ?? "-"}
@@ -2102,6 +2203,32 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                             Revisi: {it.revision_notes}
                                         </p>
                                     ) : null}
+
+                                    <div
+                                        className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/70 pt-2 text-[11px] text-text-muted"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <span>
+                                            Diinput oleh:{" "}
+                                            <b className="font-medium text-text-primary">
+                                                {it.created_by_name ??
+                                                    "Impor Excel"}
+                                            </b>
+                                            {it.updated_by_name &&
+                                            it.updated_by_name !==
+                                                it.created_by_name
+                                                ? ` · Diubah oleh: ${it.updated_by_name}`
+                                                : ""}
+                                            {it.updated_at
+                                                ? ` · ${it.updated_at}`
+                                                : ""}
+                                        </span>
+                                        <RecordHistoryButton
+                                            type="rencana-konten"
+                                            id={it.id}
+                                            label="Riwayat"
+                                        />
+                                    </div>
                                 </article>
                             ))
                         )}

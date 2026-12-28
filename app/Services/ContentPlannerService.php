@@ -27,7 +27,7 @@ class ContentPlannerService
     public const TZ = 'Asia/Jakarta';
 
     /** @var list<string> */
-    public const DEFAULT_CREATORS = ['MATTHEW', 'RESTI', 'EGI', 'TIM JUNSO'];
+    public const DEFAULT_CREATORS = [];
 
     /** @var array<string, string> */
     public const PRODUCTS = [
@@ -122,7 +122,7 @@ class ContentPlannerService
                 }
             }
             if ($creator !== '' && $creator !== 'all') {
-                if (strtoupper((string) $item->creator_name) !== strtoupper($creator)) {
+                if (mb_strtoupper(trim((string) $item->creator_name)) !== mb_strtoupper(trim($creator))) {
                     return false;
                 }
             }
@@ -160,11 +160,18 @@ class ContentPlannerService
             return true;
         })->values();
 
-        $creatorSet = collect(self::DEFAULT_CREATORS)
-            ->merge($allItems->pluck('creator_name')->filter()->map(fn (string $c): string => strtoupper(trim($c))))
-            ->unique()
+        $karyawanCreators = User::query()
+            ->where('role', UserRole::Karyawan->value)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->pluck('name')
+            ->map(fn (string $n): string => trim($n))
+            ->filter()
+            ->unique(fn (string $n): string => mb_strtoupper($n))
             ->values()
             ->all();
+
+        $creatorSet = $karyawanCreators;
 
         $recap = $this->buildCreatorRecap($allItems, $creatorSet);
 
@@ -541,6 +548,7 @@ class ContentPlannerService
             'note' => $item->note,
             'source_sheet' => $item->source_sheet,
             'created_by_name' => $item->creator?->name,
+            'created_at' => $item->created_at?->timezone(self::TZ)->format('d M Y H:i'),
             'updated_by_name' => $item->updater?->name,
             'approved_by_name' => $item->approver?->name,
             'approved_at' => $item->approved_at?->timezone(self::TZ)->format('d M Y H:i'),
@@ -556,15 +564,36 @@ class ContentPlannerService
     private function buildCreatorRecap($items, array $creators): array
     {
         $rows = [];
+        $seenUpper = [];
+
         foreach ($creators as $c) {
-            $mine = $items->filter(fn (ContentPlannerItem $i): bool => strtoupper((string) $i->creator_name) === $c);
-            if ($mine->isEmpty() && ! in_array($c, self::DEFAULT_CREATORS, true)) {
-                continue;
-            }
+            $upper = mb_strtoupper(trim($c));
+            $seenUpper[$upper] = true;
+            $mine = $items->filter(fn (ContentPlannerItem $i): bool => mb_strtoupper(trim((string) $i->creator_name)) === $upper);
             $done = $mine->where('status', 'POSTED')->count();
             $total = $mine->count();
             $rows[] = [
                 'creator' => $c,
+                'done_post' => $done,
+                'draft_post' => $total - $done,
+                'approved' => $mine->where('approval_status', 'APPROVED')->count(),
+                'need_revision' => $mine->filter(fn (ContentPlannerItem $i): bool => $i->status === 'BUTUH DIREVISI' || $i->approval_status === 'BUTUH REVISI')->count(),
+                'total' => $total,
+            ];
+        }
+
+        // Tetap tampilkan nama creator lama dari impor Excel jika masih memiliki item.
+        foreach ($items->pluck('creator_name')->filter()->map(fn (string $n): string => trim($n))->unique(fn (string $n): string => mb_strtoupper($n)) as $extra) {
+            $upper = mb_strtoupper($extra);
+            if (isset($seenUpper[$upper])) {
+                continue;
+            }
+            $seenUpper[$upper] = true;
+            $mine = $items->filter(fn (ContentPlannerItem $i): bool => mb_strtoupper(trim((string) $i->creator_name)) === $upper);
+            $done = $mine->where('status', 'POSTED')->count();
+            $total = $mine->count();
+            $rows[] = [
+                'creator' => $extra,
                 'done_post' => $done,
                 'draft_post' => $total - $done,
                 'approved' => $mine->where('approval_status', 'APPROVED')->count(),
@@ -630,7 +659,7 @@ class ContentPlannerService
             'post_date' => $this->parseDateValue($data['post_date'] ?? $existing?->post_date?->toDateString() ?? null),
             'post_time' => $this->parseTimeValue($data['post_time'] ?? $existing?->post_time ?? null),
             'work_date' => $this->parseDateValue($data['work_date'] ?? $existing?->work_date?->toDateString() ?? null),
-            'creator_name' => $creator !== '' ? mb_substr(strtoupper($creator), 0, 80) : null,
+            'creator_name' => $creator !== '' ? mb_substr($creator, 0, 80) : null,
             'title' => mb_substr($title, 0, 200),
             'products' => $products,
             'platforms' => $platforms,

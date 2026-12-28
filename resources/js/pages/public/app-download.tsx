@@ -48,23 +48,23 @@ const STEPS = [
         body: "Ketuk Instal. Setelah selesai, buka aplikasi CRM Junso lalu masuk dengan akun Anda.",
     },
     {
-        title: "Izinkan notifikasi",
-        body: "Ketuk Izinkan saat aplikasi meminta izin notifikasi, supaya pesan dan kabar tim masuk ke HP.",
+        title: "Izinkan notifikasi dan lokasi",
+        body: "Ketuk Izinkan saat aplikasi meminta izin notifikasi dan lokasi (GPS), supaya seluruh kabar CRM masuk ke layar HP dan Absensi akurat.",
     },
 ];
 
 const ROLES = [
     {
         name: "Owner",
-        body: "Pesan NOT, chat pribadi dan grup, kabar semua modul, peringatan sistem, dan Bot Grup WA.",
+        body: "NOT, chat tim, Absensi Tim (telat, review foto, pengajuan), pesanan, stok, website, affiliate, LIVE, Asisten AI, peringatan sistem, dan Bot Grup WA.",
     },
     {
         name: "Karyawan",
-        body: "Pesan NOT, chat pribadi dan grup, NOT baru untuk Anda, dan kabar modul sesuai izin akun.",
+        body: "NOT, chat tim, pengingat dan status Absensi, pesanan, stok, chat pembeli, affiliate, konten, Asisten AI, dan kabar modul sesuai izin akun.",
     },
     {
         name: "Administrator",
-        body: "Chat Semua Orang dan grup yang Anda ikuti, kabar modul, peringatan sistem, dan Bot Grup WA.",
+        body: "Update Tim (Semua Orang dan grup), Absensi Tim dan Kontrol, permintaan akses, lupa kata sandi, koneksi API, peringatan sistem, dan Bot Grup WA.",
     },
 ];
 

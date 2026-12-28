@@ -66,4 +66,53 @@ class DataRetentionTest extends TestCase
     {
         $this->artisan('schedule:list')->expectsOutputToContain('crm:prune-logs')->assertSuccessful();
     }
+
+    public function test_prunes_expired_studio_oauth_sessions_cache_and_compacts_raw_sample(): void
+    {
+        app(OmnichannelSyncService::class)->ensureDefaultChannels();
+        $channel = Channel::query()->firstOrFail();
+        $owner = User::query()->create(['name' => 'Owner', 'email' => 'o2@example.test', 'role' => UserRole::Owner, 'password' => 'Rahasia1234']);
+
+        // 1. Legacy analytics.sync row older than 3 days with bloated raw_sample payload
+        $legacyLog = SyncLog::query()->create([
+            'channel_id' => $channel->id,
+            'direction' => 'inbound',
+            'topic' => 'analytics.sync',
+            'status' => 'success',
+            'message' => 'ok',
+            'payload' => ['live_synced' => 2, 'video_synced' => 5, 'days' => 3, 'raw_sample' => ['huge' => str_repeat('x', 500)]],
+            'created_at' => now()->subDays(5),
+        ]);
+
+        // 2. Expired vs active Studio OAuth code & token
+        DB::table('studio_oauth_codes')->insert([
+            ['code_hash' => hash('sha256', 'old-code'), 'client_id' => 'c1', 'user_id' => $owner->id, 'redirect_uri' => 'https://claude.ai/cb', 'code_challenge' => 'ch', 'expires_at' => now()->subDays(3), 'created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)],
+            ['code_hash' => hash('sha256', 'new-code'), 'client_id' => 'c1', 'user_id' => $owner->id, 'redirect_uri' => 'https://claude.ai/cb', 'code_challenge' => 'ch', 'expires_at' => now()->addMinutes(5), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('studio_oauth_tokens')->insert([
+            ['user_id' => $owner->id, 'client_id' => 'c1', 'access_hash' => hash('sha256', 'old-acc'), 'access_expires_at' => now()->subDays(10), 'refresh_hash' => hash('sha256', 'old-ref'), 'refresh_expires_at' => now()->subDays(10), 'created_at' => now()->subDays(15), 'updated_at' => now()->subDays(15)],
+            ['user_id' => $owner->id, 'client_id' => 'c1', 'access_hash' => hash('sha256', 'new-acc'), 'access_expires_at' => now()->addHour(), 'refresh_hash' => hash('sha256', 'new-ref'), 'refresh_expires_at' => now()->addDays(30), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        // 3. Expired session & cache row
+        DB::table('sessions')->insert([
+            ['id' => 'sess-old', 'user_id' => $owner->id, 'payload' => 'x', 'last_activity' => now()->subDays(5)->timestamp],
+            ['id' => 'sess-new', 'user_id' => $owner->id, 'payload' => 'x', 'last_activity' => now()->timestamp],
+        ]);
+        DB::table('cache')->insert([
+            ['key' => 'k-old', 'value' => '1', 'expiration' => now()->subHour()->timestamp],
+            ['key' => 'k-new', 'value' => '1', 'expiration' => now()->addHour()->timestamp],
+        ]);
+
+        $this->artisan('crm:prune-logs')->assertSuccessful();
+
+        $legacyLog->refresh();
+        $this->assertArrayNotHasKey('raw_sample', $legacyLog->payload ?? []);
+        $this->assertSame(2, $legacyLog->payload['live_synced'] ?? null);
+
+        $this->assertSame(1, DB::table('studio_oauth_codes')->count());
+        $this->assertSame(1, DB::table('studio_oauth_tokens')->count());
+        $this->assertSame(['sess-new'], DB::table('sessions')->pluck('id')->all());
+        $this->assertSame(['k-new'], DB::table('cache')->whereIn('key', ['k-old', 'k-new'])->pluck('key')->all());
+    }
 }

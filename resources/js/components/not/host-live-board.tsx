@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { RecordHistoryButton } from "@/components/record-history";
 import { SidePanel } from "@/components/side-panel";
 
 // ---------------------------------------------------------------------------
@@ -38,6 +39,10 @@ export type HostLiveSlot = {
     conflict: string | null;
     off_day: string | null;
     outside_hours: number;
+    created_by_name?: string | null;
+    created_at_label?: string | null;
+    updated_by_name?: string | null;
+    updated_at_label?: string | null;
     input_by: string | null;
     input_at: string | null;
 };
@@ -322,6 +327,10 @@ type SlotDraft = {
     crew_id: number | null;
     location: string;
     note: string;
+    created_by_name?: string | null;
+    created_at_label?: string | null;
+    updated_by_name?: string | null;
+    updated_at_label?: string | null;
     input_by?: string | null;
     input_at?: string | null;
 };
@@ -494,6 +503,10 @@ export function HostLiveBoard({ data }: { data: HostLivePayload }) {
                                 crew_id: s.crew_id,
                                 location: s.location ?? "",
                                 note: s.note ?? "",
+                                created_by_name: s.created_by_name,
+                                created_at_label: s.created_at_label,
+                                updated_by_name: s.updated_by_name,
+                                updated_at_label: s.updated_at_label,
                                 input_by: s.input_by,
                                 input_at: s.input_at,
                             })
@@ -591,20 +604,13 @@ function EditorsBar({
     data: HostLivePayload;
     onLog: () => void;
 }) {
-    const staff = data.editors.filter((e) => !e.is_owner);
     const latest = data.logs[0];
+    if (data.can_edit && !latest) {
+        return null;
+    }
 
     return (
-        <div className="flex items-center gap-x-3 gap-y-1 border-b border-border-subtle bg-surface-muted/50 px-3 py-1.5 text-[11px] text-text-muted sm:flex-wrap sm:px-4">
-            <span className="min-w-0 flex-1 truncate sm:flex-none sm:whitespace-normal">
-                <PenLine className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" />
-                <span className="font-semibold text-text-primary">
-                    Pembuat jadwal:
-                </span>{" "}
-                {staff.length > 0
-                    ? `${staff.map((e) => e.name).join(", ")}, dan Owner`
-                    : "Owner saja, belum ada karyawan ditunjuk"}
-            </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle bg-surface-muted/50 px-3 py-1.5 text-[11px] text-text-muted sm:px-4">
             {!data.can_edit && (
                 <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 font-semibold ring-1 ring-border-subtle">
                     Hanya lihat
@@ -614,7 +620,7 @@ function EditorsBar({
                 <button
                     type="button"
                     onClick={onLog}
-                    className="ml-auto hidden min-w-0 items-center gap-1 hover:text-text-primary sm:inline-flex"
+                    className="inline-flex min-w-0 items-center gap-1 font-medium text-navy hover:underline sm:ml-auto"
                 >
                     <History className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">
@@ -1036,15 +1042,14 @@ function DayList({
                                         ? "Host belum diisi"
                                         : (s.conflict ?? s.off_day);
                                 return (
-                                    <li key={s.id}>
+                                    <li
+                                        key={s.id}
+                                        className={`flex items-center gap-2 pr-2.5 ${live ? "bg-rose-50/70" : ""}`}
+                                    >
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                data.can_edit && onEdit(s)
-                                            }
-                                            className={`flex w-full items-center gap-3 px-3 py-2.5 text-left ${
-                                                live ? "bg-rose-50/70" : ""
-                                            } ${data.can_edit ? "hover:bg-surface-muted" : "cursor-default"}`}
+                                            onClick={() => onEdit(s)}
+                                            className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-muted"
                                         >
                                             <span className="w-12 shrink-0 text-right tabular-nums">
                                                 <span className="block text-sm font-semibold text-text-primary">
@@ -1086,6 +1091,23 @@ function DayList({
                                                         .filter(Boolean)
                                                         .join(", ")}
                                                 </span>
+                                                <span className="mt-0.5 block truncate text-[11px] text-text-muted">
+                                                    Input:{" "}
+                                                    <span className="font-medium text-text-secondary">
+                                                        {s.created_by_name ??
+                                                            s.input_by ??
+                                                            "Impor spreadsheet"}
+                                                    </span>
+                                                    {s.updated_by_name &&
+                                                    s.updated_by_name !==
+                                                        (s.created_by_name ??
+                                                            s.input_by)
+                                                        ? ` · Edit: ${s.updated_by_name}`
+                                                        : ""}
+                                                    {s.input_at
+                                                        ? ` · ${s.input_at}`
+                                                        : ""}
+                                                </span>
                                                 {warn && (
                                                     <span className="mt-0.5 flex items-start gap-1 text-xs text-amber-800">
                                                         <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -1103,6 +1125,13 @@ function DayList({
                                                 <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
                                             )}
                                         </button>
+                                        <div className="shrink-0">
+                                            <RecordHistoryButton
+                                                type="slot-live"
+                                                id={s.id}
+                                                label="Riwayat"
+                                            />
+                                        </div>
                                     </li>
                                 );
                             })}
@@ -1198,7 +1227,7 @@ function LaneColumn({
                     <button
                         key={s.id}
                         type="button"
-                        onClick={() => canEdit && onEdit(s)}
+                        onClick={() => onEdit(s)}
                         title={[
                             s.crew_name ?? "Host belum diisi",
                             range(s.start_hour, s.end_hour),
@@ -1209,9 +1238,15 @@ function LaneColumn({
                             s.outside_hours > 0
                                 ? `${s.outside_hours} jam di luar shift`
                                 : null,
-                            s.input_by
-                                ? `Diinput oleh ${s.input_by}, ${s.input_at}`
-                                : "Dari impor spreadsheet",
+                            s.created_by_name
+                                ? `Diinput oleh ${s.created_by_name}${s.created_at_label ? `, ${s.created_at_label}` : ""}`
+                                : s.input_by
+                                  ? `Diinput oleh ${s.input_by}, ${s.input_at}`
+                                  : "Dari impor spreadsheet",
+                            s.updated_by_name &&
+                            s.updated_by_name !== s.created_by_name
+                                ? `Diubah oleh ${s.updated_by_name}${s.updated_at_label ? `, ${s.updated_at_label}` : ""}`
+                                : null,
                         ]
                             .filter(Boolean)
                             .join("\n")}
@@ -1221,9 +1256,9 @@ function LaneColumn({
                             left: `calc(${col * width}% + 3px)`,
                             width: `calc(${width}% - 6px)`,
                         }}
-                        className={`absolute flex flex-col justify-start overflow-hidden rounded-lg border px-1.5 py-1 text-left text-[11px] leading-tight shadow-xs ${
+                        className={`absolute flex flex-col justify-start overflow-hidden rounded-lg border px-1.5 py-1 text-left text-[11px] leading-tight shadow-xs hover:brightness-95 ${
                             LANE_STYLE[lane]
-                        } ${flagged ? "ring-2 ring-amber-400" : ""} ${canEdit ? "hover:brightness-95" : "cursor-default"}`}
+                        } ${flagged ? "ring-2 ring-amber-400" : ""}`}
                     >
                         <span className="block truncate font-semibold">
                             {s.crew_name ?? "Belum diisi"}
@@ -1236,6 +1271,12 @@ function LaneColumn({
                                 {s.location}
                             </span>
                         )}
+                        {(s.created_by_name || s.input_by) &&
+                            height >= ROW_H * 2 && (
+                                <span className="block truncate text-[10px] opacity-75">
+                                    Input: {s.created_by_name ?? s.input_by}
+                                </span>
+                            )}
                         {s.outside_hours > 0 && height >= ROW_H * 2 && (
                             <span className="block truncate opacity-70">
                                 +{s.outside_hours} jam luar shift
@@ -2176,6 +2217,91 @@ function SlotPanel({
         });
     };
 
+    if (isEdit && !data.can_edit) {
+        const crewName =
+            data.crews.find((c) => c.id === draft.crew_id)?.name ??
+            "Host belum diisi";
+        return (
+            <SidePanel
+                title="Detail jadwal dan riwayat input"
+                description={longDate(data.date)}
+                onClose={onClose}
+                width="28rem"
+            >
+                <div className="space-y-3 text-xs">
+                    <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 space-y-1.5">
+                        <p className="text-sm font-semibold text-text-primary">
+                            {crewName}
+                        </p>
+                        <p className="text-text-secondary">
+                            {laneLabel(data, draft.lane)} ·{" "}
+                            {range(draft.start_hour, draft.end_hour)} (
+                            {draft.end_hour - draft.start_hour} jam)
+                        </p>
+                        {draft.location && (
+                            <p className="text-text-muted">
+                                Tempat: {draft.location}
+                            </p>
+                        )}
+                        {draft.note && (
+                            <p className="text-text-muted">
+                                Catatan: {draft.note}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="rounded-xl border border-border-subtle bg-surface p-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-0.5 text-[11.5px] text-text-muted">
+                                <p>
+                                    Diinput oleh:{" "}
+                                    <span className="font-semibold text-text-primary">
+                                        {draft.created_by_name ??
+                                            draft.input_by ??
+                                            "Impor spreadsheet"}
+                                    </span>
+                                    {draft.created_at_label
+                                        ? ` (${draft.created_at_label})`
+                                        : draft.input_at
+                                          ? ` (${draft.input_at})`
+                                          : ""}
+                                </p>
+                                {draft.updated_by_name && (
+                                    <p>
+                                        Terakhir diubah:{" "}
+                                        <span className="font-semibold text-text-primary">
+                                            {draft.updated_by_name}
+                                        </span>
+                                        {draft.updated_at_label
+                                            ? ` (${draft.updated_at_label})`
+                                            : ""}
+                                    </p>
+                                )}
+                            </div>
+                            {draft.id && (
+                                <RecordHistoryButton
+                                    type="slot-live"
+                                    id={draft.id}
+                                    label="Riwayat"
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="h-9 rounded-lg border border-border-subtle px-4 text-xs font-semibold text-text-primary hover:bg-surface-muted"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </SidePanel>
+        );
+    }
+
     return (
         <SidePanel
             title={isEdit ? "Ubah jadwal" : "Tambah jadwal"}
@@ -2185,12 +2311,46 @@ function SlotPanel({
         >
             <form onSubmit={submit} className="space-y-3">
                 {isEdit && (
-                    <p className="flex items-center gap-1.5 rounded-lg bg-surface-muted px-2.5 py-2 text-[11px] text-text-muted">
-                        <PenLine className="h-3.5 w-3.5 shrink-0" />
-                        {draft.input_by
-                            ? `Diinput oleh ${draft.input_by}, ${draft.input_at}`
-                            : "Dari impor spreadsheet, belum pernah diubah"}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-muted px-2.5 py-2 text-[11px] text-text-muted">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="flex items-center gap-1.5">
+                                <PenLine className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                    Diinput:{" "}
+                                    <b className="text-text-primary">
+                                        {draft.created_by_name ??
+                                            draft.input_by ??
+                                            "Impor spreadsheet"}
+                                    </b>
+                                    {draft.created_at_label
+                                        ? ` (${draft.created_at_label})`
+                                        : draft.input_at
+                                          ? ` (${draft.input_at})`
+                                          : ""}
+                                </span>
+                            </p>
+                            {draft.updated_by_name &&
+                                draft.updated_by_name !==
+                                    draft.created_by_name && (
+                                    <p className="pl-5">
+                                        Diubah:{" "}
+                                        <b className="text-text-primary">
+                                            {draft.updated_by_name}
+                                        </b>
+                                        {draft.updated_at_label
+                                            ? ` (${draft.updated_at_label})`
+                                            : ""}
+                                    </p>
+                                )}
+                        </div>
+                        {draft.id && (
+                            <RecordHistoryButton
+                                type="slot-live"
+                                id={draft.id}
+                                label="Riwayat"
+                            />
+                        )}
+                    </div>
                 )}
                 <div>
                     <span className="mb-1 block text-[11px] font-semibold text-text-muted">

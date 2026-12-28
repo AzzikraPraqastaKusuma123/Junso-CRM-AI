@@ -23,6 +23,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         ->name('not-app.')
         ->group(function (): void {
             Route::get('/', [NotAppController::class, 'show'])->name('show');
+        });
+
+    // Web Push notifikasi browser/HP untuk semua peran (Owner, Karyawan, dan Administrator).
+    Route::middleware('role:owner,karyawan,administrator')
+        ->prefix('/not-app')
+        ->name('not-app.')
+        ->group(function (): void {
             Route::get('/push', [NotAppController::class, 'pushKey'])->middleware('throttle:60,1')->name('push.key');
             Route::post('/push', [NotAppController::class, 'subscribe'])->middleware('throttle:20,1')->name('push.subscribe');
             Route::delete('/push', [NotAppController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('push.unsubscribe');

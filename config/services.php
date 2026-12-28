@@ -116,9 +116,17 @@ return [
         'monthly_token_limit' => (int) env('AI_MONTHLY_TOKEN_LIMIT', 0),
     ],
 
-    // Studio Editor AI. Bawaan https://edit.junso.id; di laptop memakai server lokal editor.
-    'editor' => [
-        'url' => rtrim((string) env('EDITOR_URL', env('APP_ENV') === 'local' ? 'http://127.0.0.1:8020' : 'https://edit.junso.id'), '/'),
+    // Studio Editor AI di dalam CRM (/studio).
+    'studio' => [
+        // Host foto produk yang boleh diambil lewat /studio/crm-gambar supaya ekspor MP4 tidak gagal. Hanya https.
+        'image_hosts' => array_values(array_filter(array_map(
+            fn (string $h): string => strtolower(trim($h)),
+            explode(',', (string) env('STUDIO_IMAGE_HOSTS', 'junso.id,www.junso.id,crm.junso.id')),
+        ))),
+        // Wajib sambung Claude sebelum membuat proyek. Mati bawaan: Studio bisa dipakai tanpa Claude. Isi true di .env untuk mewajibkan lagi.
+        'require_claude' => (bool) env('STUDIO_REQUIRE_CLAUDE', false),
+        // Alamat kembali OAuth tambahan selain callback resmi Claude, dipisah koma. Biasanya kosong.
+        'oauth_callbacks' => array_values(array_filter(array_map('trim', explode(',', (string) env('STUDIO_OAUTH_CALLBACKS', ''))))),
     ],
 
     'public_forms' => [

@@ -24,6 +24,7 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import { PULSE_NOT_EVENT } from "@/hooks/use-realtime-pulse";
 import { GroupRoomAvatar } from "@/components/not/group-room-avatar";
 import {
     AttachmentBlock,
@@ -84,7 +85,7 @@ export default function TeamUpdateChatPage({
     const { auth } = usePage<SharedProps>().props;
     const role = auth?.user?.role ?? "karyawan";
     const accentBg = "bg-navy hover:bg-navy-hover";
-    const bubbleMine = "bg-navy text-white";
+    const bubbleMine = "bg-[#E2E9F7] text-text-primary";
 
     const allRooms = useMemo(() => [room, ...groups], [room, groups]);
     const [activeRoomId, setActiveRoomId] = useState<number>(
@@ -340,16 +341,19 @@ export default function TeamUpdateChatPage({
             }
         };
 
-        void checkLive();
-        const timer = window.setInterval(() => void checkLive(), 2500);
+        const kickoff = window.setTimeout(() => void checkLive(), 2_000);
+        const timer = window.setInterval(() => void checkLive(), 5_000);
         const onWake = () => void checkLive();
         window.addEventListener("focus", onWake);
         window.addEventListener("online", onWake);
+        window.addEventListener(PULSE_NOT_EVENT, onWake);
 
         return () => {
+            window.clearTimeout(kickoff);
             window.clearInterval(timer);
             window.removeEventListener("focus", onWake);
             window.removeEventListener("online", onWake);
+            window.removeEventListener(PULSE_NOT_EVENT, onWake);
         };
     }, [lightbox, cameraOpen, groupModal]);
 
@@ -910,7 +914,7 @@ export default function TeamUpdateChatPage({
                                     el.clientHeight <
                                 110;
                         }}
-                        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#EEF2F7] px-3 py-3 sm:px-5 sm:py-4"
+                        className="wa-chat-canvas min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-16 sm:px-6 sm:pt-4 sm:pb-16 lg:px-10 xl:px-14"
                     >
                         <div className="mx-auto mb-3 max-w-xl rounded-lg border border-border-subtle/80 bg-white/95 px-4 py-2 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                             <p className="text-xs font-semibold text-text-primary">
@@ -1073,6 +1077,20 @@ export default function TeamUpdateChatPage({
                                     msg.attachment_url &&
                                         msg.attachment_is_image,
                                 );
+                                const hasVideoMedia = Boolean(
+                                    msg.attachment_url &&
+                                        msg.attachment_is_video,
+                                );
+                                const hasMediaFrame =
+                                    hasImageMedia || hasVideoMedia;
+                                const hasFileMedia = Boolean(
+                                    msg.attachment_url && !hasMediaFrame,
+                                );
+                                const photoOnlyOverlay =
+                                    hasImageMedia &&
+                                    !msg.message.trim() &&
+                                    !msg.routed_task_id &&
+                                    promoteMsgId !== msg.id;
                                 const inlineTimestamp =
                                     !msg.attachment_url &&
                                     !msg.routed_task_id &&
@@ -1098,7 +1116,7 @@ export default function TeamUpdateChatPage({
                                             </div>
                                         )}
                                         <div
-                                            className={`group flex min-w-0 max-w-full items-start gap-1.5 px-1.5 sm:gap-2 ${rowGapClass} ${
+                                            className={`group flex min-w-0 max-w-full items-start gap-2.5 px-1.5 sm:gap-3 ${rowGapClass} ${
                                                 msg.is_mine
                                                     ? "justify-end"
                                                     : "justify-start"
@@ -1135,21 +1153,23 @@ export default function TeamUpdateChatPage({
                                             {msg.is_mine && menuNode}
 
                                             <div
-                                                className={`relative w-fit min-w-0 max-w-[82%] [overflow-wrap:anywhere] sm:max-w-[70%] lg:max-w-[64%] ${
-                                                    hasImageMedia
-                                                        ? "p-1.5"
-                                                        : "px-3 py-1.5"
+                                                className={`relative min-w-0 [overflow-wrap:anywhere] ${
+                                                    hasMediaFrame
+                                                        ? "w-[272px] max-w-[84%] p-[5px] sm:w-[318px]"
+                                                        : hasFileMedia
+                                                          ? "w-[264px] max-w-[84%] p-[6px] sm:w-[306px]"
+                                                          : "w-fit max-w-[84%] px-3 py-[7px] sm:max-w-[70%] lg:max-w-[62%]"
                                                 } ${
                                                     msg.is_mine
-                                                        ? `${bubbleMine} shadow-[0_1px_1.5px_rgba(9,16,58,0.14)] ${
+                                                        ? `${bubbleMine} border border-[#C9D5EE]/85 shadow-[0_1px_0.5px_rgba(9,16,58,0.1)] ${
                                                               isFirstInGroup
-                                                                  ? "rounded-[14px] rounded-tr-[3px]"
-                                                                  : "rounded-[14px]"
+                                                                  ? "rounded-[12px] rounded-tr-[2px]"
+                                                                  : "rounded-[12px]"
                                                           }`
-                                                        : `border border-border-subtle/90 bg-white text-text-primary shadow-[0_1px_1.5px_rgba(15,23,42,0.06)] ${
+                                                        : `border border-border-subtle/85 bg-white text-text-primary shadow-[0_1px_0.5px_rgba(11,20,26,0.1)] ${
                                                               isFirstInGroup
-                                                                  ? "rounded-[14px] rounded-tl-[3px]"
-                                                                  : "rounded-[14px]"
+                                                                  ? "rounded-[12px] rounded-tl-[2px]"
+                                                                  : "rounded-[12px]"
                                                           }`
                                                 }`}
                                             >
@@ -1161,18 +1181,15 @@ export default function TeamUpdateChatPage({
                                                 {msg.forwarded_from && (
                                                     <p
                                                         title={`Diteruskan dari ${msg.forwarded_from}`}
-                                                        className={`mb-1 flex items-center gap-1 text-[11px] italic ${
-                                                            hasImageMedia
+                                                        className={`mb-1 flex items-center gap-1 text-[11px] text-text-muted italic ${
+                                                            hasMediaFrame ||
+                                                            hasFileMedia
                                                                 ? "px-1.5 pt-0.5"
                                                                 : ""
-                                                        } ${
-                                                            msg.is_mine
-                                                                ? "text-white/75"
-                                                                : "text-text-muted"
                                                         }`}
                                                     >
                                                         <Forward className="h-3 w-3 shrink-0" />
-                                                        <span className="max-w-[200px] truncate">
+                                                        <span className="max-w-[210px] truncate">
                                                             Diteruskan ·{" "}
                                                             {formatForwardedLabel(
                                                                 msg.forwarded_from,
@@ -1184,8 +1201,9 @@ export default function TeamUpdateChatPage({
                                                 {!msg.is_mine &&
                                                     isFirstInGroup && (
                                                         <p
-                                                            className={`mb-0.5 text-[12px] leading-snug font-semibold ${
-                                                                hasImageMedia
+                                                            className={`mb-1 text-[12px] leading-snug font-semibold ${
+                                                                hasMediaFrame ||
+                                                                hasFileMedia
                                                                     ? "px-1.5 pt-0.5"
                                                                     : ""
                                                             } ${senderNameTone(msg.sender_role)}`}
@@ -1202,19 +1220,19 @@ export default function TeamUpdateChatPage({
 
                                                 {msg.reply_to && (
                                                     <div
-                                                        className={`mb-1.5 rounded-lg border-l-[3px] px-2.5 py-1 text-[11.5px] ${
+                                                        className={`mb-1.5 rounded-[8px] border-l-[3px] px-2.5 py-1 text-[11.5px] ${
                                                             msg.is_mine
-                                                                ? "border-sky-300/80 bg-white/12 text-white"
-                                                                : "border-navy bg-surface-muted/85 text-text-primary"
+                                                                ? "border-navy bg-navy/[0.06] text-text-primary"
+                                                                : "border-teal-600 bg-surface-muted/90 text-text-primary"
                                                         }`}
                                                     >
-                                                        <p className="font-semibold">
+                                                        <p className="font-semibold text-navy">
                                                             {
                                                                 msg.reply_to
                                                                     .sender_name
                                                             }
                                                         </p>
-                                                        <p className="line-clamp-2 opacity-80">
+                                                        <p className="line-clamp-2 text-text-secondary">
                                                             {
                                                                 msg.reply_to
                                                                     .excerpt
@@ -1226,9 +1244,11 @@ export default function TeamUpdateChatPage({
                                                 {msg.attachment_url && (
                                                     <div
                                                         className={
-                                                            msg.message.trim()
-                                                                ? "mb-1.5"
-                                                                : "mb-1"
+                                                            photoOnlyOverlay
+                                                                ? ""
+                                                                : msg.message.trim()
+                                                                  ? "mb-1.5"
+                                                                  : "mb-1"
                                                         }
                                                     >
                                                         <AttachmentBlock
@@ -1243,38 +1263,57 @@ export default function TeamUpdateChatPage({
                                                                     name,
                                                                 })
                                                             }
+                                                            overlayTimestamp={
+                                                                photoOnlyOverlay ? (
+                                                                    <>
+                                                                        <span
+                                                                            title={
+                                                                                msgFullWib
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                msgClock
+                                                                            }
+                                                                        </span>
+                                                                        {msg.is_mine &&
+                                                                            (msg.id >
+                                                                            0 ? (
+                                                                                <CheckCheck className="h-3.5 w-3.5 text-sky-300" />
+                                                                            ) : (
+                                                                                <Check className="h-3.5 w-3.5 opacity-80" />
+                                                                            ))}
+                                                                    </>
+                                                                ) : undefined
+                                                            }
                                                         />
                                                     </div>
                                                 )}
 
-                                                {inlineTimestamp ? (
+                                                {photoOnlyOverlay ? null : inlineTimestamp ? (
                                                     <div className="flex flex-wrap items-end justify-between gap-x-2.5 gap-y-0.5">
                                                         <span className="text-[13.5px] leading-[1.42]">
                                                             {msg.message.trim()}
                                                         </span>
                                                         <span
                                                             title={msgFullWib}
-                                                            className={`ml-auto inline-flex shrink-0 translate-y-[1px] items-center gap-0.5 text-[10.5px] leading-none tabular-nums ${
-                                                                msg.is_mine
-                                                                    ? "text-white/70"
-                                                                    : "text-text-muted"
-                                                            }`}
+                                                            className="ml-auto inline-flex shrink-0 translate-y-[1px] items-center gap-0.5 text-[10.5px] leading-none text-text-muted tabular-nums"
                                                         >
                                                             <span>
                                                                 {msgClock}
                                                             </span>
                                                             {msg.is_mine &&
                                                                 (msg.id > 0 ? (
-                                                                    <CheckCheck className="h-3.5 w-3.5 text-sky-300" />
+                                                                    <CheckCheck className="h-3.5 w-3.5 text-[#2563EB]" />
                                                                 ) : (
-                                                                    <Check className="h-3.5 w-3.5 opacity-75" />
+                                                                    <Check className="h-3.5 w-3.5 text-text-muted/80" />
                                                                 ))}
                                                         </span>
                                                     </div>
                                                 ) : (
                                                     <div
                                                         className={
-                                                            hasImageMedia
+                                                            hasMediaFrame ||
+                                                            hasFileMedia
                                                                 ? "px-1.5 pb-0.5"
                                                                 : ""
                                                         }
@@ -1284,11 +1323,7 @@ export default function TeamUpdateChatPage({
                                                                 text={
                                                                     msg.message
                                                                 }
-                                                                tone={
-                                                                    msg.is_mine
-                                                                        ? "dark"
-                                                                        : "light"
-                                                                }
+                                                                tone="light"
                                                             />
                                                         )}
 
@@ -1297,10 +1332,10 @@ export default function TeamUpdateChatPage({
                                                             "administrator" ? (
                                                             <a
                                                                 href={`/tasks?task=${msg.routed_task_id}`}
-                                                                className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                                                className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
                                                                     msg.is_mine
-                                                                        ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
-                                                                        : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                                                                        ? "border-navy/15 bg-white/80 text-navy hover:bg-white"
+                                                                        : "border-navy/15 bg-surface-muted/90 text-navy hover:bg-indigo-50"
                                                                 }`}
                                                             >
                                                                 Masuk NOT
@@ -1311,10 +1346,10 @@ export default function TeamUpdateChatPage({
                                                             </a>
                                                         ) : msg.routed_task_id ? (
                                                             <span
-                                                                className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                                                                className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                                                     msg.is_mine
-                                                                        ? "border-white/35 bg-white/15 text-white"
-                                                                        : "border-teal-200 bg-teal-50 text-teal-800"
+                                                                        ? "border-navy/15 bg-white/80 text-navy"
+                                                                        : "border-navy/15 bg-surface-muted/90 text-navy"
                                                                 }`}
                                                             >
                                                                 Masuk NOT
@@ -1324,13 +1359,7 @@ export default function TeamUpdateChatPage({
                                                             </span>
                                                         ) : null}
 
-                                                        <div
-                                                            className={`mt-1 flex items-center justify-end gap-0.5 text-[10.5px] leading-none tabular-nums ${
-                                                                msg.is_mine
-                                                                    ? "text-white/70"
-                                                                    : "text-text-muted"
-                                                            }`}
-                                                        >
+                                                        <div className="mt-1 flex items-center justify-end gap-0.5 text-[10.5px] leading-none text-text-muted tabular-nums">
                                                             <span
                                                                 title={
                                                                     msgFullWib
@@ -1340,9 +1369,9 @@ export default function TeamUpdateChatPage({
                                                             </span>
                                                             {msg.is_mine &&
                                                                 (msg.id > 0 ? (
-                                                                    <CheckCheck className="h-3.5 w-3.5 text-sky-300" />
+                                                                    <CheckCheck className="h-3.5 w-3.5 text-[#2563EB]" />
                                                                 ) : (
-                                                                    <Check className="h-3.5 w-3.5 opacity-75" />
+                                                                    <Check className="h-3.5 w-3.5 text-text-muted/80" />
                                                                 ))}
                                                         </div>
                                                     </div>
@@ -1428,6 +1457,37 @@ export default function TeamUpdateChatPage({
                                             </div>
 
                                             {!msg.is_mine && menuNode}
+                                            {msg.is_mine &&
+                                                (isFirstInGroup ? (
+                                                    <RolePersonAvatar
+                                                        variant={
+                                                            msg.sender_role ===
+                                                            "owner"
+                                                                ? "owner"
+                                                                : msg.sender_role ===
+                                                                    "administrator"
+                                                                  ? "admin"
+                                                                  : "karyawan"
+                                                        }
+                                                        avatarUrl={
+                                                            msg.sender_avatar_url ??
+                                                            auth?.user
+                                                                ?.avatar_url
+                                                        }
+                                                        preset={
+                                                            msg.sender_avatar_preset ??
+                                                            auth?.user
+                                                                ?.avatar_preset
+                                                        }
+                                                        size="sm"
+                                                        title={`${msg.sender_name} (${msg.sender_role_label})`}
+                                                    />
+                                                ) : (
+                                                    <span
+                                                        aria-hidden
+                                                        className="w-7 shrink-0"
+                                                    />
+                                                ))}
                                         </div>
                                     </Fragment>
                                 );
@@ -1669,7 +1729,7 @@ export default function TeamUpdateChatPage({
                     )}
 
                     {isReadOnlyBotRoom ? (
-                        <div className="pb-safe flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-surface px-4 pt-3 text-center text-[12px] text-text-muted sm:py-3">
+                        <div className="pb-safe flex shrink-0 items-center justify-center gap-2 border-t border-border-subtle bg-[#F0F2F5] px-4 pt-3 text-center text-[12px] text-text-muted sm:py-3">
                             <Bell className="h-3.5 w-3.5 shrink-0 text-navy" />
                             <span>
                                 Saluran Notifikasi Otomatis · Hanya{" "}
@@ -1680,7 +1740,7 @@ export default function TeamUpdateChatPage({
                     ) : (
                     <form
                         onSubmit={submit}
-                        className="pb-safe flex shrink-0 flex-col gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 sm:flex-row sm:items-end sm:gap-2 sm:p-3 md:pr-20"
+                        className="pb-safe flex shrink-0 flex-row items-end gap-1.5 border-t border-border-subtle bg-[#F0F2F5] px-2.5 py-2 sm:gap-2 sm:px-4 sm:py-2.5"
                     >
                         <input
                             ref={fileInputRef}
@@ -1693,24 +1753,26 @@ export default function TeamUpdateChatPage({
                                 )
                             }
                         />
-                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
+                                title="Buka Kamera Live"
+                                aria-label="Kamera Live"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-white hover:text-navy sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-[12.5px] sm:font-medium"
                             >
-                                <Camera className="h-4 w-4" />
-                                <span>Kamera</span>
+                                <Camera className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+                                <span className="hidden sm:inline">Kamera</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 title="Lampirkan foto, video, PDF, Excel, atau dokumen lainnya (maks. 20 file)"
                                 aria-label="Lampirkan File"
-                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-white hover:text-navy sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-[12.5px] sm:font-medium"
                             >
-                                <Paperclip className="h-4 w-4" />
-                                <span>File</span>
+                                <Paperclip className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+                                <span className="hidden sm:inline">File</span>
                             </button>
                             {isSystemRoom && (
                                 <button
@@ -1725,22 +1787,23 @@ export default function TeamUpdateChatPage({
                                         }
                                     }}
                                     title="Tandai pesan urgen agar masuk ke bagian NOT & Note"
+                                    aria-label="Tandai sebagai NOT"
                                     aria-pressed={
                                         isDailyNote || permScope !== "none"
                                     }
-                                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
+                                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-[12.5px] sm:font-medium ${
                                         isDailyNote || permScope !== "none"
-                                            ? "border-amber-300 bg-[#FFFBEB] text-amber-900"
-                                            : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                                            ? "bg-amber-100 font-semibold text-amber-900 ring-1 ring-amber-300/80"
+                                            : "text-text-secondary hover:bg-white hover:text-navy"
                                     }`}
                                 >
-                                    <StickyNote className="h-4 w-4" />
-                                    <span>NOT</span>
+                                    <StickyNote className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+                                    <span className="hidden sm:inline">NOT</span>
                                 </button>
                             )}
                         </div>
 
-                        <div className="flex min-w-0 flex-1 items-end gap-1.5">
+                        <div className="flex min-w-0 flex-1 items-end gap-1.5 sm:gap-2">
                             <textarea
                                 ref={inputRef}
                                 rows={1}
@@ -1763,25 +1826,20 @@ export default function TeamUpdateChatPage({
                                 }}
                                 placeholder={
                                     isSystemRoom
-                                        ? "Tulis update terbaru untuk semua tim..."
+                                        ? "Ketik pesan untuk semua tim..."
                                         : `Kirim pesan ke ${activeRoom.title}...`
                                 }
-                                className="max-h-28 min-h-[40px] min-w-0 flex-1 resize-none rounded-lg border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[15px] leading-5 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface sm:min-h-[36px] sm:text-[13.5px]"
+                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-[20px] border border-border-subtle/80 bg-white px-4 py-[8px] text-[14px] leading-[20px] text-text-primary shadow-[0_1px_1px_rgba(15,23,42,0.04)] outline-none transition-colors duration-150 placeholder:text-text-muted/80 focus:border-navy/40 focus:ring-2 focus:ring-navy/10 sm:text-[13.5px]"
                             />
 
                             <button
                                 type="submit"
                                 disabled={!draft.trim() && files.length === 0}
-                                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white transition-colors duration-150 disabled:opacity-50 sm:h-9 sm:px-4 ${accentBg}`}
+                                aria-label="Kirim pesan"
+                                title="Kirim pesan (Enter)"
+                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs transition-all duration-150 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-white/90 ${accentBg}`}
                             >
-                                <Send className="h-4 w-4" />
-                                <span>
-                                    Kirim
-                                    <span className="hidden sm:inline">
-                                        {" "}
-                                        Update
-                                    </span>
-                                </span>
+                                <Send className="h-4 w-4 translate-x-[0.5px]" />
                             </button>
                         </div>
                     </form>

@@ -3,6 +3,7 @@ import {
     BookOpen,
     ChevronLeft,
     ChevronRight,
+    CircleHelp,
     Compass,
     MousePointerClick,
     X,
@@ -17,6 +18,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { GuideCenter, type GuideTab } from "@/components/guide-center";
+import { OPEN_NOT_GUIDE_EVENT } from "@/components/not/not-onboarding";
 import {
     commonSteps,
     findTour,
@@ -419,6 +421,29 @@ export function PageTourButton() {
                         </span>
                     </button>
                     <div className="my-1 border-t border-border-subtle" />
+                    {(path === "/tasks" || path.startsWith("/tasks/")) && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setMenuOpen(false);
+                                window.dispatchEvent(
+                                    new CustomEvent(OPEN_NOT_GUIDE_EVENT),
+                                );
+                            }}
+                            className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-surface-muted"
+                        >
+                            <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                            <span className="flex flex-col">
+                                <span className="text-[13px] font-semibold text-text-primary">
+                                    Panduan singkat NOT
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                    Chat NOT, link video, Note, dan Not Timeline
+                                </span>
+                            </span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         role="menuitem"

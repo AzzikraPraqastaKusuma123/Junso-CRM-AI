@@ -55,7 +55,8 @@ export function WebPushNotificationControl({ role }: { role: string }) {
     const [publicKey, setPublicKey] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
 
-    const eligible = role === "owner" || role === "karyawan";
+    const eligible =
+        role === "owner" || role === "karyawan" || role === "administrator";
 
     useEffect(() => {
         if (!eligible || typeof window === "undefined") {
@@ -200,10 +201,10 @@ export function WebPushNotificationControl({ role }: { role: string }) {
                         </p>
                         <p className="text-[11px] text-text-muted">
                             {state === "on"
-                                ? "Aktif — pesan NOT tampil di layar meski ditutup."
+                                ? "Aktif — semua kabar CRM tampil di layar meski ditutup."
                                 : state === "denied"
                                   ? "Diblokir browser. Izinkan notifikasi di setelan situs."
-                                  : "Tampilkan pesan NOT langsung di layar perangkat ini."}
+                                  : "Tampilkan notifikasi semua modul CRM di layar perangkat ini."}
                         </p>
                     </div>
                 </div>

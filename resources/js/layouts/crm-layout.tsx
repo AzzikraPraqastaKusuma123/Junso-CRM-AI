@@ -15,6 +15,7 @@ import {
     ClipboardList,
     Download,
     FileSpreadsheet,
+    Fingerprint,
     KeyRound,
     DatabaseBackup,
     LayoutGrid,
@@ -72,6 +73,11 @@ import {
     useRealtimePulse,
 } from "@/hooks/use-realtime-pulse";
 import type { AdminAlertsSummary, SharedProps } from "@/types";
+import {
+    AttendanceLiveTracker,
+    attendanceBadge,
+    useAttendanceStatus,
+} from "@/components/attendance/live-tracker";
 
 type NavItem = {
     label: string;
@@ -81,6 +87,8 @@ type NavItem = {
     badge?: number;
     /** Badge merah: butuh perhatian (stok minimum, sync/login gagal). */
     alert?: boolean;
+    /** Badge merah menyala berdenyut, misalnya lewat jam peringatan absen. */
+    pulse?: boolean;
     /** Sub-menu dari item di atasnya, ditampilkan menjorok. */
     sub?: boolean;
 };
@@ -325,6 +333,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const user = props.auth.user;
     const role = user?.role ?? "karyawan";
     const homePath = user?.home_path ?? "/karyawan";
+    // Absensi: tanda merah menyala di menu dan titik kerja real time selama jam kerja.
+    const attendanceStatus = useAttendanceStatus(
+        Boolean(user) && (role === "karyawan" || role === "owner"),
+    );
+    const attendanceAlert = attendanceBadge(attendanceStatus);
     const {
         checkingUpdate,
         updateCheckNote,
@@ -572,6 +585,15 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             icon: ClipboardCheck,
             badge: stats?.pendingTasks,
         };
+        const absensi: NavItem = {
+            label: "Absensi",
+            shortLabel: "Absensi",
+            href: "/absensi",
+            icon: Fingerprint,
+            badge: attendanceAlert.count > 0 ? attendanceAlert.count : undefined,
+            alert: true,
+            pulse: attendanceAlert.pulse,
+        };
         const riwayat: NavItem = {
             label: "Riwayat Aktivitas",
             shortLabel: "Riwayat",
@@ -609,7 +631,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             href: "/live",
             icon: Video,
         };
-        // Studio Editor AI di edit.junso.id: tombol sendiri, dibuka dengan tiket masuk sekali pakai dari CRM.
+        // Studio Editor AI di /studio, hanya untuk komputer. Di HP tombol ini memunculkan pemberitahuan.
         const studioEditor: NavItem = {
             label: "Studio Editor AI",
             shortLabel: "Editor",
@@ -779,6 +801,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     {
                         items: [
                             beranda("/admin"),
+                            absensi,
                             webChat,
                             waGroups,
                             studioEditor,
@@ -823,7 +846,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         if (role === "owner") {
             return {
                 groups: [
-                    { items: [beranda("/owner"), not] },
+                    { items: [beranda("/owner"), not, absensi] },
                     {
                         title: "Penjualan",
                         items: [
@@ -884,7 +907,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
         return {
             groups: [
-                { items: [beranda("/karyawan"), not] },
+                { items: [beranda("/karyawan"), not, absensi] },
                 {
                     title: "Operasional",
                     items: [
@@ -899,7 +922,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 },
                 {
                     title: "Konten dan Affiliate",
-                    items: [timAi, studioEditor, live, affiliate, affiliateForms],
+                    items: [timAi, studioEditor, live, affiliate, affiliateForms, affiliateAutoChat],
                 },
                 agenSop,
                 {
@@ -1027,9 +1050,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 {hasBadge && (
                     <span
                         className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1.5 text-[11px] font-medium tabular-nums rail:absolute rail:top-1 rail:right-1 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] ${
-                            item.alert
-                                ? "bg-accent text-white"
-                                : "bg-white/12 text-slate-100"
+                            item.pulse
+                                ? "animate-pulse bg-rose-600 text-white shadow-[0_0_10px_rgba(244,63,94,0.9)] motion-reduce:animate-none"
+                                : item.alert
+                                  ? "bg-accent text-white"
+                                  : "bg-white/12 text-slate-100"
                         }`}
                     >
                         {item.badge}
@@ -1313,6 +1338,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 isNotWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"
             }`}
         >
+            <AttendanceLiveTracker status={attendanceStatus} />
             {tabletExpanded && (
                 <div
                     aria-hidden
@@ -1390,10 +1416,16 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             <button
                                 type="button"
                                 onClick={() => setMobileOpen(true)}
-                                className="-ml-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-primary transition-colors duration-150 hover:bg-surface-muted md:hidden"
+                                className="relative -ml-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-primary transition-colors duration-150 hover:bg-surface-muted md:hidden"
                                 aria-label="Buka menu"
                             >
                                 <Menu className="h-5 w-5" />
+                                {attendanceAlert.pulse && (
+                                    <span
+                                        aria-hidden
+                                        className="absolute top-1.5 right-1.5 h-2.5 w-2.5 animate-pulse rounded-full bg-rose-600 shadow-[0_0_8px_rgba(244,63,94,0.95)] motion-reduce:animate-none"
+                                    />
+                                )}
                             </button>
 
                             <Link

@@ -3,10 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Models\ContentPlannerItem;
+use App\Models\ContentPlannerLog;
 use App\Models\ContentPost;
+use App\Models\LiveHostSlot;
+use App\Models\LiveScheduleLog;
 use App\Models\LiveSession;
 use App\Models\LiveSessionSnapshot;
 use App\Models\User;
+use App\Services\HostLiveScheduleService;
 use App\Services\LiveContentHealthService;
 use App\Services\LiveHostRecapService;
 use App\Services\LiveInsightService;
@@ -28,7 +33,7 @@ class LivePageController extends Controller
 {
     private const TZ = 'Asia/Jakarta';
 
-    private const TABS = ['now', 'history', 'content', 'host', 'ai'];
+    private const TABS = ['now', 'schedule', 'history', 'content', 'host', 'ai'];
 
     public function index(
         Request $request,
@@ -71,6 +76,8 @@ class LivePageController extends Controller
             'contentSummary' => $this->contentSummary($filters, $financial),
             // Rekap per host: dicocokkan dengan Jadwal Host LIVE, sisanya per akun TikTok.
             'hostRecap' => fn () => $hostRecap->recap($filters['from'], $filters['to'], $financial),
+            'scheduleAudit' => fn () => $this->scheduleAudit(),
+            'canOpenNot' => in_array($role, [UserRole::Owner, UserRole::Karyawan], true),
             'financial' => $financial,
         ]);
     }
@@ -415,6 +422,115 @@ class LivePageController extends Controller
             'roas' => $financial && (int) $s->ad_spend > 0 ? round($gmv / (int) $s->ad_spend, 2) : null,
             'orders_per_1000' => $views > 0 ? round($s->orders_count / $views * 1000, 1) : null,
             'snapshots' => (int) ($s->snapshots_count ?? 0),
+        ];
+    }
+
+    /**
+     * Daftar Jadwal LIVE, Jadwal Konten, dan log perubahan beserta siapa yang menginput/mengubah.
+     * Dapat dipantau oleh Administrator, Owner, dan Karyawan.
+     *
+     * @return array<string, mixed>
+     */
+    private function scheduleAudit(): array
+    {
+        $fromDate = Carbon::now(self::TZ)->subDays(14)->toDateString();
+
+        $liveSlots = LiveHostSlot::query()
+            ->with(['crew:id,name,role,is_freelance', 'creator:id,name', 'updater:id,name'])
+            ->whereDate('slot_date', '>=', $fromDate)
+            ->orderByDesc('slot_date')
+            ->orderBy('start_hour')
+            ->limit(120)
+            ->get()
+            ->map(fn (LiveHostSlot $s): array => [
+                'id' => $s->id,
+                'slot_date' => $s->slot_date?->toDateString(),
+                'start_hour' => (int) $s->start_hour,
+                'end_hour' => (int) $s->end_hour,
+                'lane' => $s->lane,
+                'lane_label' => HostLiveScheduleService::LANES[$s->lane] ?? $s->lane,
+                'crew_name' => $s->crew?->name,
+                'location' => $s->location,
+                'note' => $s->note,
+                'created_by_name' => $s->creator?->name,
+                'created_at' => $s->created_at?->timezone(self::TZ)->format('d M Y H.i'),
+                'updated_by_name' => $s->updater?->name,
+                'updated_at' => $s->updated_at?->timezone(self::TZ)->format('d M Y H.i'),
+            ])
+            ->values()
+            ->all();
+
+        $contentItems = ContentPlannerItem::query()
+            ->with(['creator:id,name', 'updater:id,name', 'approver:id,name'])
+            ->orderByDesc('updated_at')
+            ->limit(120)
+            ->get()
+            ->map(fn (ContentPlannerItem $item): array => [
+                'id' => $item->id,
+                'post_date' => $item->post_date?->toDateString(),
+                'post_time' => $item->post_time,
+                'creator_name' => $item->creator_name,
+                'title' => $item->title,
+                'platforms' => array_values((array) $item->platforms),
+                'status' => $item->status ?: 'SCHEDULED',
+                'approval_status' => $item->approval_status,
+                'created_by_name' => $item->creator?->name,
+                'created_at' => $item->created_at?->timezone(self::TZ)->format('d M Y H.i'),
+                'updated_by_name' => $item->updater?->name,
+                'updated_at' => $item->updated_at?->timezone(self::TZ)->format('d M Y H.i'),
+                'approved_by_name' => $item->approver?->name,
+            ])
+            ->values()
+            ->all();
+
+        $liveLogs = LiveScheduleLog::query()
+            ->with('user:id,name')
+            ->latest('id')
+            ->limit(60)
+            ->get()
+            ->map(fn (LiveScheduleLog $l): array => [
+                'key' => 'live-'.$l->id,
+                'kind' => 'live',
+                'action' => $l->action,
+                'summary' => $l->summary,
+                'affected_date' => $l->affected_date?->toDateString(),
+                'actor' => $l->user?->name ?? 'Sistem',
+                'at' => $l->created_at?->timezone(self::TZ)->format('d M Y H.i'),
+                'sort_ts' => $l->created_at?->timestamp ?? 0,
+            ]);
+
+        $contentLogs = ContentPlannerLog::query()
+            ->with('user:id,name')
+            ->latest('id')
+            ->limit(60)
+            ->get()
+            ->map(fn (ContentPlannerLog $l): array => [
+                'key' => 'content-'.$l->id,
+                'kind' => 'content',
+                'action' => $l->action,
+                'summary' => $l->summary,
+                'affected_date' => $l->affected_date?->toDateString(),
+                'actor' => $l->user?->name ?? 'Sistem',
+                'at' => $l->created_at?->timezone(self::TZ)->format('d M Y H.i'),
+                'sort_ts' => $l->created_at?->timestamp ?? 0,
+            ]);
+
+        $logs = $liveLogs
+            ->concat($contentLogs)
+            ->sortByDesc('sort_ts')
+            ->take(100)
+            ->values()
+            ->map(function (array $row): array {
+                unset($row['sort_ts']);
+
+                return $row;
+            })
+            ->all();
+
+        return [
+            'live_slots' => $liveSlots,
+            'content_items' => $contentItems,
+            'logs' => $logs,
         ];
     }
 

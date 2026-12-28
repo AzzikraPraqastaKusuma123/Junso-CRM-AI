@@ -53,7 +53,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
         @inertiaHead
     </head>
-    <body class="bg-surface-muted font-sans text-text-primary antialiased selection:bg-navy/15 selection:text-navy">
+    <body class="bg-surface-muted font-sans text-text-primary selection:bg-navy/15 selection:text-navy">
         <div id="junso-loader" role="status" aria-live="polite">
             <svg class="jl-mark" viewBox="110 70 292 380" aria-hidden="true">
                 <path d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z" fill="#09103A" />
@@ -64,25 +64,32 @@
         </div>
         @inertia
         <script>
-            // Sembunyikan layar muat awal setelah halaman pertama tampil.
+            // Sembunyikan layar muat awal setelah halaman pertama tampil tanpa memicu reflow dini.
             (function () {
-                var loader = document.getElementById('junso-loader');
-                var hide = function () {
-                    loader.classList.add('is-hidden');
-                    loader.classList.add('is-nav');
+                var init = function () {
+                    var loader = document.getElementById('junso-loader');
+                    if (!loader) return;
+                    var hide = function () {
+                        loader.classList.add('is-hidden');
+                        loader.classList.add('is-nav');
+                    };
+                    var root = document.getElementById('app');
+                    if (!root || !window.MutationObserver) { window.addEventListener('load', hide); return; }
+                    if (root.childElementCount > 0) {
+                        setTimeout(hide, 120);
+                        return;
+                    }
+                    var failsafe = setTimeout(hide, 10000);
+                    var obs = new MutationObserver(function () {
+                        if (root.childElementCount > 0) { obs.disconnect(); clearTimeout(failsafe); setTimeout(hide, 150); }
+                    });
+                    obs.observe(root, { childList: true });
                 };
-                var root = document.getElementById('app');
-                if (!root || !window.MutationObserver) { window.addEventListener('load', hide); return; }
-                // Halaman SSR sudah berisi konten: tutup begitu skrip aplikasi siap.
-                if (root.childElementCount > 0) {
-                    document.addEventListener('DOMContentLoaded', function () { setTimeout(hide, 120); });
-                    return;
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', init, { once: true });
+                } else {
+                    init();
                 }
-                var failsafe = setTimeout(hide, 10000); // pengaman bila skrip gagal dimuat
-                var obs = new MutationObserver(function () {
-                    if (root.childElementCount > 0) { obs.disconnect(); clearTimeout(failsafe); setTimeout(hide, 150); }
-                });
-                obs.observe(root, { childList: true });
             })();
         </script>
     </body>

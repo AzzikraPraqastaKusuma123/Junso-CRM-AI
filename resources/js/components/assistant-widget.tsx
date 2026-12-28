@@ -824,7 +824,28 @@ export function AssistantWidget({
             }
         };
         window.addEventListener(OPEN_ASSISTANT_EVENT, handler);
-        return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, handler);
+        const checkBriefingHash = () => {
+            if (window.location.hash === "#open-assistant-briefing") {
+                setOpen(true);
+                setExpanded(true);
+                setPendingLatestBriefing(true);
+                try {
+                    window.history.replaceState(
+                        null,
+                        "",
+                        window.location.pathname + window.location.search,
+                    );
+                } catch {
+                    // Abaikan bila history tidak bisa diubah.
+                }
+            }
+        };
+        checkBriefingHash();
+        window.addEventListener("hashchange", checkBriefingHash);
+        return () => {
+            window.removeEventListener(OPEN_ASSISTANT_EVENT, handler);
+            window.removeEventListener("hashchange", checkBriefingHash);
+        };
     }, [ask, showBriefingItem]);
 
     const reset = () => {
@@ -855,8 +876,9 @@ export function AssistantWidget({
                     title="Asisten Junso · Ctrl + J"
                     className={`group fixed z-40 items-center justify-center rounded-full border border-white/15 bg-navy p-[2px] text-white shadow-md transition-colors duration-150 hover:bg-navy-hover ${
                         currentUrl.startsWith("/tasks") ||
-                        currentUrl.startsWith("/update-tim")
-                            ? `right-3.5 bottom-[4.85rem] inline-flex h-11 w-11 md:right-5 md:bottom-5 md:h-11 md:w-11 ${
+                        currentUrl.startsWith("/update-tim") ||
+                        currentUrl.startsWith("/web-chat")
+                            ? `right-3.5 bottom-[4.85rem] inline-flex h-11 w-11 md:right-5 md:bottom-[4.5rem] md:h-11 md:w-11 ${
                                   fabTucked
                                       ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
                                       : ""

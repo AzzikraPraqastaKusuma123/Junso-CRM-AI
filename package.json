@@ -9,6 +9,7 @@
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
+        "@types/leaflet": "^1.9.23",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
         "concurrently": "^10.0.3",
@@ -23,9 +24,13 @@
     "dependencies": {
         "@inertiajs/react": "^3.11.0",
         "@inertiajs/vite": "^3.11.0",
+        "@tesseract.js-data/eng": "^1.0.0",
         "@vitejs/plugin-react": "^6.3.0",
+        "leaflet": "^1.9.4",
         "lucide-react": "^1.85.0",
+        "mediabunny": "^1.66.8",
         "react": "^19.3.1",
-        "react-dom": "^19.3.1"
+        "react-dom": "^19.3.1",
+        "tesseract.js": "^5.1.1"
     }
 }

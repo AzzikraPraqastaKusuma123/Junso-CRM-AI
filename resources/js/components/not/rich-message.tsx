@@ -194,7 +194,7 @@ export function RichMessage({
     return (
         <div className={`min-w-0 max-w-full break-words [overflow-wrap:anywhere] ${className}`}>
             <div
-                className={`relative min-w-0 space-y-1.5 text-[13px] leading-relaxed ${
+                className={`relative min-w-0 space-y-1.5 text-[13.5px] leading-[1.45] ${
                     collapsed ? "max-h-64 overflow-hidden" : ""
                 }`}
             >

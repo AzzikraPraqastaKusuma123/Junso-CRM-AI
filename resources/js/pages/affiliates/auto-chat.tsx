@@ -24,7 +24,6 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { requestAccess } from "@/components/activity-feed";
-import CrmLayout from "@/layouts/crm-layout";
 import { formatDateTime } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 import type { PermissionCode } from "@/types";
@@ -657,7 +656,7 @@ export default function AffiliateAutoChatPage({
     );
 
     return (
-        <CrmLayout>
+        <>
             <Head title="Auto-Chat dan AI Inbox Kreator — CRM Junso" />
 
             <div className="space-y-5">
@@ -2339,6 +2338,6 @@ export default function AffiliateAutoChatPage({
                     </div>
                 )}
             </div>
-        </CrmLayout>
+        </>
     );
 }

@@ -99,6 +99,9 @@ export type JobSummary = {
     updated_at: string | null;
     flags: { klaim_perlu_cek: number; temuan_sedang: number };
     timeline: TimelineNode[];
+    /** Jumlah skrip siap produksi di Studio Editor AI; 0 bila belum terkirim. */
+    konten_count?: number;
+    produksi?: Record<string, ProductionState>;
 };
 
 export type Idea = {
@@ -265,7 +268,6 @@ export type ProductionState = {
 };
 
 export type JobDetail = JobSummary & {
-    produksi?: Record<string, ProductionState>;
     brief: {
         produk: string | null;
         tujuan: string;

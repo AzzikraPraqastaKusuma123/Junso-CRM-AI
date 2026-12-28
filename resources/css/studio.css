@@ -1,0 +1,167 @@
+@import "tailwindcss" source(none);
+
+@source '../views/studio.blade.php';
+@source '../js/studio';
+@source '../js/studio.tsx';
+
+/* Studio Editor AI Junso di dalam CRM: file gaya sendiri, hanya memindai kode Studio. Tema gelap ala editor profesional, aksen navy dan kuning bola Junso. */
+@theme {
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    /* Lapisan permukaan, dari paling belakang ke paling depan. */
+    --color-stage: #07090e;
+    --color-ink: #0b0e15;
+    --color-panel: #11151e;
+    --color-panel-2: #191e2a;
+    --color-panel-3: #232a39;
+    --color-line: #232a38;
+    --color-line-2: #364056;
+    --color-muted: #929cb0;
+    --color-navy: #09103a;
+    --color-brand: #f2b544;
+    --color-brand-hover: #ffc75f;
+    --color-danger: #ef4444;
+    /* Warna klip di timeline, satu warna untuk satu jenis media. */
+    --color-media-video: #24507f;
+    --color-media-image: #1d6464;
+    --color-media-audio: #1c5a40;
+    --color-media-text: #7d5a17;
+}
+
+@layer base {
+    html,
+    body,
+    #app {
+        height: 100%;
+    }
+
+    body {
+        color-scheme: dark;
+    }
+
+    button:not(:disabled),
+    select:not(:disabled) {
+        cursor: pointer;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 1px;
+    }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-line-2) transparent;
+    }
+
+    input[type="range"] {
+        --isi: 0%;
+        appearance: none;
+        height: 16px;
+        background: transparent;
+        cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 4px;
+        background: linear-gradient(
+            to right,
+            var(--color-brand) var(--isi),
+            var(--color-panel-3) var(--isi)
+        );
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        margin-top: -4px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 0 3px var(--color-panel);
+    }
+
+    input[type="range"]::-moz-range-track {
+        height: 4px;
+        border-radius: 4px;
+        background: var(--color-panel-3);
+    }
+
+    input[type="range"]::-moz-range-progress {
+        height: 4px;
+        border-radius: 4px;
+        background: var(--color-brand);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: 0;
+        border-radius: 50%;
+        background: #fff;
+    }
+
+    input[type="range"]:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    input[type="number"] {
+        appearance: textfield;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button {
+        display: none;
+    }
+}
+
+/* Animasi halus saat halaman, menu, dan pemberitahuan muncul. */
+@keyframes studio-naik {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes studio-muncul {
+    from {
+        opacity: 0;
+        transform: scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.studio-masuk > * {
+    animation: studio-naik 0.22s ease-out both;
+}
+
+/* Pola garis halus untuk latar kartu utama, memudar ke tepi. */
+.studio-grid {
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(
+        ellipse 70% 80% at 30% 0%,
+        #000 30%,
+        transparent 75%
+    );
+}
+
+.studio-pop {
+    animation: studio-muncul 0.15s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

@@ -98,7 +98,7 @@ self.addEventListener('fetch', (event) => {
     }
 });
 
-// Notifikasi aplikasi NOT Junso: NOT baru dan pesan chat baru, tampil walau aplikasi ditutup.
+// Notifikasi layar CRM Junso: seluruh modul (NOT, Absensi, Pesanan, Stok, Affiliate, Chat, Asisten AI, Alert), tampil walau aplikasi ditutup.
 self.addEventListener('push', (event) => {
     let data = {};
     try {
@@ -106,22 +106,28 @@ self.addEventListener('push', (event) => {
     } catch (e) {
         data = { body: event.data ? event.data.text() : '' };
     }
-    const title = data.title || 'NOT Junso';
+    const title = data.title || 'CRM Junso';
     // Hanya alamat di situs ini sendiri; alamat seperti //situs-lain ditolak.
+    const rawUrl = typeof data.url === 'string' ? data.url.trim() : '';
     const url =
-        typeof data.url === 'string' && /^\/(?![\/\\])/.test(data.url)
-            ? data.url
-            : '/tasks?app=not';
+        rawUrl === '#open-assistant-briefing'
+            ? '/#open-assistant-briefing'
+            : /^\/(?![\/\\])/.test(rawUrl)
+              ? rawUrl
+              : '/';
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-            // Ruang yang sedang dibuka di layar tidak perlu notifikasi lagi.
+            // Ruang chat yang sedang dibuka langsung di layar tidak perlu notifikasi lagi.
             const viewing = clients.some((c) => {
                 if (c.visibilityState !== 'visible' || !data.room_id) {
                     return false;
                 }
                 const u = new URL(c.url);
-                return u.pathname === '/tasks' && u.searchParams.get('task') === String(data.room_id);
+                return (
+                    (u.pathname === '/tasks' && u.searchParams.get('task') === String(data.room_id)) ||
+                    (u.pathname === '/update-tim' && u.searchParams.get('room') === String(data.room_id))
+                );
             });
             if (viewing) {
                 return undefined;
@@ -141,18 +147,24 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const url = (event.notification.data && event.notification.data.url) || '/tasks?app=not';
+    const url = (event.notification.data && event.notification.data.url) || '/';
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-            // Aplikasi sudah terbuka: pindahkan ke NOT yang dimaksud lalu tampilkan.
-            const app = clients.find((c) => new URL(c.url).pathname.startsWith('/tasks'));
+            // Tab CRM sudah terbuka: pindahkan ke halaman tujuan (termasuk hash) lalu tampilkan.
+            const app = clients.find((c) => {
+                try {
+                    return new URL(c.url).origin === self.location.origin;
+                } catch {
+                    return false;
+                }
+            });
             if (app && 'navigate' in app) {
                 // Tanpa penanda app agar tab website biasa tidak berubah jadi mode aplikasi.
                 const target = new URL(url, self.location.origin);
                 target.searchParams.delete('app');
                 return app
-                    .navigate(target.pathname + target.search)
+                    .navigate(target.pathname + target.search + target.hash)
                     .then((c) => (c || app).focus())
                     .catch(() => self.clients.openWindow(url));
             }

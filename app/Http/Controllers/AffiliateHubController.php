@@ -785,6 +785,7 @@ class AffiliateHubController extends Controller
             'summary' => [
                 'total_affiliates' => array_sum($statusCounts),
                 'baru' => (int) ($statusCounts['baru'] ?? 0),
+                'join_whatsapp' => (int) ($statusCounts['join_whatsapp'] ?? 0),
                 'aktif' => (int) ($statusCounts['aktif'] ?? 0),
                 'vip' => (int) ($statusCounts['vip'] ?? 0),
                 'nonaktif' => (int) ($statusCounts['nonaktif'] ?? 0),

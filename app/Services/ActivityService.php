@@ -166,6 +166,13 @@ class ActivityService
         'website-admin.settings.update' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah pengaturan toko website'],
         'website-admin.settings.branding' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah branding website'],
         'website-admin.settings.banners' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah banner depan website'],
+        // Kontrol Absensi
+        'attendance.settings.update' => ['Absensi', '/absensi?tab=kontrol', 'Mengubah aturan absensi'],
+        'attendance.locations.store' => ['Absensi', '/absensi?tab=kontrol', 'Menambah lokasi kantor absensi'],
+        'attendance.locations.update' => ['Absensi', '/absensi?tab=kontrol', 'Mengubah lokasi kantor absensi'],
+        'attendance.locations.destroy' => ['Absensi', '/absensi?tab=kontrol', 'Menghapus lokasi kantor absensi'],
+        'attendance.holidays.store' => ['Absensi', '/absensi?tab=kontrol', 'Menambah hari libur kantor'],
+        'attendance.holidays.destroy' => ['Absensi', '/absensi?tab=kontrol', 'Menghapus hari libur kantor'],
     ];
 
     /** Rute input manual yang perubahannya boleh dicatat per baris data. Sinkron otomatis dikecualikan. */
@@ -217,18 +224,33 @@ class ActivityService
         'Asisten AI',
         'Asisten',
         'Live dan Konten',
+        'LIVE',
         'Inbox CS Pembeli',
+        'Chat Website',
         'Pesanan',
         'Stok',
+        'Produk',
+        'Gudang',
+        'Toko Online',
         'Website junso.id',
         'Grup WA',
         'QC',
+        'QC Pesanan',
         'QC dan Komplain',
         'Affiliate',
+        'Rencana Konten',
+        'Jadwal Live',
+        'Social Posting',
+        'Upload Konten',
         'Tim AI Marketing',
+        'Studio Editor AI',
         'Akses',
+        'Akun Tim',
+        'Koneksi API',
         'Sistem',
         'Peringatan',
+        'Aplikasi Android',
+        'Absensi',
     ];
 
     /** Aksi sinkronisasi massal atau yang sudah dikirim NotPushNotifier agar tidak dobel/spam. */
@@ -294,7 +316,7 @@ class ActivityService
                 }
                 $query = User::query()
                     ->where('is_active', true)
-                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value, UserRole::Administrator->value])
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('push_subscriptions')->whereColumn('push_subscriptions.user_id', 'users.id'));
 
                 if ($ev->actor_id !== null) {
@@ -313,21 +335,24 @@ class ActivityService
 
                 $push = app(WebPushService::class);
                 $ownerIds = [];
+                $adminIds = [];
                 $otherIds = [];
                 foreach ($recipients as $u) {
                     if ($u->userRole() === UserRole::Owner) {
                         $ownerIds[] = (int) $u->id;
+                    } elseif ($u->userRole() === UserRole::Administrator) {
+                        $adminIds[] = (int) $u->id;
                     } else {
                         $otherIds[] = (int) $u->id;
                     }
                 }
 
-                $url = is_string($ev->link) && str_starts_with($ev->link, '/')
+                $url = is_string($ev->link) && (str_starts_with($ev->link, '/') || str_starts_with($ev->link, '#'))
                     ? $ev->link
                     : '/riwayat-aktivitas';
 
                 // Modul khusus Owner/Admin tidak boleh dikirim dengan link 403 ke Karyawan biasa.
-                $ownerOnlyModules = ['Website junso.id', 'Akses', 'Sistem', 'Peringatan'];
+                $ownerOnlyModules = ['Website junso.id', 'Akses', 'Akun Tim', 'Koneksi API', 'Sistem', 'Peringatan'];
                 $isOwnerOnlyUrl = str_starts_with($url, '/website-admin')
                     || str_starts_with($url, '/settings')
                     || str_starts_with($url, '/users')
@@ -337,6 +362,14 @@ class ActivityService
                     $push->sendToUsers($ownerIds, [
                         'title' => $ev->module,
                         'body' => Str::limit((string) $ev->message, 160),
+                        'url' => $url,
+                        'tag' => 'act-'.$ev->id,
+                    ]);
+                }
+                if ($adminIds !== []) {
+                    $push->sendToUsers($adminIds, [
+                        'title' => $ev->module,
+                        'body' => Str::limit((string) ($ev->public_message ?: $ev->message), 160),
                         'url' => $url,
                         'tag' => 'act-'.$ev->id,
                     ]);

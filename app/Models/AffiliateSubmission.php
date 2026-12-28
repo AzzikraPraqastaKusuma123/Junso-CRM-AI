@@ -13,6 +13,7 @@ class AffiliateSubmission extends Model
 
     public const STATUSES = [
         'baru' => 'Baru Masuk',
+        'join_whatsapp' => 'Join WhatsApp',
         'aktif' => 'Aktif',
         'vip' => 'Affiliate VIP',
         'nonaktif' => 'Nonaktif',

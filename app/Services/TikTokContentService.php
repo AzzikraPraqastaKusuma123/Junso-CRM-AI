@@ -501,12 +501,28 @@ class TikTokContentService
 
     private function log(string $status, string $message): void
     {
+        $cleanMessage = mb_substr($message, 0, 500);
+
+        // Cegah banjir baris log gagal identik berulang saat token sedang perlu disambung ulang
+        // (tetap catat minimal 1x per 30 menit agar monitor kesehatan sinkron tetap akurat).
+        if ($status === 'failed') {
+            $recentSame = SyncLog::query()
+                ->where('topic', 'tiktok_content.sync')
+                ->where('status', 'failed')
+                ->where('message', $cleanMessage)
+                ->where('created_at', '>=', now()->subMinutes(30))
+                ->exists();
+            if ($recentSame) {
+                return;
+            }
+        }
+
         SyncLog::query()->create([
             'channel_id' => Channel::query()->where('code', ChannelCode::TikTok->value)->value('id'),
             'direction' => 'inbound',
             'topic' => 'tiktok_content.sync',
             'status' => $status,
-            'message' => mb_substr($message, 0, 500),
+            'message' => $cleanMessage,
             'created_at' => now(),
         ]);
     }

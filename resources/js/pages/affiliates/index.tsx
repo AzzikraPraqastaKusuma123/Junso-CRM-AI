@@ -226,6 +226,7 @@ type LiveAffiliateData = {
     summary: {
         total_affiliates: number;
         baru: number;
+        join_whatsapp?: number;
         aktif: number;
         vip: number;
         nonaktif: number;
@@ -252,6 +253,7 @@ type Props = SharedProps & LiveAffiliateData;
 
 const STATUS_BADGE: Record<string, string> = {
     baru: "border-amber-200 bg-amber-50 text-amber-800",
+    join_whatsapp: "border-teal-200 bg-teal-50 text-teal-700",
     aktif: "border-emerald-200 bg-emerald-50 text-emerald-700",
     vip: "border-indigo-200 bg-indigo-50 text-navy",
     nonaktif: "border-slate-200 bg-slate-100 text-slate-600",
@@ -2565,6 +2567,7 @@ function EditAffiliateModal({
                                 className="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="baru">Baru Masuk</option>
+                                <option value="join_whatsapp">Join WhatsApp</option>
                                 <option value="aktif">Aktif</option>
                                 <option value="vip">Affiliate VIP</option>
                                 <option value="nonaktif">Nonaktif</option>

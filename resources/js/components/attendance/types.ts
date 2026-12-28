@@ -1,0 +1,373 @@
+export type AttendanceStatus =
+    "on_time" | "late" | "excused" | "sick" | "leave" | "field" | "absent";
+
+export type RecordView = {
+    id: number;
+    user: string | null;
+    user_id: number;
+    date: string;
+    date_label: string;
+    status: AttendanceStatus;
+    status_label: string;
+    mode: "office" | "field" | "wfh";
+    check_in: string | null;
+    check_out: string | null;
+    late_minutes: number;
+    work_minutes: number | null;
+    early_leave_minutes: number;
+    overtime_minutes: number;
+    distance: number | null;
+    accuracy: number | null;
+    zone: "in" | "gray" | "out" | "none" | null;
+    mock: boolean | null;
+    source: "android" | "browser" | null;
+    office_network: boolean | null;
+    location: string | null;
+    ai_status:
+        "verified" | "needs_review" | "rejected" | "manual_fallback" | null;
+    ai_score: number | null;
+    ai_logo: boolean | null;
+    ai_face: boolean | null;
+    ai_spoof: boolean | null;
+    ai_summary: string | null;
+    ai_text_required: string | null;
+    ai_text_read: string | null;
+    ai_text_match: boolean | null;
+    evidence: { score: number; location: number; text: number } | null;
+    point: { lat: number; lng: number } | null;
+    office: { name: string; lat: number; lng: number; radius: number } | null;
+    ai_photo_match: boolean | null;
+    ai_photo_min: number | null;
+    ai_strict: boolean;
+    references: string[];
+    late_heavy: boolean;
+    live: {
+        lat: number;
+        lng: number;
+        zone: string | null;
+        distance: number | null;
+        accuracy: number | null;
+        at: string;
+    } | null;
+    failed_attempts: number;
+    review_status: "approved" | "pending" | "rejected";
+    review_reasons: string[];
+    review_note: string | null;
+    note: string | null;
+    is_manual: boolean;
+    photo_in: string | null;
+    photo_out: string | null;
+};
+
+export type RequestView = {
+    id: number;
+    user: string | null;
+    user_id: number;
+    attachment_kind: "pdf" | "image" | null;
+    created_at: string | null;
+    type: "excused" | "sick" | "leave" | "field";
+    type_label: string;
+    start_date: string;
+    end_date: string;
+    range_label: string;
+    reason: string;
+    status: "pending" | "approved" | "rejected";
+    decider: string | null;
+    decision_note: string | null;
+    attachment_url: string | null;
+};
+
+export type MonthStat = {
+    user_id: number;
+    name: string;
+    workdays: number;
+    expected: number;
+    on_time: number;
+    late: number;
+    field: number;
+    off: number;
+    absent: number;
+    avg_late_minutes: number;
+    total_late_minutes: number;
+    missing_checkout: number;
+    near_deadline: number;
+    ai_flags: number;
+    pending_review: number;
+    overtime_minutes: number;
+    streak: number;
+    score: number | null;
+};
+
+export type Rules = {
+    start_time: string;
+    end_time: string;
+    grace_minutes: number;
+    require_gps: boolean;
+    max_accuracy_m: number;
+    allow_field_mode: boolean;
+    checkout_photo: boolean;
+    require_logo_ai: boolean;
+    marker_rule: "any" | "all";
+    evidence_min_score: 60 | 100;
+    require_face: boolean;
+    late_alert_minutes: number;
+    late_warning_limit: number;
+    live_tracking: boolean;
+    locations: {
+        id: number;
+        name: string;
+        lat: number;
+        lng: number;
+        radius: number;
+        marker: string;
+        text: string | null;
+        address: string | null;
+    }[];
+};
+
+export type Schedule = { start: string; end: string; grace: number };
+
+export type AlertState = "late" | "late_missing" | null;
+
+export type WarningView = {
+    id: number;
+    user_id: number;
+    user: string | null;
+    period: string;
+    count: number;
+    threshold: number;
+    total_minutes: number;
+    message: string;
+    ai_summary: string | null;
+    at: string | null;
+};
+
+export type AccumulationTotals = {
+    late: number;
+    late_minutes: number;
+    late_heavy: number;
+    on_time: number;
+    absent: number;
+    excused: number;
+    sick: number;
+    leave: number;
+    field: number;
+    missing_checkout: number;
+    warnings: number;
+};
+
+export type AccumulationRow = {
+    user_id: number;
+    name: string;
+    month: AccumulationTotals;
+    year: AccumulationTotals;
+    over_limit: boolean;
+    limit: number;
+};
+
+export type LivePerson = {
+    user_id: number;
+    name: string;
+    state: "none" | "off" | "tracking" | "done";
+    status: AttendanceStatus | null;
+    status_label: string | null;
+    late_minutes: number;
+    check_in: string | null;
+    check_out: string | null;
+    point: { lat: number; lng: number } | null;
+    live: boolean;
+    zone: string | null;
+    distance: number | null;
+    accuracy: number | null;
+    source: string | null;
+    at: string | null;
+    age_seconds: number | null;
+    stale: boolean;
+    alert: AlertState;
+};
+
+export type LiveBoard = {
+    now: string;
+    interval: number;
+    stale_seconds: number;
+    tracking_enabled: boolean;
+    offices: {
+        id: number;
+        name: string;
+        lat: number;
+        lng: number;
+        radius: number;
+    }[];
+    people: LivePerson[];
+};
+
+export type StoryEvent = {
+    at: string | null;
+    kind:
+        | "request"
+        | "late_start"
+        | "alert"
+        | "in"
+        | "exit"
+        | "enter"
+        | "mock"
+        | "warning"
+        | "out"
+        | "absent"
+        | "empty";
+    title: string;
+    detail: string;
+    photo?: string | null;
+    zone?: string | null;
+    heavy?: boolean;
+    attachment_url?: string | null;
+    point?: { lat: number; lng: number };
+};
+
+export type StoryData = {
+    user_id: number;
+    name: string;
+    date: string;
+    date_label: string;
+    status_label: string | null;
+    events: StoryEvent[];
+    path: { lat: number; lng: number; at: string }[];
+    office: { name: string; lat: number; lng: number; radius: number } | null;
+};
+
+export type MeData = {
+    today: RecordView | null;
+    today_label: string;
+    workday: boolean;
+    holiday: string | null;
+    leave: string | null;
+    schedule: Schedule;
+    stats: MonthStat | null;
+    alert: AlertState;
+    alert_at: string;
+    live: boolean;
+    warnings: WarningView[];
+    history: RecordView[];
+    requests: RequestView[];
+};
+
+export type TeamData = {
+    date: string;
+    date_label: string;
+    workday: boolean;
+    holiday: string | null;
+    board: {
+        user_id: number;
+        name: string;
+        status: AttendanceStatus | null;
+        late_minutes: number;
+        review_status: string | null;
+        alert?: AlertState;
+        record: RecordView | null;
+    }[];
+    recap: string;
+    pending: RecordView[];
+    requests: RequestView[];
+    recent_requests: RequestView[];
+    stats: MonthStat[];
+    patterns: {
+        weekday_late: { day: string; count: number }[];
+        trends: {
+            name: string;
+            score: number;
+            before: number;
+            change: number;
+        }[];
+        anomalies: string[];
+    };
+    ai_summary: { ringkasan: string; poin: string[]; at: string } | null;
+    ai_ready: boolean;
+    weights: Record<string, number>;
+    can_decide: boolean;
+    late_alert_minutes: number;
+    late_warning_limit: number;
+    live_tracking: boolean;
+    accumulation: AccumulationRow[];
+    warnings: WarningView[];
+    focus_user: number | null;
+};
+
+export type ControlSettings = {
+    start_time: string;
+    end_time: string;
+    grace_minutes: number;
+    work_days: number[];
+    require_gps: boolean;
+    max_accuracy_m: number;
+    gray_zone_review: boolean;
+    allow_field_mode: boolean;
+    office_ips: string;
+    require_logo_ai: boolean;
+    ai_pass_score: number;
+    ai_review_score: number;
+    ai_fail_action: "reject" | "review";
+    anti_spoof: boolean;
+    marker_rule: "any" | "all";
+    evidence_min_score: 60 | 100;
+    require_face: boolean;
+    checkout_photo: boolean;
+    notify_enabled: boolean;
+    reminder_in: string;
+    recap_time: string;
+    reminder_out: string;
+    photo_retention_days: number;
+    late_alert_minutes: number;
+    late_warning_limit: number;
+    live_tracking: boolean;
+    ai_strict: boolean;
+    photo_match_min: number;
+};
+
+export type ControlData = {
+    settings: ControlSettings;
+    locations: {
+        id: number;
+        name: string;
+        address: string | null;
+        lat: number;
+        lng: number;
+        radius: number;
+        marker: string;
+        text: string | null;
+        is_active: boolean;
+        reference_url: string | null;
+        references: { index: number; url: string }[];
+    }[];
+    holidays: { id: number; date: string; label: string; name: string }[];
+    people: {
+        id: number;
+        name: string;
+        role: string;
+        subject: boolean;
+        required: "default" | "yes" | "no";
+        start: string | null;
+        end: string | null;
+    }[];
+    disk_bytes: number;
+    ai_available: boolean;
+    my_ip: string | null;
+    retention_choices: number[];
+    statuses: Record<AttendanceStatus, string>;
+};
+
+export type PageProps = {
+    tab: "saya" | "tim" | "kontrol";
+    tabs: ("saya" | "tim" | "kontrol")[];
+    month: string;
+    serverNow: string;
+    access: {
+        review: boolean;
+        manage: boolean;
+        subject: boolean;
+        admin: boolean;
+    };
+    rules: Rules;
+    me: MeData | null;
+    team: TeamData | null;
+    control: ControlData | null;
+};

@@ -13,7 +13,8 @@
 
     # Blokir akses langsung ke folder aplikasi internal Laravel, dotfile (.env/.git), dan arsip sensitif
     RewriteRule (^|/)crm-app(/|$) - [F,L,NC]
-    RewriteRule (^|/)\. - [F,L]
+    # /.well-known dikecualikan: Claude membaca alamat login connector dari sana.
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
     RewriteRule \.(env|sql|log|bak|zip|tar|gz|ini|sh|ps1|lock)$ - [F,L,NC]
     RewriteRule ^(composer\.json|package\.json|artisan|phpunit\.xml)$ - [F,L,NC]
 

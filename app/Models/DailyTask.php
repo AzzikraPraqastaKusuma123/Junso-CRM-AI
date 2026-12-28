@@ -245,7 +245,8 @@ class DailyTask extends Model
                                 $sched->whereColumn('daily_tasks.start_date', '!=', 'daily_tasks.end_date')
                                     ->orWhereNotNull('daily_tasks.start_time')
                                     ->orWhereNotNull('daily_tasks.due_time')
-                                    ->orWhere('daily_tasks.is_daily_routine', true);
+                                    ->orWhere('daily_tasks.is_daily_routine', true)
+                                    ->orWhere('daily_tasks.is_pinned_note', true);
                             });
                     });
             });

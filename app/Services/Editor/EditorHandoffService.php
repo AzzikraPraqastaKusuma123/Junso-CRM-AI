@@ -13,6 +13,7 @@ use App\Services\Agents\PostingBellService;
 use App\Services\ContentPlannerService;
 use App\Services\Social\UploadPageService;
 use App\Services\Social\UploadRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ class EditorHandoffService
      * @param  array{name: string, duration: float|null, width: int|null, height: int|null}  $video
      * @param  list<string>  $platforms
      */
-    public function send(User $user, string $path, array $video, string $title, string $caption, array $platforms, ?AiMarketingJob $job, ?int $konten): AiSchedulePlan
+    public function send(User $user, string $path, array $video, string $title, string $caption, array $platforms, ?AiMarketingJob $job, ?int $konten, array $times = []): AiSchedulePlan
     {
         if (! UploadPageService::canUpload($user)) {
             throw new RuntimeException('Akun ini belum bisa mengunggah konten.');
@@ -83,6 +84,27 @@ class EditorHandoffService
         }
         $today = now(self::TZ)->toDateString();
 
+        // Jam tayang dari editor dalam WIB. Platform tanpa jam diusulkan CRM dari data views Junso.
+        $slotTimes = [];
+        $soonest = now(self::TZ)->addMinutes(5);
+        foreach ($platforms as $p) {
+            $raw = trim((string) ($times[$p] ?? ''));
+            if ($raw === '') {
+                $slotTimes[$p] = null;
+
+                continue;
+            }
+            $at = CarbonImmutable::createFromFormat('Y-m-d H:i', $raw, self::TZ);
+            if ($at === false) {
+                throw new RuntimeException('Format jam tayang '.SocialPost::PLATFORM_LABELS[$p].' salah.');
+            }
+            if ($at->lt($soonest)) {
+                throw new RuntimeException('Jam tayang '.SocialPost::PLATFORM_LABELS[$p].' minimal 5 menit dari sekarang.');
+            }
+            $slotTimes[$p] = $at;
+        }
+        $startDate = collect($slotTimes)->filter()->min()?->toDateString() ?? $today;
+
         $moved = null;
         $plannerItem = null;
         try {
@@ -114,7 +136,7 @@ class EditorHandoffService
             });
 
             $meta = [array_diff_key($item, ['path' => true])];
-            $plan = $this->schedule->draftManual($plannerItem, UploadRules::VIDEO, $platforms, [], $title, $formats, $meta, $captions, [], [], $user, $today);
+            $plan = $this->schedule->draftManual($plannerItem, UploadRules::VIDEO, $platforms, [], $title, $formats, $meta, $captions, $slotTimes, [], $user, $startDate);
         } catch (Throwable $e) {
             if ($moved !== null) {
                 $disk->delete($moved);

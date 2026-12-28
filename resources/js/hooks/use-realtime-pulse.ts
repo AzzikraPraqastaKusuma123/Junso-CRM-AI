@@ -18,14 +18,15 @@ export const PULSE_NOT_EVENT = "junso:pulse-not";
 export const PULSE_ALERT_EVENT = "junso:pulse-alert";
 export const PULSE_BRIEFING_EVENT = "junso:pulse-briefing";
 
-const PULSE_INTERVAL_MS = 5_000;
+const PULSE_INTERVAL_MS = 12_000;
+const INITIAL_DELAY_MS = 3_000;
 
 /**
- * Detak real-time terpadu tiap 5 detik ke /live/pulse:
+ * Detak real-time terpadu tiap 12 detik ke /live/pulse:
  * - Mendeteksi deploy build baru secara otomatis lalu memperbarui tampilan sendiri tanpa banner manual
  *   (jika sedang mengetik/mengisi form, menunggu senyap lalu langsung memperbarui begitu selesai).
- * - Memicu pembaruan instan (< 5 detik) untuk Lonceng Aktivitas, Chat NOT, Asisten Junso (LIVE dan konten),
- *   Alert Sistem, dan Briefing Asisten AI.
+ * - Memicu pembaruan cepat untuk Lonceng Aktivitas, Chat NOT, Asisten Junso (LIVE dan konten),
+ *   Alert Sistem, dan Briefing Asisten AI tanpa membebani server hosting.
  */
 export function useRealtimePulse(enabled: boolean) {
     const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -171,7 +172,7 @@ export function useRealtimePulse(enabled: boolean) {
             }
         };
 
-        void tick();
+        const kickoff = window.setTimeout(() => void tick(), INITIAL_DELAY_MS);
         const timer = window.setInterval(() => void tick(), PULSE_INTERVAL_MS);
         const onWake = () => {
             if (document.visibilityState === "visible") {
@@ -184,6 +185,7 @@ export function useRealtimePulse(enabled: boolean) {
 
         return () => {
             cancelled = true;
+            window.clearTimeout(kickoff);
             window.clearInterval(timer);
             document.removeEventListener("visibilitychange", onWake);
             window.removeEventListener("focus", onWake);
