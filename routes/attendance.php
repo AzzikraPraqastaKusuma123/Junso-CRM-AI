@@ -14,6 +14,12 @@ Route::middleware(['auth', 'role'])->prefix('/absensi')->name('attendance.')->gr
     Route::post('/masuk', [AttendanceController::class, 'checkIn'])->middleware('throttle:10,1')->name('check-in');
     Route::post('/pulang', [AttendanceController::class, 'checkOut'])->middleware('throttle:10,1')->name('check-out');
     Route::post('/pengajuan', [AttendanceController::class, 'storeRequest'])->middleware('throttle:10,1')->name('requests.store');
+    Route::get('/tantangan', [AttendanceController::class, 'challenge'])->middleware('throttle:30,1')->name('challenge');
+    Route::post('/jam-pulang', [AttendanceController::class, 'storeCheckoutFix'])->middleware('throttle:10,1')->name('checkout-fix.store');
+    Route::post('/jam-pulang/{checkoutRequest}/putuskan', [AttendanceController::class, 'decideCheckoutFix'])->middleware('throttle:60,1')->name('checkout-fix.decide');
+    Route::post('/keamanan/absen/{record}', [AttendanceController::class, 'recordSecurity'])->middleware('throttle:30,1')->name('security.record');
+    Route::post('/keamanan/akun/{user}', [AttendanceController::class, 'userSecurity'])->middleware('throttle:30,1')->name('security.user');
+    Route::get('/wajah/{user}', [AttendanceController::class, 'facePhoto'])->middleware('throttle:120,1')->name('face');
     Route::post('/pet', [AttendanceController::class, 'updatePet'])->middleware('throttle:30,1')->name('pet.update');
     Route::post('/pet/tetaskan', [AttendanceController::class, 'hatchPet'])->middleware('throttle:15,1')->name('pet.hatch');
     Route::post('/pet/makan', [AttendanceController::class, 'feedPet'])->middleware('throttle:15,1')->name('pet.feed');
@@ -24,6 +30,7 @@ Route::middleware(['auth', 'role'])->prefix('/absensi')->name('attendance.')->gr
     Route::post('/review/{record}', [AttendanceController::class, 'decideReview'])->middleware('throttle:60,1')->name('review.decide');
     Route::post('/pengajuan/{attendanceRequest}/putuskan', [AttendanceController::class, 'decideRequest'])->middleware('throttle:60,1')->name('requests.decide');
     Route::get('/ekspor', [AttendanceController::class, 'export'])->middleware('throttle:20,1')->name('export');
+    Route::get('/ekspor-excel', [AttendanceController::class, 'exportExcel'])->middleware('throttle:20,1')->name('export-excel');
     Route::post('/analisis-ai', [AttendanceController::class, 'insight'])->middleware('throttle:6,1')->name('insight');
     // Titik real time selama jam kerja: HP mengirim paling sering tiap 10 detik, Owner membaca peta tiap 15 detik.
     Route::post('/lokasi-langsung', [AttendanceController::class, 'livePing'])->middleware('throttle:30,1')->name('live.ping');

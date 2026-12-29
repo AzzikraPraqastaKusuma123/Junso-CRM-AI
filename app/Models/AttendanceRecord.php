@@ -67,6 +67,9 @@ class AttendanceRecord extends Model
             'live_distance_m' => 'integer',
             'live_out_streak' => 'integer',
             'live_at' => 'datetime',
+            'live_seen_at' => 'datetime',
+            'out_zone_minutes' => 'integer',
+            'gps_off_minutes' => 'integer',
         ];
     }
 

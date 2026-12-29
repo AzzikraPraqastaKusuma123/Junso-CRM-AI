@@ -95,6 +95,9 @@ class AttendanceTest extends TestCase
 
     private function checkIn(User $user, array $extra = [])
     {
+        // Seperti HP sungguhan: tantangan gerakan diambil saat kamera dibuka.
+        $this->actingAs($user)->getJson('/absensi/tantangan');
+
         return $this->actingAs($user)->post('/absensi/masuk', array_merge([
             'photo' => UploadedFile::fake()->image('absen.jpg', 600, 800),
             'lat' => self::LAT, 'lng' => self::LNG, 'accuracy' => 20, 'source' => 'browser',
@@ -146,6 +149,9 @@ class AttendanceTest extends TestCase
             ->assertJsonPath('record.zone', 'gray')->assertJsonPath('record.review_status', 'pending');
 
         $siti = $this->user(name: 'Siti');
+        // Bawaan: lokasi palsu langsung ditolak. Bila diatur Simpan dan review, tersimpan dan dicek Owner.
+        $this->checkIn($siti, ['mock' => '1', 'source' => 'android'])->assertStatus(422)->assertJsonPath('reason', 'lokasi_palsu');
+        CrmSetting::set('attendance_mock_action', 'review');
         $this->checkIn($siti, ['mock' => '1', 'source' => 'android'])->assertOk()
             ->assertJsonPath('record.review_status', 'pending')->assertJsonPath('record.mock', true);
         $this->assertStringContainsString('lokasi palsu', implode(' ', AttendanceRecord::query()->where('user_id', $siti->id)->sole()->review_reasons));

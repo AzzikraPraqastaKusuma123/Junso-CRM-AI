@@ -32,6 +32,7 @@ use App\Services\StockAlertService;
 use App\Services\SystemAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
 
@@ -486,10 +487,11 @@ class HandleInertiaRequests extends Middleware
     {
         $settings = app(CrmSettingsService::class);
         $avatar = (string) $settings->get('assistant_avatar_path');
+        $hasAvatar = $avatar !== '' && Storage::disk('local')->exists($avatar);
 
         return [
             'name' => (string) $settings->get('assistant_name') ?: 'Asisten Junso',
-            'avatar_url' => $avatar !== '' ? route('assistant.avatar', ['v' => crc32($avatar)]) : null,
+            'avatar_url' => $hasAvatar ? route('assistant.avatar', ['v' => crc32($avatar)]) : null,
             'ai' => app(GeminiAssistant::class)->isConfigured(),
             'briefing_time' => app(BriefingService::class)->briefingTime(),
         ];

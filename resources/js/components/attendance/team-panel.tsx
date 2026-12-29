@@ -3,6 +3,7 @@ import {
     AlertTriangle,
     Check,
     Download,
+    FileSpreadsheet,
     LoaderCircle,
     MapPin,
     Sparkles,
@@ -23,6 +24,10 @@ import { LiveMapPanel } from "@/components/attendance/live-map-panel";
 import { MapToggle } from "@/components/attendance/points-map";
 import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import { TopDisciplineStrip } from "@/components/attendance/pet-card";
+import {
+    CheckoutFixQueue,
+    ReviewSecurityActions,
+} from "@/components/attendance/security-cards";
 import { StoryPanel } from "@/components/attendance/story-panel";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import {
@@ -537,6 +542,10 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                                         )}
                                         <TextReadLine record={r} />
                                         <Signals r={r} />
+                                        <ReviewSecurityActions
+                                            record={r}
+                                            canSecure={team.can_secure ?? false}
+                                        />
                                         <EvidenceCompare
                                             record={r}
                                             onPhoto={setPhoto}
@@ -672,6 +681,11 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
             </SectionCard>
             </div>
 
+            <CheckoutFixQueue
+                items={team.checkout_fixes ?? []}
+                canDecide={team.can_decide}
+            />
+
             <div ref={storyRef} className="scroll-mt-20">
                 <StoryPanel
                     team={team}
@@ -701,6 +715,16 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                                 visit({ bulan: e.target.value })
                             }
                         />
+                        {team.excel_export?.enabled && (
+                            <a
+                                href={`/absensi/ekspor-excel?bulan=${month}`}
+                                title={`Unduh Excel 3 sheet (${team.excel_export.period_label})`}
+                                className={btn.primary}
+                            >
+                                <FileSpreadsheet className="h-4 w-4" /> Ekspor
+                                Excel (.xlsx)
+                            </a>
+                        )}
                         <a
                             href={`/absensi/ekspor?bulan=${month}`}
                             className={btn.secondary}
@@ -710,6 +734,15 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                     </div>
                 }
             >
+                {team.excel_export?.enabled && (
+                    <p className="mb-3 rounded-lg border border-border-subtle bg-surface-muted/50 px-3 py-2 text-[12.5px] text-text-secondary">
+                        Periode Ekspor Excel aktif:{" "}
+                        <strong className="font-semibold text-text-primary">
+                            {team.excel_export.period_label}
+                        </strong>{" "}
+                        (berisi sheet ABSEN, REKAP ABSEN, dan MASTER DATA).
+                    </p>
+                )}
                 <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
                     <table className="w-full min-w-[720px] text-left text-[13px]">
                         <thead className="text-[12px] text-text-muted">
@@ -780,12 +813,22 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                                         {s.streak} hari
                                     </td>
                                     <td className="py-2.5">
-                                        <a
-                                            href={`/absensi/ekspor?bulan=${month}&user=${s.user_id}`}
-                                            className="text-[12px] font-medium text-navy underline"
-                                        >
-                                            CSV
-                                        </a>
+                                        <div className="flex items-center gap-2.5">
+                                            {team.excel_export?.enabled && (
+                                                <a
+                                                    href={`/absensi/ekspor-excel?bulan=${month}&user=${s.user_id}`}
+                                                    className="text-[12px] font-semibold text-navy underline"
+                                                >
+                                                    Excel
+                                                </a>
+                                            )}
+                                            <a
+                                                href={`/absensi/ekspor?bulan=${month}&user=${s.user_id}`}
+                                                className="text-[12px] font-medium text-text-secondary underline"
+                                            >
+                                                CSV
+                                            </a>
+                                        </div>
                                     </td>
                                 </tr>
                             ))}

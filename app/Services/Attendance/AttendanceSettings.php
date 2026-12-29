@@ -42,6 +42,20 @@ class AttendanceSettings
         'attendance_ai_strict' => '1',
         'attendance_photo_match_min' => '85',
         'attendance_gamification_enabled' => '1',
+        'attendance_device_lock' => '1',
+        'attendance_face_match' => '1',
+        'attendance_liveness_challenge' => '1',
+        'attendance_mock_action' => 'reject',
+        'attendance_require_app' => '0',
+        'attendance_out_zone_alert_minutes' => '30',
+        'attendance_gps_off_alert_minutes' => '30',
+        'attendance_field_monthly_limit' => '0',
+        'attendance_excel_export_owner' => '0',
+        'attendance_excel_export_employee' => '0',
+        'attendance_excel_cutoff_start_day' => '26',
+        'attendance_excel_cutoff_end_day' => '25',
+        'attendance_fine_late_per_hour' => '10000',
+        'attendance_fine_absent_per_day' => '10000',
     ];
 
     public const RETENTION_CHOICES = [30, 90, 180, 365];
@@ -80,6 +94,24 @@ class AttendanceSettings
             'ai_strict' => $this->bool('attendance_ai_strict'),
             'photo_match_min' => $this->int('attendance_photo_match_min', 50, 100),
             'gamification_enabled' => $this->bool('attendance_gamification_enabled'),
+            // Anti kecurangan: satu akun satu HP, wajah dicocokkan dengan foto acuan, dan gerakan acak saat foto.
+            'device_lock' => $this->bool('attendance_device_lock'),
+            'face_match' => $this->bool('attendance_face_match'),
+            'liveness_challenge' => $this->bool('attendance_liveness_challenge'),
+            'mock_action' => $this->raw('attendance_mock_action') === 'review' ? 'review' : 'reject',
+            'require_app' => $this->bool('attendance_require_app'),
+            // 0 berarti notifikasinya dimatikan.
+            'out_zone_alert_minutes' => $this->int('attendance_out_zone_alert_minutes', 0, 240),
+            'gps_off_alert_minutes' => $this->int('attendance_gps_off_alert_minutes', 0, 240),
+            // 0 berarti Dinas Luar dan WFH tanpa batas per bulan.
+            'field_monthly_limit' => $this->int('attendance_field_monthly_limit', 0, 31),
+            // Ekspor Excel payroll (format 26 s/d 25): nonaktif sampai dimunculkan Admin.
+            'excel_export_owner' => $this->bool('attendance_excel_export_owner'),
+            'excel_export_employee' => $this->bool('attendance_excel_export_employee'),
+            'excel_cutoff_start_day' => $this->int('attendance_excel_cutoff_start_day', 1, 28),
+            'excel_cutoff_end_day' => $this->int('attendance_excel_cutoff_end_day', 1, 31),
+            'fine_late_per_hour' => $this->int('attendance_fine_late_per_hour', 0, 5000000),
+            'fine_absent_per_day' => $this->int('attendance_fine_absent_per_day', 0, 5000000),
         ];
     }
 
@@ -121,6 +153,20 @@ class AttendanceSettings
             'ai_strict' => fn ($v) => $v ? '1' : '0',
             'photo_match_min' => fn ($v) => (string) max(50, min(100, (int) $v)),
             'gamification_enabled' => fn ($v) => $v ? '1' : '0',
+            'device_lock' => fn ($v) => $v ? '1' : '0',
+            'face_match' => fn ($v) => $v ? '1' : '0',
+            'liveness_challenge' => fn ($v) => $v ? '1' : '0',
+            'mock_action' => fn ($v) => $v === 'review' ? 'review' : 'reject',
+            'require_app' => fn ($v) => $v ? '1' : '0',
+            'out_zone_alert_minutes' => fn ($v) => (string) max(0, min(240, (int) $v)),
+            'gps_off_alert_minutes' => fn ($v) => (string) max(0, min(240, (int) $v)),
+            'field_monthly_limit' => fn ($v) => (string) max(0, min(31, (int) $v)),
+            'excel_export_owner' => fn ($v) => $v ? '1' : '0',
+            'excel_export_employee' => fn ($v) => $v ? '1' : '0',
+            'excel_cutoff_start_day' => fn ($v) => (string) max(1, min(28, (int) $v)),
+            'excel_cutoff_end_day' => fn ($v) => (string) max(1, min(31, (int) $v)),
+            'fine_late_per_hour' => fn ($v) => (string) max(0, min(5000000, (int) $v)),
+            'fine_absent_per_day' => fn ($v) => (string) max(0, min(5000000, (int) $v)),
         ];
 
         foreach ($values as $key => $value) {
@@ -131,9 +177,10 @@ class AttendanceSettings
     }
 
     /**
-     * Aturan khusus per akun: wajib absen atau tidak, dan jam masuk serta pulang sendiri.
+     * Aturan khusus per akun: wajib absen atau tidak, jam masuk dan pulang sendiri,
+     * serta tarif denda keterlambatan/alpha khusus (bila kosong mengikuti tarif bawaan).
      *
-     * @return array<int, array{required: ?bool, start: ?string, end: ?string}>
+     * @return array<int, array{required: ?bool, start: ?string, end: ?string, fine_late_per_hour: ?int, fine_absent_per_day: ?int}>
      */
     public function overrides(): array
     {
@@ -147,22 +194,69 @@ class AttendanceSettings
                 'required' => array_key_exists('required', $row) && $row['required'] !== null ? (bool) $row['required'] : null,
                 'start' => $this->validTime($row['start'] ?? null),
                 'end' => $this->validTime($row['end'] ?? null),
+                'fine_late_per_hour' => $this->validFine($row['fine_late_per_hour'] ?? null),
+                'fine_absent_per_day' => $this->validFine($row['fine_absent_per_day'] ?? null),
             ];
         }
 
         return $out;
     }
 
-    public function saveOverride(int $userId, ?bool $required, ?string $start, ?string $end): void
-    {
+    public function saveOverride(
+        int $userId,
+        ?bool $required,
+        ?string $start,
+        ?string $end,
+        ?int $fineLatePerHour = null,
+        ?int $fineAbsentPerDay = null,
+    ): void {
         $all = $this->overrides();
-        $row = ['required' => $required, 'start' => $this->validTime($start), 'end' => $this->validTime($end)];
-        if ($row['required'] === null && $row['start'] === null && $row['end'] === null) {
+        $row = [
+            'required' => $required,
+            'start' => $this->validTime($start),
+            'end' => $this->validTime($end),
+            'fine_late_per_hour' => $this->validFine($fineLatePerHour),
+            'fine_absent_per_day' => $this->validFine($fineAbsentPerDay),
+        ];
+        if (
+            $row['required'] === null
+            && $row['start'] === null
+            && $row['end'] === null
+            && $row['fine_late_per_hour'] === null
+            && $row['fine_absent_per_day'] === null
+        ) {
             unset($all[$userId]);
         } else {
             $all[$userId] = $row;
         }
         CrmSetting::set('attendance_user_overrides_json', json_encode((object) $all));
+    }
+
+    /**
+     * Tarif denda keterlambatan (per jam dibulatkan ke atas) dan alpha untuk satu karyawan.
+     *
+     * @return array{late_per_hour: int, absent_per_day: int}
+     */
+    public function finesFor(int $userId): array
+    {
+        $override = $this->overrides()[$userId] ?? null;
+
+        return [
+            'late_per_hour' => $override['fine_late_per_hour'] ?? $this->int('attendance_fine_late_per_hour', 0, 5000000),
+            'absent_per_day' => $override['fine_absent_per_day'] ?? $this->int('attendance_fine_absent_per_day', 0, 5000000),
+        ];
+    }
+
+    private function validFine(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        return max(0, min(5000000, (int) $value));
     }
 
     /** @return list<int> */

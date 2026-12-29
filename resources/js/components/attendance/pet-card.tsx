@@ -973,9 +973,10 @@ export function PetCard({
 
         if (!pet.hatch_ready) {
             const remain = Math.max(1, pet.hatch_target_days - pet.hatch_days);
-            setCheer(`Tinggal ${remain} hari hadir lagi sampai siap menetas.`);
-            if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
-            cheerTimer.current = window.setTimeout(() => setCheer(null), 2200);
+            triggerReaction(
+                `Sisa ${remain} hari`,
+                `Tinggal ${remain} hari hadir lagi sampai siap menetas.`,
+            );
             return;
         }
 
@@ -993,9 +994,10 @@ export function PetCard({
             setAccMotionKey((k) => k + 1);
         }
         if (effectiveHealth === "sick") {
-            setCheer(`${pet.pet_name} butuh makan hari ini supaya cepat sembuh.`);
-            if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
-            cheerTimer.current = window.setTimeout(() => setCheer(null), 2400);
+            triggerReaction(
+                "Butuh makan",
+                `${pet.pet_name} butuh makan hari ini supaya cepat sembuh.`,
+            );
             return;
         }
         const msg = PET_CHEERS[cheerIdx.current % PET_CHEERS.length];
@@ -1131,7 +1133,7 @@ export function PetCard({
                                         ? "Ketuk telur 3 kali untuk memecahkannya"
                                         : "Ketuk telur untuk melihat reaksi pengeraman"
                                 }
-                                className="shrink-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-navy"
+                                className="relative shrink-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-navy"
                             >
                                 <MysteryEggSvg
                                     stage={displayStage}
@@ -1140,6 +1142,14 @@ export function PetCard({
                                     bursting={isBursting}
                                     size={90}
                                 />
+                                {popText && (
+                                    <span
+                                        aria-hidden
+                                        className="junso-pet-pop pointer-events-none absolute -top-1 left-1/2 rounded-md bg-navy px-2 py-0.5 text-[13px] font-semibold whitespace-nowrap text-white"
+                                    >
+                                        {popText}
+                                    </span>
+                                )}
                             </button>
                             <div className="w-full min-w-0 flex-1 space-y-2.5">
                                 <p className="text-[16px] font-semibold text-text-primary">
@@ -1607,13 +1617,24 @@ export function PetCard({
 
                                     {/* Bilah aksi pratinjau langsung pada hewan sebelum membeli/memakai */}
                                     {previewMeta && !previewMeta.equipped && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13px]">
-                                            <span className="min-w-0 text-text-secondary">
-                                                Pratinjau:{" "}
-                                                <strong className="font-semibold text-text-primary">
-                                                    {previewMeta.label}
-                                                </strong>
-                                            </span>
+                                        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-navy/30 bg-surface px-3 py-2 text-[13px]">
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <PetAvatar
+                                                    species={pet.species}
+                                                    accessory={previewMeta.key}
+                                                    mood={pet.mood}
+                                                    health={effectiveHealth}
+                                                    level={pet.level}
+                                                    size={44}
+                                                    animated={false}
+                                                />
+                                                <span className="min-w-0 text-text-secondary">
+                                                    Pratinjau:{" "}
+                                                    <strong className="font-semibold text-text-primary">
+                                                        {previewMeta.label}
+                                                    </strong>
+                                                </span>
+                                            </div>
                                             <div className="flex items-center gap-2">
                                                 <button
                                                     type="button"

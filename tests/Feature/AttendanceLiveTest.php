@@ -90,6 +90,9 @@ class AttendanceLiveTest extends TestCase
 
     private function checkIn(User $user, array $extra = [])
     {
+        // Seperti HP sungguhan: tantangan gerakan diambil saat kamera dibuka.
+        $this->actingAs($user)->getJson('/absensi/tantangan');
+
         return $this->actingAs($user)->post('/absensi/masuk', array_merge([
             'photo' => UploadedFile::fake()->image('absen.jpg', 600, 800),
             'lat' => self::LAT, 'lng' => self::LNG, 'accuracy' => 20, 'source' => 'browser',
@@ -373,7 +376,9 @@ class AttendanceLiveTest extends TestCase
         $this->assertNull($days['2026-12-08']['photo_in']);
         $this->assertSame('Belum absen', $days['2026-12-10']['label']);
         $this->assertSame('Libur', $days['2026-12-06']['label']);
-        $this->assertSame('Tidak ada catatan', $days['2026-12-07']['label']);
+        // Sebelum absensi pertama dipakai tidak dihitung bolos, jadi tidak merah.
+        $this->assertSame('Belum mulai absen', $days['2026-12-07']['label']);
+        $this->assertSame('before', $days['2026-12-07']['state']);
 
         $this->actingAs($admin)->getJson("/absensi/rekap/{$budi->id}?bulan=2026-11")->assertOk()->assertJsonPath('next', '2026-12')->assertJsonCount(30, 'days');
         $this->actingAs($budi)->getJson("/absensi/rekap/{$budi->id}")->assertOk();

@@ -101,12 +101,21 @@ class AttendanceStoryService
                 $record->overtime_minutes > 0 => "Lembur {$record->overtime_minutes} menit",
                 default => 'Sesuai jam pulang',
             };
+            if ($record->check_out_zone === 'out') {
+                $detail .= ', di luar zona kantor'.($record->check_out_distance_m !== null ? ' '.number_format((int) $record->check_out_distance_m, 0, ',', '.').' m dari kantor' : '');
+            }
             $add($record->check_out_at->copy()->setTimezone($tz), 'out', 'Absen pulang', $detail, [
                 'photo' => $record->check_out_photo_path ? route('attendance.photo', [$record, 'out']) : null,
             ]);
         }
         if ($record?->status === AttendanceRecord::ABSENT) {
             $add(null, 'absent', 'Alpha', (string) ($record->note ?? 'Tidak absen sampai akhir hari.'));
+        }
+        if ((int) $record?->out_zone_minutes > 0) {
+            $add(null, 'exit', 'Total di luar zona kantor '.AttendanceInsightService::duration((int) $record->out_zone_minutes), 'Dihitung saat jam kerja, sejak absen masuk sampai absen pulang.');
+        }
+        if ((int) $record?->gps_off_minutes > 0) {
+            $add(null, 'alert', 'Total lokasi tidak terkirim '.AttendanceInsightService::duration((int) $record->gps_off_minutes), 'GPS, data internet, atau HP mati saat jam kerja.');
         }
         if ($events === []) {
             $add(null, 'empty', $workday ? 'Belum ada kegiatan absen' : 'Bukan hari kerja', '');
@@ -211,6 +220,9 @@ class AttendanceStoryService
             ->whereDate('attendance_date', '>=', $first->toDateString())->whereDate('attendance_date', '<=', $last->toDateString())
             ->get()->keyBy(fn (AttendanceRecord $r): string => $r->attendance_date->toDateString());
 
+        // Hari sebelum akun dibuat atau sebelum absensi mulai dipakai tidak dihitung, jadi tidak ditandai merah.
+        $firstRecord = AttendanceRecord::query()->min('attendance_date');
+        $since = max($user->created_at?->copy()->setTimezone($tz)->toDateString() ?? '0000-00-00', $firstRecord !== null ? substr((string) $firstRecord, 0, 10) : '9999-12-31');
         $days = [];
         $sum = ['present' => 0, 'on_time' => 0, 'late' => 0, 'late_minutes' => 0, 'leave' => 0, 'absent' => 0, 'no_checkout' => 0, 'work_minutes' => 0];
         for ($d = $last->copy(); $d->gte($first); $d->subDay()) {
@@ -226,12 +238,14 @@ class AttendanceStoryService
                 $leave !== null => 'request',
                 ! $this->attendance->isWorkday($d) => 'off',
                 $d->isSameDay($today) => 'pending',
+                $key < $since => 'before',
                 default => 'none',
             };
             $label = match ($state) {
                 'request' => AttendanceRequest::TYPES[$leave->type] ?? 'Pengajuan',
                 'off' => $holiday !== null ? 'Libur: '.$holiday->name : 'Libur',
                 'pending' => 'Belum absen',
+                'before' => 'Belum mulai absen',
                 'none' => 'Tidak ada catatan',
                 default => AttendanceRecord::STATUS_LABELS[$state] ?? $state,
             };

@@ -1,13 +1,14 @@
 import { usePage } from "@inertiajs/react";
-import { Check, Clock, FileText, Minus, X } from "lucide-react";
+import { Check, Clock, FileSpreadsheet, FileText, Minus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type {
+    ExcelExportMeta,
     MonthStat,
     RecapData,
     RecapDay,
     RecordView,
 } from "@/components/attendance/types";
-import { SectionCard } from "@/components/ui";
+import { SectionCard, btn } from "@/components/ui";
 
 const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"] as const;
 const MONTH_NAMES = [
@@ -101,6 +102,7 @@ export function MonthCalendarCard({
     stats,
     history,
     todayDate,
+    excelExport,
     onPhoto,
     className = "",
 }: {
@@ -108,6 +110,7 @@ export function MonthCalendarCard({
     stats: MonthStat | null;
     history: RecordView[];
     todayDate: string;
+    excelExport?: ExcelExportMeta;
     onPhoto: (src: string) => void;
     className?: string;
 }) {
@@ -283,9 +286,24 @@ export function MonthCalendarCard({
             title="Bulan ini"
             className={`flex h-full flex-col ${className}`}
             action={
-                <span className="text-[13px] font-medium text-text-muted">
-                    {monthLabel}
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-[13px] font-medium text-text-muted">
+                        {monthLabel}
+                    </span>
+                    {excelExport?.enabled && (
+                        <a
+                            href={`/absensi/ekspor-excel?bulan=${month}`}
+                            title={`Unduh rekap Excel absensi Anda (${excelExport.period_label})`}
+                            className={`${btn.secondary} h-8 min-h-0 px-2.5 text-[13px]`}
+                        >
+                            <FileSpreadsheet
+                                className="h-3.5 w-3.5"
+                                aria-hidden
+                            />
+                            Unduh Excel
+                        </a>
+                    )}
+                </div>
             }
         >
             <div className="grid flex-1 gap-6 sm:grid-cols-12">

@@ -3,19 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Models\AttendanceCheckoutRequest;
 use App\Models\AttendanceHoliday;
 use App\Models\AttendanceLocation;
 use App\Models\AttendancePet;
+use App\Models\AttendanceProfile;
 use App\Models\AttendanceRecord;
 use App\Models\AttendanceRequest;
 use App\Models\AttendanceWarning;
 use App\Models\User;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\Attendance\AttendanceException;
+use App\Services\Attendance\AttendanceExcelExportService;
 use App\Services\Attendance\AttendanceInsightService;
 use App\Services\Attendance\AttendanceLiveService;
 use App\Services\Attendance\AttendancePetService;
 use App\Services\Attendance\AttendancePhotoAiService;
+use App\Services\Attendance\AttendanceSecurityService;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\AttendanceSettings;
 use App\Services\Attendance\AttendanceStoryService;
@@ -24,6 +28,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -49,6 +54,7 @@ class AttendanceController extends Controller
         private readonly AttendanceLiveService $live,
         private readonly AttendanceStoryService $story,
         private readonly AttendancePetService $pet,
+        private readonly AttendanceExcelExportService $excel,
     ) {}
 
     public function index(Request $request): Response
@@ -117,12 +123,15 @@ class AttendanceController extends Controller
             'source' => ['nullable', 'in:android,browser'],
             'mode' => ['nullable', 'in:office,field,wfh'],
             'reason' => ['nullable', 'string', 'max:300'],
+            'device' => ['nullable', 'string', 'max:64'],
         ], [
             'photo.required' => 'Foto absen wajib diambil dari kamera.',
             'photo.mimes' => 'Foto harus berupa gambar JPG, PNG, atau WEBP.',
             'photo.max' => 'Foto terlalu besar. Coba ambil ulang.',
         ]);
 
+        $data['in_app'] = str_contains((string) $request->userAgent(), 'JunsoNotAndroid/');
+        $data['device_label'] = AttendanceSecurityService::deviceLabel($request->userAgent(), $data['in_app'] ? 'android' : (string) ($data['source'] ?? 'browser'));
         try {
             $record = $this->attendance->checkIn($request->user(), $data, $request->file('photo'), $request->ip());
         } catch (AttendanceException $e) {
@@ -163,7 +172,97 @@ class AttendanceController extends Controller
             default => '',
         };
 
+        if ($record->mode === 'office' && $record->check_out_zone === 'out') {
+            $extra .= ' Lokasi pulang di luar zona kantor, Owner sudah diberi tahu.';
+        }
+
         return response()->json(['message' => 'Absen pulang tersimpan pukul '.$view['check_out'].' WIB.'.$extra, 'record' => $view, 'live' => false]);
+    }
+
+    /** Tantangan gerakan acak untuk foto absen masuk, diambil setiap kali kamera dibuka. */
+    public function challenge(Request $request): JsonResponse
+    {
+        abort_unless($this->attendance->isSubject($request->user()), 403);
+
+        return response()->json(['text' => $this->security()->issueChallenge($request->user())]);
+    }
+
+    /** Karyawan mengajukan jam pulang untuk hari yang lupa absen pulang. */
+    public function storeCheckoutFix(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'record_id' => ['required', 'integer'],
+            'check_out' => ['required', 'date_format:H:i'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'check_out.required' => 'Isi jam pulang.',
+            'check_out.date_format' => 'Jam pulang tidak valid.',
+            'reason.min' => 'Tulis alasan minimal 5 huruf.',
+        ]);
+        try {
+            $this->security()->submitCheckoutFix($request->user(), (int) $data['record_id'], $data['check_out'], $data['reason']);
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Pengajuan jam pulang terkirim ke Owner.');
+    }
+
+    public function decideCheckoutFix(Request $request, AttendanceCheckoutRequest $checkoutRequest): RedirectResponse
+    {
+        abort_unless($this->attendance->canDecideRequest($request->user()), 403, 'Pengajuan jam pulang hanya bisa diputuskan Owner.');
+        $data = $request->validate(['decision' => ['required', 'in:approve,reject'], 'note' => ['nullable', 'string', 'max:500']]);
+        try {
+            $this->security()->decideCheckoutFix($checkoutRequest, $data['decision'], $request->user(), $data['note'] ?? null);
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $data['decision'] === 'approve' ? 'Jam pulang disetujui dan tersimpan.' : 'Pengajuan jam pulang ditolak.');
+    }
+
+    /** Dari satu absen: daftarkan HP-nya sebagai HP absen, atau jadikan fotonya foto acuan wajah. Owner dan Administrator. */
+    public function recordSecurity(Request $request, AttendanceRecord $record): RedirectResponse
+    {
+        abort_unless($this->canSecure($request->user()), 403, 'Hanya Owner atau Administrator.');
+        $data = $request->validate(['action' => ['required', 'in:register_device,set_face']]);
+        try {
+            if ($data['action'] === 'register_device') {
+                $this->security()->registerDeviceFromRecord($record, $request->user());
+            } else {
+                $this->security()->setFaceFromRecord($record, $request->user());
+            }
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $data['action'] === 'register_device' ? 'HP ini sekarang menjadi HP absen '.$record->user?->name.'.' : 'Foto ini sekarang menjadi foto acuan wajah '.$record->user?->name.'.');
+    }
+
+    /** Reset HP absen atau hapus foto acuan wajah satu karyawan. Owner dan Administrator. */
+    public function userSecurity(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($this->canSecure($request->user()), 403, 'Hanya Owner atau Administrator.');
+        $data = $request->validate(['action' => ['required', 'in:reset_device,clear_face']]);
+        try {
+            if ($data['action'] === 'reset_device') {
+                $this->security()->resetDevice($user, $request->user());
+            } else {
+                $this->security()->clearFace($user, $request->user());
+            }
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $data['action'] === 'reset_device' ? 'HP absen '.$user->name.' direset. HP yang dipakai absen berikutnya otomatis terdaftar.' : 'Foto acuan wajah '.$user->name.' dihapus.');
+    }
+
+    /** Foto acuan wajah: pemiliknya, Owner, dan reviewer. */
+    public function facePhoto(Request $request, User $user): BinaryFileResponse
+    {
+        abort_unless((int) $user->id === (int) $request->user()->id || $this->attendance->canReview($request->user()), 403);
+
+        return $this->file($this->security()->facePath($user));
     }
 
     public function storeRequest(Request $request): RedirectResponse
@@ -365,6 +464,60 @@ class AttendanceController extends Controller
         }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /**
+     * Ekspor Excel (.xlsx) 3 sheet mengikuti format payroll perusahaan (ABSEN, REKAP ABSEN, MASTER DATA).
+     * - Admin (canManage) selalu bisa mengunduh untuk pratinjau sebelum memunculkan ke Owner/Karyawan.
+     * - Owner hanya bisa mengunduh bila Admin sudah mengaktifkan "Munculkan Ekspor Excel di Owner".
+     * - Karyawan hanya bisa mengunduh data dirinya sendiri bila Admin sudah mengaktifkan "Munculkan Ekspor Excel di Karyawan".
+     */
+    public function exportExcel(Request $request): BinaryFileResponse
+    {
+        $viewer = $request->user();
+        $canManage = $this->attendance->canManage($viewer);
+        $canReview = $this->attendance->canReview($viewer);
+        $isSubject = $this->attendance->isSubject($viewer);
+        $cfg = $this->settings->all();
+
+        $singleUser = null;
+        if ($canManage) {
+            $userId = $request->integer('user') ?: null;
+            if ($userId !== null) {
+                $target = User::query()->findOrFail($userId);
+                $users = [$target];
+                $singleUser = $target;
+            } else {
+                $users = $this->attendance->subjects()->all();
+            }
+        } elseif ($canReview) {
+            abort_unless((bool) ($cfg['excel_export_owner'] ?? false), 403, 'Ekspor Excel belum dimunculkan oleh Administrator di Kontrol Absensi.');
+            $userId = $request->integer('user') ?: null;
+            if ($userId !== null) {
+                $target = User::query()->findOrFail($userId);
+                $users = [$target];
+                $singleUser = $target;
+            } else {
+                $users = $this->attendance->subjects()->all();
+            }
+        } elseif ($isSubject) {
+            abort_unless((bool) ($cfg['excel_export_employee'] ?? false), 403, 'Ekspor Excel belum dimunculkan oleh Administrator di Kontrol Absensi.');
+            $users = [$viewer];
+            $singleUser = $viewer;
+        } else {
+            abort(403);
+        }
+
+        $month = $this->monthParam($request);
+        $mode = $request->query('mode') === 'month' ? 'month' : 'cutoff';
+        $period = $this->excel->resolvePeriod(
+            $month,
+            is_string($request->query('dari')) ? (string) $request->query('dari') : null,
+            is_string($request->query('sampai')) ? (string) $request->query('sampai') : null,
+            $mode,
+        );
+
+        return $this->excel->download($users, $period['from'], $period['to'], $singleUser);
+    }
+
     public function insight(Request $request): JsonResponse
     {
         abort_unless($this->attendance->canReview($request->user()), 403);
@@ -495,6 +648,20 @@ class AttendanceController extends Controller
             'ai_strict' => ['boolean'],
             'photo_match_min' => ['nullable', 'integer', 'min:50', 'max:100'],
             'gamification_enabled' => ['boolean'],
+            'device_lock' => ['boolean'],
+            'face_match' => ['boolean'],
+            'liveness_challenge' => ['boolean'],
+            'mock_action' => ['nullable', 'in:reject,review'],
+            'require_app' => ['boolean'],
+            'out_zone_alert_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
+            'gps_off_alert_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
+            'field_monthly_limit' => ['nullable', 'integer', 'min:0', 'max:31'],
+            'excel_export_owner' => ['boolean'],
+            'excel_export_employee' => ['boolean'],
+            'excel_cutoff_start_day' => ['nullable', 'integer', 'min:1', 'max:28'],
+            'excel_cutoff_end_day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'fine_late_per_hour' => ['nullable', 'integer', 'min:0', 'max:5000000'],
+            'fine_absent_per_day' => ['nullable', 'integer', 'min:0', 'max:5000000'],
         ], [
             'end_time.after' => 'Jam pulang harus setelah jam masuk.',
             'ai_review_score.lt' => 'Batas Perlu Review harus lebih kecil dari batas Lolos Otomatis.',
@@ -570,6 +737,8 @@ class AttendanceController extends Controller
             'required' => ['nullable', 'in:default,yes,no'],
             'start' => ['nullable', 'date_format:H:i'],
             'end' => ['nullable', 'date_format:H:i'],
+            'fine_late_per_hour' => ['nullable', 'integer', 'min:0', 'max:5000000'],
+            'fine_absent_per_day' => ['nullable', 'integer', 'min:0', 'max:5000000'],
         ]);
         $target = User::query()->findOrFail($data['user_id']);
         if ($target->userRole() === UserRole::Administrator) {
@@ -583,9 +752,16 @@ class AttendanceController extends Controller
             'no' => false,
             default => null,
         };
-        $this->settings->saveOverride((int) $target->id, $required, $data['start'] ?? null, $data['end'] ?? null);
+        $this->settings->saveOverride(
+            (int) $target->id,
+            $required,
+            $data['start'] ?? null,
+            $data['end'] ?? null,
+            isset($data['fine_late_per_hour']) ? (int) $data['fine_late_per_hour'] : null,
+            isset($data['fine_absent_per_day']) ? (int) $data['fine_absent_per_day'] : null,
+        );
 
-        return back()->with('success', 'Jadwal khusus '.$target->name.' disimpan.');
+        return back()->with('success', 'Jadwal dan denda khusus '.$target->name.' disimpan.');
     }
 
     public function manual(Request $request): RedirectResponse
@@ -648,6 +824,9 @@ class AttendanceController extends Controller
             'late_warning_limit' => $s['late_warning_limit'],
             'live_tracking' => $s['live_tracking'],
             'gamification_enabled' => $s['gamification_enabled'],
+            'liveness_challenge' => $s['liveness_challenge'],
+            'require_app' => $s['require_app'],
+            'field_monthly_limit' => $s['field_monthly_limit'],
             'locations' => AttendanceLocation::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AttendanceLocation $l): array => ['id' => $l->id, 'name' => $l->name, 'lat' => $l->latitude, 'lng' => $l->longitude, 'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'alt_texts' => $l->altParts(), 'alt_min' => $l->altMin(), 'address' => $l->address])->all(),
         ];
@@ -685,6 +864,8 @@ class AttendanceController extends Controller
             'history' => $history->map(fn (AttendanceRecord $r): array => $this->recordView($r, false))->all(),
             'requests' => AttendanceRequest::query()->where('user_id', $user->id)->latest()->limit(20)->get()
                 ->map(fn (AttendanceRequest $r): array => $this->requestView($r))->all(),
+            'checkout_fixes' => $this->security()->checkoutCandidates($user),
+            'excel_export' => $this->excelMeta($month, $user, isEmployeeView: true),
         ];
     }
 
@@ -753,6 +934,9 @@ class AttendanceController extends Controller
                 ->map(fn (AttendanceWarning $w): array => $this->warningView($w))->all(),
             'leaderboard' => $this->pet->enabled() ? $this->pet->leaderboard($month) : [],
             'focus_user' => $request->integer('karyawan') ?: null,
+            'checkout_fixes' => $this->security()->pendingCheckoutFixes(),
+            'can_secure' => $this->canSecure($request->user()),
+            'excel_export' => $this->excelMeta($month, $request->user(), isEmployeeView: false),
         ];
     }
 
@@ -816,12 +1000,41 @@ class AttendanceController extends Controller
                 },
                 'start' => $overrides[$u->id]['start'] ?? null,
                 'end' => $overrides[$u->id]['end'] ?? null,
+                'fine_late_per_hour' => $overrides[$u->id]['fine_late_per_hour'] ?? null,
+                'fine_absent_per_day' => $overrides[$u->id]['fine_absent_per_day'] ?? null,
             ])->all(),
+            'excel_period' => $this->excelMeta($this->attendance->today()->startOfMonth(), $request->user(), isEmployeeView: false),
+            'security' => $this->securityPeople($people),
             'disk_bytes' => $this->attendance->diskUsageBytes(),
             'ai_available' => $this->photoAi->available(),
             'my_ip' => $request->ip(),
             'retention_choices' => AttendanceSettings::RETENTION_CHOICES,
             'statuses' => AttendanceRecord::STATUS_LABELS,
+        ];
+    }
+
+    /**
+     * Metadata tombol & periode Ekspor Excel sesuai kontrol Admin.
+     *
+     * @return array{enabled: bool, owner_enabled: bool, employee_enabled: bool, period_label: string, from: string, to: string}
+     */
+    private function excelMeta(Carbon $month, User $viewer, bool $isEmployeeView): array
+    {
+        $cfg = $this->settings->all();
+        $ownerEnabled = (bool) ($cfg['excel_export_owner'] ?? false);
+        $employeeEnabled = (bool) ($cfg['excel_export_employee'] ?? false);
+        $canManage = $this->attendance->canManage($viewer);
+        $period = $this->excel->resolvePeriod($month);
+
+        return [
+            'enabled' => $isEmployeeView
+                ? $employeeEnabled
+                : ($canManage || $ownerEnabled),
+            'owner_enabled' => $ownerEnabled,
+            'employee_enabled' => $employeeEnabled,
+            'period_label' => $period['label'],
+            'from' => $period['from']->toDateString(),
+            'to' => $period['to']->toDateString(),
         ];
     }
 
@@ -881,6 +1094,18 @@ class AttendanceController extends Controller
                 'accuracy' => $r->live_accuracy_m, 'at' => $r->live_at->copy()->setTimezone($tz)->format('H.i'),
             ] : null,
             'failed_attempts' => (int) (($r->ai_raw_json ?? [])['failed_attempts'] ?? 0),
+            'device_state' => ($r->ai_raw_json ?? [])['device_state'] ?? null,
+            'device_label' => ($r->ai_raw_json ?? [])['device_label'] ?? null,
+            'has_device' => $withUser && strlen((string) $r->check_in_device) === 64,
+            'device_registered' => isset(($r->ai_raw_json ?? [])['device_registered_at']),
+            'face_set' => isset(($r->ai_raw_json ?? [])['face_reference_set_at']),
+            'face_same' => ($r->ai_raw_json ?? [])['face_same'] ?? null,
+            'challenge' => ($r->ai_raw_json ?? [])['challenge'] ?? null,
+            'gesture_done' => ($r->ai_raw_json ?? [])['gesture_done'] ?? null,
+            'checkout_zone' => $r->check_out_zone,
+            'checkout_distance' => $r->check_out_distance_m,
+            'out_zone_minutes' => (int) $r->out_zone_minutes,
+            'gps_off_minutes' => (int) $r->gps_off_minutes,
             'review_status' => $r->review_status,
             'review_reasons' => $r->review_reasons ?? [],
             'review_note' => $r->review_note,
@@ -914,6 +1139,42 @@ class AttendanceController extends Controller
     }
 
     // ---------------------------------------------------------------- bantuan
+
+    private function security(): AttendanceSecurityService
+    {
+        return app(AttendanceSecurityService::class);
+    }
+
+    /** Owner dan pengatur absensi boleh mengganti HP absen dan foto acuan wajah karyawan. */
+    private function canSecure(User $user): bool
+    {
+        return $this->attendance->canDecideRequest($user) || $this->attendance->canManage($user);
+    }
+
+    /**
+     * @param  Collection<int, User>  $people
+     * @return list<array<string, mixed>>
+     */
+    private function securityPeople($people): array
+    {
+        $profiles = AttendanceProfile::query()->whereIn('user_id', $people->pluck('id'))->get()->keyBy('user_id');
+        $tz = AttendanceService::TZ;
+
+        return $people->filter(fn (User $u): bool => $this->attendance->isSubject($u))->map(function (User $u) use ($profiles, $tz): array {
+            /** @var AttendanceProfile|null $p */
+            $p = $profiles->get($u->id);
+            $face = $p?->face_photo_path !== null && Storage::disk('local')->exists((string) $p->face_photo_path);
+
+            return [
+                'id' => (int) $u->id,
+                'name' => (string) $u->name,
+                'device_label' => $p?->device_hash !== null ? ($p->device_label ?: 'HP terdaftar') : null,
+                'device_at' => $p?->device_set_at?->copy()->setTimezone($tz)->translatedFormat('d M Y'),
+                'face_url' => $face ? route('attendance.face', $u).'?v='.substr(md5((string) $p->face_photo_path), 0, 8) : null,
+                'face_at' => $face ? $p->face_set_at?->copy()->setTimezone($tz)->translatedFormat('d M Y') : null,
+            ];
+        })->values()->all();
+    }
 
     private function authorizeManage(Request $request): void
     {

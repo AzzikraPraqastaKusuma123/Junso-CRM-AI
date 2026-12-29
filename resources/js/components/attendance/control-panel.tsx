@@ -2,7 +2,9 @@ import { Link, router, useForm } from "@inertiajs/react";
 import {
     Camera,
     Crosshair,
+    Download,
     ExternalLink,
+    FileSpreadsheet,
     ImageUp,
     LoaderCircle,
     Plus,
@@ -12,6 +14,10 @@ import {
 import { useState } from "react";
 import { CameraCapture } from "@/components/attendance/camera-capture";
 import { ReferenceManager } from "@/components/attendance/reference-manager";
+import {
+    AntiFraudSettings,
+    SecurityPeopleCard,
+} from "@/components/attendance/security-cards";
 import type { ControlData } from "@/components/attendance/types";
 import { ZoneMap } from "@/components/attendance/zone-map";
 import { field, label } from "@/components/agents/agent-shell";
@@ -573,6 +579,11 @@ export function ControlPanel({ control }: { control: ControlData }) {
     const [editing, setEditing] = useState<number | "new" | null>(
         control.locations.length === 0 ? "new" : null,
     );
+    const [excelFrom, setExcelFrom] = useState(
+        control.excel_period?.from ?? "",
+    );
+    const [excelTo, setExcelTo] = useState(control.excel_period?.to ?? "");
+    const [excelUserId, setExcelUserId] = useState("");
     const settings = useForm({ ...control.settings });
     const holiday = useForm({ holiday_date: "", name: "" });
     const manual = useForm({
@@ -995,6 +1006,13 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     </div>
                 </SectionCard>
 
+                <AntiFraudSettings
+                    s={s}
+                    onChange={(patch) =>
+                        settings.setData({ ...settings.data, ...patch })
+                    }
+                />
+
                 <SectionCard
                     title="Verifikasi foto AI"
                     subtitle={
@@ -1250,6 +1268,197 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     </div>
                 </SectionCard>
 
+                <SectionCard
+                    title="Ekspor Excel Absensi (Format Payroll)"
+                    subtitle="Menghasilkan file Excel (.xlsx) 3 sheet: ABSEN (rekap denda keterlambatan dan rekap izin/sakit/alpha), REKAP ABSEN (per karyawan dengan subtotal), dan MASTER DATA (log C/In dan C/Out). Bawaan tersembunyi di Owner dan Karyawan sampai dimunculkan dari sini."
+                >
+                    <div className="space-y-3">
+                        <Toggle
+                            checked={Boolean(s.excel_export_owner)}
+                            onChange={(v) => set("excel_export_owner", v)}
+                            title="Munculkan Ekspor Excel di halaman Owner"
+                            hint="Bila dimatikan, tombol Ekspor Excel tidak muncul dan diblokir untuk Owner. Admin tetap dapat mengunduh pratinjau di bawah."
+                        />
+                        <Toggle
+                            checked={Boolean(s.excel_export_employee)}
+                            onChange={(v) => set("excel_export_employee", v)}
+                            title="Munculkan Ekspor Excel di halaman Karyawan"
+                            hint="Bila dimatikan, tombol Unduh Excel tidak muncul di halaman Absen Saya. Bila dinyalakan, karyawan hanya bisa mengunduh rekap absensi miliknya sendiri."
+                        />
+                    </div>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label className={label} htmlFor="set-cut-start">
+                                Tanggal awal periode
+                            </label>
+                            <input
+                                id="set-cut-start"
+                                type="number"
+                                min={1}
+                                max={28}
+                                className={field}
+                                value={s.excel_cutoff_start_day}
+                                onChange={(e) =>
+                                    set(
+                                        "excel_cutoff_start_day",
+                                        Number(e.target.value),
+                                    )
+                                }
+                            />
+                        </div>
+                        <div>
+                            <label className={label} htmlFor="set-cut-end">
+                                Tanggal akhir periode
+                            </label>
+                            <input
+                                id="set-cut-end"
+                                type="number"
+                                min={1}
+                                max={31}
+                                className={field}
+                                value={s.excel_cutoff_end_day}
+                                onChange={(e) =>
+                                    set(
+                                        "excel_cutoff_end_day",
+                                        Number(e.target.value),
+                                    )
+                                }
+                            />
+                        </div>
+                        <div>
+                            <label className={label} htmlFor="set-fine-late">
+                                Denda telat / jam (Rp)
+                            </label>
+                            <input
+                                id="set-fine-late"
+                                type="number"
+                                min={0}
+                                step={1000}
+                                className={field}
+                                value={s.fine_late_per_hour}
+                                onChange={(e) =>
+                                    set(
+                                        "fine_late_per_hour",
+                                        Number(e.target.value),
+                                    )
+                                }
+                            />
+                        </div>
+                        <div>
+                            <label className={label} htmlFor="set-fine-absent">
+                                Denda tidak absen / Alpha (Rp)
+                            </label>
+                            <input
+                                id="set-fine-absent"
+                                type="number"
+                                min={0}
+                                step={1000}
+                                className={field}
+                                value={s.fine_absent_per_day}
+                                onChange={(e) =>
+                                    set(
+                                        "fine_absent_per_day",
+                                        Number(e.target.value),
+                                    )
+                                }
+                            />
+                        </div>
+                    </div>
+                    <p className="mt-2 text-[12px] leading-relaxed text-text-muted">
+                        Bawaan cut-off 26 sampai 25: bulan Desember mencakup 26
+                        Nov s/d 25 Des. Menit telat dibulatkan ke atas per jam
+                        (-1 jam, -2 jam, dst.). Tarif khusus per karyawan bisa
+                        diisi di daftar jadwal khusus di bawah.
+                    </p>
+
+                    <div className="mt-4 rounded-[10px] border border-border-subtle bg-surface-muted/40 p-3.5">
+                        <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-text-primary">
+                            <FileSpreadsheet
+                                className="h-4 w-4 text-navy"
+                                aria-hidden
+                            />
+                            Pratinjau dan Unduh Excel Admin
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+                            <div>
+                                <label
+                                    className={label}
+                                    htmlFor="admin-xlsx-from"
+                                >
+                                    Dari tanggal
+                                </label>
+                                <input
+                                    id="admin-xlsx-from"
+                                    type="date"
+                                    className={`${field} w-auto`}
+                                    value={excelFrom}
+                                    onChange={(e) =>
+                                        setExcelFrom(e.target.value)
+                                    }
+                                />
+                            </div>
+                            <div>
+                                <label
+                                    className={label}
+                                    htmlFor="admin-xlsx-to"
+                                >
+                                    Sampai tanggal
+                                </label>
+                                <input
+                                    id="admin-xlsx-to"
+                                    type="date"
+                                    className={`${field} w-auto`}
+                                    value={excelTo}
+                                    onChange={(e) => setExcelTo(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <label
+                                    className={label}
+                                    htmlFor="admin-xlsx-user"
+                                >
+                                    Karyawan
+                                </label>
+                                <select
+                                    id="admin-xlsx-user"
+                                    className={`${field} w-auto`}
+                                    value={excelUserId}
+                                    onChange={(e) =>
+                                        setExcelUserId(e.target.value)
+                                    }
+                                >
+                                    <option value="">Semua karyawan</option>
+                                    {control.people
+                                        .filter((p) => p.subject)
+                                        .map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+                            <a
+                                href={`/absensi/ekspor-excel?${new URLSearchParams(
+                                    {
+                                        ...(excelFrom
+                                            ? { dari: excelFrom }
+                                            : {}),
+                                        ...(excelTo ? { sampai: excelTo } : {}),
+                                        ...(excelUserId
+                                            ? { user: excelUserId }
+                                            : {}),
+                                    },
+                                ).toString()}`}
+                                className={btn.secondary}
+                            >
+                                <Download className="h-4 w-4" /> Unduh Excel
+                                (.xlsx)
+                            </a>
+                        </div>
+                    </div>
+                </SectionCard>
+
                 <div className="sticky bottom-3 z-10 flex justify-end">
                     <button
                         type="submit"
@@ -1342,8 +1551,8 @@ export function ControlPanel({ control }: { control: ControlData }) {
             </SectionCard>
 
             <SectionCard
-                title="Siapa wajib absen dan jadwal khusus"
-                subtitle="Bawaan: semua Karyawan wajib absen, Owner tidak. Jam khusus untuk shift seperti host LIVE siang atau malam."
+                title="Siapa wajib absen, jadwal, dan denda khusus"
+                subtitle="Bawaan: semua Karyawan wajib absen, Owner tidak. Jam khusus untuk shift dan tarif denda khusus per karyawan bila berbeda dari tarif bawaan."
             >
                 <ul className="divide-y divide-border-subtle">
                     {control.people.map((p) => (
@@ -1351,6 +1560,8 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     ))}
                 </ul>
             </SectionCard>
+
+            <SecurityPeopleCard people={control.security ?? []} />
 
             <SectionCard
                 title="Koreksi manual"
@@ -1508,10 +1719,20 @@ function OverrideRow({ person }: { person: ControlData["people"][number] }) {
         required: person.required,
         start: person.start ?? "",
         end: person.end ?? "",
+        fine_late_per_hour:
+            person.fine_late_per_hour !== null &&
+            person.fine_late_per_hour !== undefined
+                ? String(person.fine_late_per_hour)
+                : "",
+        fine_absent_per_day:
+            person.fine_absent_per_day !== null &&
+            person.fine_absent_per_day !== undefined
+                ? String(person.fine_absent_per_day)
+                : "",
     });
     return (
         <li className="flex flex-col gap-2 py-3 lg:flex-row lg:items-center">
-            <div className="min-w-0 lg:w-56">
+            <div className="min-w-0 lg:w-52">
                 <p className="text-[13.5px] font-medium text-text-primary">
                     {person.name}
                 </p>
@@ -1528,6 +1749,14 @@ function OverrideRow({ person }: { person: ControlData["people"][number] }) {
                         ...d,
                         start: d.start || null,
                         end: d.end || null,
+                        fine_late_per_hour:
+                            d.fine_late_per_hour.trim() === ""
+                                ? null
+                                : Number(d.fine_late_per_hour),
+                        fine_absent_per_day:
+                            d.fine_absent_per_day.trim() === ""
+                                ? null
+                                : Number(d.fine_absent_per_day),
                     }));
                     form.post("/absensi/kontrol/jadwal-khusus", {
                         preserveScroll: true,
@@ -1563,6 +1792,30 @@ function OverrideRow({ person }: { person: ControlData["people"][number] }) {
                     className={`${field} w-auto`}
                     value={form.data.end}
                     onChange={(e) => form.setData("end", e.target.value)}
+                />
+                <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="Denda/jam (Rp)"
+                    aria-label={`Denda telat per jam khusus ${person.name}`}
+                    className={`${field} w-36`}
+                    value={form.data.fine_late_per_hour}
+                    onChange={(e) =>
+                        form.setData("fine_late_per_hour", e.target.value)
+                    }
+                />
+                <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="Denda alpha (Rp)"
+                    aria-label={`Denda tidak absen khusus ${person.name}`}
+                    className={`${field} w-36`}
+                    value={form.data.fine_absent_per_day}
+                    onChange={(e) =>
+                        form.setData("fine_absent_per_day", e.target.value)
+                    }
                 />
                 <button
                     type="submit"

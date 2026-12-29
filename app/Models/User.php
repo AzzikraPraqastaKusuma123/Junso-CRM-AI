@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable(['name', 'email', 'password', 'role', 'avatar_path', 'avatar_preset', 'is_active', 'last_login_at', 'last_login_ip', 'password_changed_at', 'activity_seen_id'])]
 #[Hidden(['password', 'remember_token'])]
@@ -143,6 +144,10 @@ class User extends Authenticatable
     public function avatarUrl(): ?string
     {
         if (! is_string($this->avatar_path) || $this->avatar_path === '') {
+            return null;
+        }
+
+        if (! Storage::disk('local')->exists($this->avatar_path)) {
             return null;
         }
 

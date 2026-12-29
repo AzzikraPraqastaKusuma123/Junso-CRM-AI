@@ -1311,7 +1311,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 >
                     <span className="relative inline-flex shrink-0">
                         <RolePersonAvatar
-                            variant={role === "owner" ? "owner" : "karyawan"}
+                            variant={
+                                role === "owner"
+                                    ? "owner"
+                                    : role === "administrator"
+                                      ? "admin"
+                                      : "karyawan"
+                            }
                             avatarUrl={user?.avatar_url}
                             preset={avatarPreset}
                             size="sm"
@@ -1919,7 +1925,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         variant={
                                             role === "owner"
                                                 ? "owner"
-                                                : "karyawan"
+                                                : role === "administrator"
+                                                  ? "admin"
+                                                  : "karyawan"
                                         }
                                         avatarUrl={user?.avatar_url}
                                         preset={avatarPreset}

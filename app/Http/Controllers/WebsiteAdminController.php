@@ -290,12 +290,15 @@ class WebsiteAdminController extends Controller
 
     public function updateSettings(Request $request): RedirectResponse
     {
-        $data = $request->validate([
+        $request->validate([
             'settings' => ['required', 'array'],
             'settings.bank_accounts' => ['nullable', 'array', 'max:10'],
         ]);
+        // validated() hanya membawa kunci yang punya aturan, jadi isian lain seperti nomor telepon toko ikut hilang.
+        // Seluruh isian pengaturan diteruskan; aturan di atas tetap menjaga bentuk rekening bank.
+        $settings = (array) $request->input('settings', []);
 
-        return $this->act($request, '/settings', $data['settings'], 'Mengubah pengaturan toko junso.id');
+        return $this->act($request, '/settings', $settings, 'Mengubah pengaturan toko junso.id');
     }
 
     public function updateBranding(Request $request): RedirectResponse

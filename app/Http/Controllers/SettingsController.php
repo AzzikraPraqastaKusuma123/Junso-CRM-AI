@@ -21,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,11 +41,15 @@ class SettingsController extends Controller
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
         $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
 
+        $assistantAvatar = (string) ($display['settings']['assistant_avatar_path'] ?? '');
+
         return Inertia::render('settings/index', [
             'settings' => $display['settings'],
             'secretsSet' => $display['secrets_set'],
             'assistant' => [
-                'avatar_url' => $display['settings']['assistant_avatar_path'] !== '' ? route('assistant.avatar', ['v' => crc32((string) $display['settings']['assistant_avatar_path'])]) : null,
+                'avatar_url' => $assistantAvatar !== '' && Storage::disk('local')->exists($assistantAvatar)
+                    ? route('assistant.avatar', ['v' => crc32($assistantAvatar)])
+                    : null,
             ],
             'webOverview' => $sync->getWebBridgeOverview(),
             'tiktokContent' => $tiktokContent->status(),

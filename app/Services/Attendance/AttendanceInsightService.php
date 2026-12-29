@@ -84,6 +84,12 @@ class AttendanceInsightService
 
                 return $diff >= 0 && $diff <= 120;
             })->count();
+            // Izin atau sakit yang menempel hari libur, misalnya Senin setelah Minggu atau Sabtu sebelum Minggu.
+            $leavePattern = $list->whereIn('status', [AttendanceRecord::EXCUSED, AttendanceRecord::SICK])->filter(function (AttendanceRecord $r): bool {
+                $d = Carbon::parse($r->attendance_date->toDateString(), AttendanceService::TZ);
+
+                return ! $this->attendance->isWorkday($d->copy()->subDay()) || ! $this->attendance->isWorkday($d->copy()->addDay());
+            })->count();
             $aiFails = (int) $list->sum(fn (AttendanceRecord $r): int => (int) (($r->ai_raw_json ?? [])['failed_attempts'] ?? 0))
                 + $list->whereIn('ai_status', ['rejected', 'needs_review'])->count();
 
@@ -129,6 +135,9 @@ class AttendanceInsightService
                 'ai_flags' => $aiFails,
                 'pending_review' => $list->where('review_status', 'pending')->count(),
                 'overtime_minutes' => (int) $list->sum('overtime_minutes'),
+                'out_zone_minutes' => (int) $list->sum('out_zone_minutes'),
+                'gps_off_minutes' => (int) $list->sum('gps_off_minutes'),
+                'leave_pattern' => $leavePattern,
                 'streak' => $streak,
                 'score' => $score,
             ];
@@ -174,6 +183,15 @@ class AttendanceInsightService
             if ($row['absent'] >= 2) {
                 $anomalies[] = "{$row['name']} {$row['absent']} kali Alpha bulan ini.";
             }
+            if (($row['leave_pattern'] ?? 0) >= 2) {
+                $anomalies[] = "{$row['name']} {$row['leave_pattern']} kali izin atau sakit di hari yang menempel libur, seperti Senin atau Sabtu.";
+            }
+            if (($row['out_zone_minutes'] ?? 0) >= 120) {
+                $anomalies[] = "{$row['name']} total ".self::duration((int) $row['out_zone_minutes']).' di luar zona kantor saat jam kerja bulan ini.';
+            }
+            if (($row['gps_off_minutes'] ?? 0) >= 60) {
+                $anomalies[] = "{$row['name']} total ".self::duration((int) $row['gps_off_minutes']).' lokasi tidak terkirim saat jam kerja bulan ini.';
+            }
         }
         usort($trends, fn (array $a, array $b): int => $a['change'] <=> $b['change']);
 
@@ -202,8 +220,8 @@ class AttendanceInsightService
         $stats = $this->monthStats($month);
         $patterns = $this->patterns($month);
         $lines = array_map(fn (array $r): string => sprintf(
-            '%s: skor %s, tepat waktu %d, terlambat %d (rata-rata %d menit), alpha %d, izin/sakit/cuti %d, lupa pulang %d, absen mepet %d, foto bermasalah %d, beruntun tepat waktu %d hari',
-            $r['name'], $r['score'] ?? 'belum ada', $r['on_time'], $r['late'], $r['avg_late_minutes'], $r['absent'], $r['off'], $r['missing_checkout'], $r['near_deadline'], $r['ai_flags'], $r['streak'],
+            '%s: skor %s, tepat waktu %d, terlambat %d (rata-rata %d menit), alpha %d, izin/sakit/cuti %d, izin atau sakit menempel libur %d, lupa pulang %d, absen mepet %d, foto bermasalah %d, di luar zona %d menit, lokasi mati %d menit, beruntun tepat waktu %d hari',
+            $r['name'], $r['score'] ?? 'belum ada', $r['on_time'], $r['late'], $r['avg_late_minutes'], $r['absent'], $r['off'], $r['leave_pattern'] ?? 0, $r['missing_checkout'], $r['near_deadline'], $r['ai_flags'], $r['out_zone_minutes'] ?? 0, $r['gps_off_minutes'] ?? 0, $r['streak'],
         ), $stats);
         $weekday = implode(', ', array_map(fn (array $w): string => $w['day'].' '.$w['count'], $patterns['weekday_late']));
         $trend = implode(', ', array_map(fn (array $t): string => "{$t['name']} {$t['before']} ke {$t['score']}", $patterns['trends']));
@@ -243,7 +261,16 @@ class AttendanceInsightService
         return [
             'user_id' => (int) $u->id, 'name' => (string) $u->name, 'workdays' => 0, 'expected' => 0, 'on_time' => 0, 'late' => 0, 'field' => 0,
             'off' => 0, 'absent' => 0, 'avg_late_minutes' => 0, 'total_late_minutes' => 0, 'missing_checkout' => 0, 'near_deadline' => 0,
-            'ai_flags' => 0, 'pending_review' => 0, 'overtime_minutes' => 0, 'streak' => 0, 'score' => null,
+            'ai_flags' => 0, 'pending_review' => 0, 'overtime_minutes' => 0, 'out_zone_minutes' => 0, 'gps_off_minutes' => 0, 'leave_pattern' => 0, 'streak' => 0, 'score' => null,
         ];
+    }
+
+    /** Lama dalam jam dan menit, misalnya 2 jam 15 menit. */
+    public static function duration(int $minutes): string
+    {
+        $h = intdiv(max(0, $minutes), 60);
+        $m = max(0, $minutes) % 60;
+
+        return trim(($h > 0 ? $h.' jam ' : '').($m > 0 || $h === 0 ? $m.' menit' : ''));
     }
 }

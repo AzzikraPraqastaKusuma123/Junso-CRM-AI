@@ -7,6 +7,7 @@ use App\Models\AttendancePing;
 use App\Models\AttendanceRecord;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Titik karyawan real time untuk peta langsung Owner.
@@ -80,13 +81,19 @@ class AttendanceLiveService
             throw new AttendanceException('Titik lokasi tidak valid.');
         }
         $base = ['tracking' => true, 'interval' => self::INTERVAL_SECONDS, 'min_move' => self::MIN_MOVE_METERS];
+        $now = $this->attendance->now();
         if ($accuracy > $this->accuracyLimit()) {
+            // HP masih mengirim lokasi walau kurang akurat, jadi tidak dihitung lokasi mati.
+            $record->forceFill(['live_seen_at' => $now->copy()->utc()])->saveQuietly();
+
             return [...$base, 'ignored' => 'akurasi', 'zone' => $record->live_zone];
         }
 
         $mock = filter_var($input['mock'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $source = in_array($input['source'] ?? null, ['android', 'background', 'browser'], true) ? (string) $input['source'] : 'browser';
-        $now = $this->attendance->now();
+        if ($mock === true && Cache::add('attendance:mock-live:'.$record->id, 1, now()->addDays(2))) {
+            $this->attendance->notifyOwners(sprintf('%s memakai lokasi palsu atau aplikasi Fake GPS saat jam kerja, terdeteksi pukul %s WIB.', $user->name, $now->format('H.i')), 'attendance.live.mock');
+        }
 
         $location = $record->location ?? $this->attendance->nearestLocation($lat, $lng)[0];
         [$zone, $streak, $distance] = $this->zone($record, $location, $lat, $lng, $accuracy);
@@ -126,6 +133,7 @@ class AttendanceLiveService
             'live_out_streak' => min(255, $streak),
             'live_source' => $source,
             'live_at' => $now->copy()->utc(),
+            'live_seen_at' => $now->copy()->utc(),
         ])->saveQuietly();
 
         return [...$base, 'zone' => $zone, 'distance' => $distance, 'office' => $location?->name, 'radius' => $location?->radius_meters];

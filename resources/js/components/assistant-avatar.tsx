@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 
 /**
  * Avatar asisten Junso AI.
@@ -17,16 +17,23 @@ export function AssistantAvatar({
     className?: string;
 }) {
     const uid = useId().replace(/:/g, "");
+    const [imgFailed, setImgFailed] = useState(false);
+
+    useEffect(() => {
+        setImgFailed(false);
+    }, [url]);
+
     const radiusCls = shape === "circle" ? "rounded-full" : "rounded-[28%]";
     const sizeStyle = size > 0 ? { width: size, height: size } : undefined;
 
-    if (url) {
+    if (url && !imgFailed) {
         return (
             <img
                 src={url}
                 alt=""
                 width={size > 0 ? size : undefined}
                 height={size > 0 ? size : undefined}
+                onError={() => setImgFailed(true)}
                 className={`block shrink-0 aspect-square object-cover ${radiusCls} ${className}`}
                 style={sizeStyle}
             />

@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     Camera,
+    Check,
     KeyRound,
     Laptop,
     LogOut,
@@ -10,7 +11,7 @@ import {
     Sparkles,
     Trash2,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import {
     AVATAR_PRESETS,
@@ -92,10 +93,18 @@ export default function AccountSecurity() {
         avatar_preset: (profile.avatar_preset ||
             (profile.role === "owner"
                 ? "owner_female"
-                : "staff_casual")) as AvatarPresetKey,
+                : profile.role === "administrator"
+                  ? "admin_ops"
+                  : "staff_casual")) as AvatarPresetKey,
         avatar: null,
         remove_avatar: false,
     });
+
+    useEffect(() => {
+        if (profileForm.data.avatar === null && !profileForm.data.remove_avatar) {
+            setPhotoPreview(profile.avatar_url);
+        }
+    }, [profile.avatar_url, profileForm.data.avatar, profileForm.data.remove_avatar]);
 
     const form = useForm({
         current_password: "",
@@ -135,11 +144,57 @@ export default function AccountSecurity() {
         }
     };
 
+    const handleSelectPreset = (key: AvatarPresetKey) => {
+        profileForm.setData((prev) => ({
+            ...prev,
+            avatar_preset: key,
+            avatar: null,
+            remove_avatar: true,
+        }));
+        setPhotoPreview((prev) => {
+            if (prev?.startsWith("blob:")) {
+                URL.revokeObjectURL(prev);
+            }
+            return null;
+        });
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+    };
+
+    const avatarDirty =
+        profileForm.data.avatar !== null ||
+        (profileForm.data.remove_avatar && Boolean(profile.avatar_url)) ||
+        profileForm.data.avatar_preset !== profile.avatar_preset ||
+        profileForm.data.name.trim() !== profile.name.trim();
+
     const submitProfile = (e: React.FormEvent) => {
         e.preventDefault();
         profileForm.post("/account/profile", {
             forceFormData: true,
             preserveScroll: true,
+            onSuccess: (page) => {
+                const updatedUrl =
+                    (
+                        page.props as {
+                            profile?: { avatar_url?: string | null };
+                        }
+                    ).profile?.avatar_url ?? null;
+                setPhotoPreview((prev) => {
+                    if (prev?.startsWith("blob:")) {
+                        URL.revokeObjectURL(prev);
+                    }
+                    return updatedUrl;
+                });
+                profileForm.setData((prev) => ({
+                    ...prev,
+                    avatar: null,
+                    remove_avatar: false,
+                }));
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = "";
+                }
+            },
         });
     };
 
@@ -174,7 +229,10 @@ export default function AccountSecurity() {
                                         variant={
                                             profile.role === "owner"
                                                 ? "owner"
-                                                : "karyawan"
+                                                : profile.role ===
+                                                    "administrator"
+                                                  ? "admin"
+                                                  : "karyawan"
                                         }
                                         avatarUrl={photoPreview}
                                         preset={profileForm.data.avatar_preset}
@@ -245,11 +303,12 @@ export default function AccountSecurity() {
                                     ref={fileInputRef}
                                     type="file"
                                     accept="image/jpeg,image/png,image/webp"
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                         handlePickPhoto(
                                             e.target.files?.[0] ?? null,
-                                        )
-                                    }
+                                        );
+                                        e.target.value = "";
+                                    }}
                                     className="hidden"
                                 />
                                 <div className="flex flex-wrap gap-2">
@@ -288,31 +347,41 @@ export default function AccountSecurity() {
                                 <div className="grid grid-cols-3 gap-2">
                                     {AVATAR_PRESETS.map((opt) => {
                                         const selected =
+                                            !photoPreview &&
                                             profileForm.data.avatar_preset ===
-                                            opt.key;
+                                                opt.key;
                                         return (
                                             <button
                                                 key={opt.key}
                                                 type="button"
+                                                aria-pressed={selected}
                                                 onClick={() =>
-                                                    profileForm.setData(
-                                                        "avatar_preset",
-                                                        opt.key,
-                                                    )
+                                                    handleSelectPreset(opt.key)
                                                 }
-                                                className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-all ${
+                                                className={`relative flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-all ${
                                                     selected
                                                         ? "border-navy bg-indigo-50/70 ring-1 ring-navy"
                                                         : "border-border-subtle hover:border-navy/40"
                                                 }`}
                                             >
+                                                {selected && (
+                                                    <span
+                                                        aria-hidden
+                                                        className="absolute top-1.5 right-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-navy text-white"
+                                                    >
+                                                        <Check className="h-2.5 w-2.5" />
+                                                    </span>
+                                                )}
                                                 <RolePersonAvatar
                                                     variant={
                                                         opt.key.startsWith(
                                                             "owner",
                                                         )
                                                             ? "owner"
-                                                            : "karyawan"
+                                                            : opt.key ===
+                                                                "admin_ops"
+                                                              ? "admin"
+                                                              : "karyawan"
                                                     }
                                                     preset={opt.key}
                                                     size="md"
@@ -324,6 +393,11 @@ export default function AccountSecurity() {
                                         );
                                     })}
                                 </div>
+                                {avatarDirty && (
+                                    <p className="mt-2 text-xs font-medium text-navy">
+                                        Perubahan avatar belum disimpan. Tekan Simpan Profil untuk menerapkan.
+                                    </p>
+                                )}
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-[11px] text-text-muted">

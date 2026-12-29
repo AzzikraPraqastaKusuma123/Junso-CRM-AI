@@ -85,7 +85,7 @@ export const RELEASES: Release[] = [
                 tag: "Baru",
                 title: "Story absensi di Akun Tim",
                 body: "Setiap karyawan di Akun Tim punya tombol Story. Isinya linimasa hari terpilih dan rekap absen datang dan pulang setiap hari dalam sebulan, lengkap dengan hari, tanggal, lama kerja, dan status telat, izin, atau alpha. Foto datang dan foto pulang tampil di setiap hari, termasuk saat telat dengan bingkai kuning, dan bisa diperbesar.",
-                roles: ["administrator", "owner"],
+                roles: ["administrator"],
                 href: "/users",
             },
             {
@@ -94,6 +94,33 @@ export const RELEASES: Release[] = [
                 body: "Bila GPS di HP mati atau izin lokasi belum diberikan, halaman Absensi langsung memunculkan pop up dengan langkah singkat dan tombol Aktifkan lokasi GPS. Di aplikasi CRM Junso 1.3.7 tombol itu membuka pengaturan Lokasi atau izin aplikasi. Setelah lokasi menyala, pop up tertutup sendiri. Selama titik lokasi kerja wajib dibagikan, pop up yang sama muncul di halaman lain bila GPS dimatikan.",
                 roles: ["karyawan"],
                 href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Anti titip absen",
+                body: "Satu akun memakai satu HP absen. HP pertama yang dipakai absen otomatis terdaftar, dan absen dari HP lain dicek Owner. Absen kantor pertama yang sah menjadi foto acuan wajah, lalu AI mencocokkan wajah di setiap absen. Saat kamera terbuka muncul gerakan acak, misalnya acungkan jempol, jadi foto dari layar atau foto lama tidak bisa dipakai.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Ajukan jam pulang yang lupa",
+                body: "Lupa absen pulang? Di halaman Absensi muncul kartu untuk mengajukan jam pulang 3 hari terakhir dengan alasan. Owner tinggal setujui atau tolak di tab Tim, dan jam pulangnya langsung tersimpan.",
+                roles: ["karyawan", "owner"],
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Notifikasi absen pulang di luar zona dan keluar kantor",
+                body: "Absen pulang di luar zona kantor tetap tersimpan, tapi Owner langsung mendapat notifikasi di web dan aplikasi HP. Owner juga dikabari bila karyawan berada di luar zona lebih dari 30 menit, bila lokasi dari aplikasi HP tidak terkirim lebih dari 30 menit, dan bila ada lokasi palsu. Total menit di luar zona dan lokasi mati tampil di Story.",
+                roles: ["owner", "administrator"],
+                href: "/absensi?tab=tim",
+            },
+            {
+                tag: "Baru",
+                title: "Aturan anti kecurangan di Kontrol",
+                body: "Admin bisa mengatur lokasi palsu langsung ditolak, absen wajib lewat aplikasi HP, batas Dinas Luar atau WFH per bulan, dan batas menit notifikasi. Daftar HP absen dan foto acuan wajah per karyawan bisa direset dari Kontrol.",
+                roles: ["administrator"],
+                href: "/absensi?tab=kontrol",
             },
             {
                 tag: "Lebih baik",

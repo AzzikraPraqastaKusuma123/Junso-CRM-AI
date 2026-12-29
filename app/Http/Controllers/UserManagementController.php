@@ -546,6 +546,8 @@ class UserManagementController extends Controller
         if (! empty($validated['remove_avatar']) && $user->avatar_path !== null) {
             Storage::disk('local')->delete($user->avatar_path);
             $payload['avatar_path'] = null;
+        } elseif ($user->avatar_path !== null && ! Storage::disk('local')->exists($user->avatar_path)) {
+            $payload['avatar_path'] = null;
         }
 
         $uploaded = $request->file('avatar');

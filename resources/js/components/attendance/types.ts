@@ -53,6 +53,18 @@ export type RecordView = {
         at: string;
     } | null;
     failed_attempts: number;
+    device_state?: "ok" | "first" | "new" | "missing" | null;
+    device_label?: string | null;
+    has_device?: boolean;
+    face_same?: boolean | null;
+    challenge?: string | null;
+    gesture_done?: boolean | null;
+    device_registered?: boolean;
+    face_set?: boolean;
+    checkout_zone?: "in" | "gray" | "out" | "none" | null;
+    checkout_distance?: number | null;
+    out_zone_minutes?: number;
+    gps_off_minutes?: number;
     review_status: "approved" | "pending" | "rejected";
     review_reasons: string[];
     review_note: string | null;
@@ -362,6 +374,15 @@ export type LeaderboardRow = {
     score: number | null;
 };
 
+export type ExcelExportMeta = {
+    enabled: boolean;
+    owner_enabled: boolean;
+    employee_enabled: boolean;
+    period_label: string;
+    from: string;
+    to: string;
+};
+
 export type MeData = {
     today: RecordView | null;
     today_label: string;
@@ -378,6 +399,43 @@ export type MeData = {
     warnings: WarningView[];
     history: RecordView[];
     requests: RequestView[];
+    checkout_fixes?: CheckoutFixCandidate[];
+    excel_export?: ExcelExportMeta;
+};
+
+/** Hari yang lupa absen pulang dan bisa diajukan jam pulangnya. */
+export type CheckoutFixCandidate = {
+    record_id: number;
+    date: string;
+    date_label: string;
+    check_in: string;
+    schedule_end: string;
+    request: {
+        status: "pending" | "approved" | "rejected";
+        time: string;
+        note: string | null;
+    } | null;
+};
+
+/** Pengajuan jam pulang yang menunggu keputusan Owner. */
+export type CheckoutFixPending = {
+    id: number;
+    user: string | null;
+    date_label: string;
+    check_in: string | null;
+    check_out: string;
+    reason: string;
+    created_at: string | null;
+};
+
+/** HP absen dan foto acuan wajah satu karyawan di Kontrol. */
+export type SecurityPerson = {
+    id: number;
+    name: string;
+    device_label: string | null;
+    device_at: string | null;
+    face_url: string | null;
+    face_at: string | null;
 };
 
 export type TeamData = {
@@ -423,6 +481,9 @@ export type TeamData = {
     warnings: WarningView[];
     leaderboard: LeaderboardRow[];
     focus_user: number | null;
+    checkout_fixes?: CheckoutFixPending[];
+    can_secure?: boolean;
+    excel_export?: ExcelExportMeta;
 };
 
 export type ControlSettings = {
@@ -455,6 +516,20 @@ export type ControlSettings = {
     ai_strict: boolean;
     photo_match_min: number;
     gamification_enabled: boolean;
+    device_lock: boolean;
+    face_match: boolean;
+    liveness_challenge: boolean;
+    mock_action: "reject" | "review";
+    require_app: boolean;
+    out_zone_alert_minutes: number;
+    gps_off_alert_minutes: number;
+    field_monthly_limit: number;
+    excel_export_owner: boolean;
+    excel_export_employee: boolean;
+    excel_cutoff_start_day: number;
+    excel_cutoff_end_day: number;
+    fine_late_per_hour: number;
+    fine_absent_per_day: number;
 };
 
 export type ControlData = {
@@ -483,7 +558,11 @@ export type ControlData = {
         required: "default" | "yes" | "no";
         start: string | null;
         end: string | null;
+        fine_late_per_hour?: number | null;
+        fine_absent_per_day?: number | null;
     }[];
+    excel_period?: ExcelExportMeta;
+    security?: SecurityPerson[];
     disk_bytes: number;
     ai_available: boolean;
     my_ip: string | null;

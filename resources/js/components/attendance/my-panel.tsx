@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from "@inertiajs/react";
+import { Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertCircle,
     Camera,
@@ -35,6 +35,7 @@ import {
 } from "@/components/attendance/office-card";
 import { PetCard } from "@/components/attendance/pet-card";
 import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
+import { CheckoutFixCard } from "@/components/attendance/security-cards";
 import { MyStoryCard } from "@/components/attendance/story-panel";
 import type { MeData, RequestView, Rules } from "@/components/attendance/types";
 import { field, label } from "@/components/agents/agent-shell";
@@ -48,6 +49,7 @@ import {
     type GeoFix,
 } from "@/lib/attendance-geo";
 import { refreshAttendanceStatus } from "@/lib/attendance-live";
+import { attendanceDeviceId, fetchChallenge } from "@/lib/attendance-security";
 import { csrfHeaders } from "@/lib/instant-chat";
 import type { SharedProps } from "@/types";
 
@@ -290,6 +292,7 @@ export function MyPanel({
         | null
     >(null);
     const [fieldMode, setFieldMode] = useState<"field" | "wfh">("field");
+    const [challenge, setChallenge] = useState<string | null>(null);
     const today = me.today;
     const gps = useGpsGuard(!today?.check_out);
     const primaryLoc = rules.locations[0];
@@ -336,6 +339,8 @@ export function MyPanel({
 
     const startCheckIn = () => {
         setNotice(null);
+        setChallenge(null);
+        void fetchChallenge().then(setChallenge);
         const reading = readLocation();
         reading.catch(() => undefined);
         geoRef.current = reading;
@@ -464,6 +469,8 @@ export function MyPanel({
         if (action === "in") {
             body.append("mode", mode);
             if (reason) body.append("reason", reason);
+            const device = attendanceDeviceId();
+            if (device) body.append("device", device);
         }
         try {
             const res = await fetch(
@@ -701,12 +708,20 @@ export function MyPanel({
                         {/* Identitas + status + jam besar */}
                         <div className="min-w-0 flex-1 space-y-4">
                             <div className="flex items-center gap-3">
-                                <div className="relative inline-flex shrink-0">
+                                <Link
+                                    href="/account/security"
+                                    title="Buka Profil Akun dan ubah avatar"
+                                    aria-label="Buka Profil Akun dan ubah avatar"
+                                    className="relative inline-flex shrink-0 rounded-full transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-white"
+                                >
                                     <RolePersonAvatar
                                         variant={
                                             auth.user?.role === "owner"
                                                 ? "owner"
-                                                : "karyawan"
+                                                : auth.user?.role ===
+                                                    "administrator"
+                                                  ? "admin"
+                                                  : "karyawan"
                                         }
                                         avatarUrl={auth.user?.avatar_url}
                                         preset={auth.user?.avatar_preset}
@@ -722,7 +737,7 @@ export function MyPanel({
                                             className="absolute -right-1 -bottom-1 ring-2 ring-navy"
                                         />
                                     )}
-                                </div>
+                                </Link>
                                 <div className="min-w-0">
                                     <p className="truncate text-[14px] font-medium text-white/80">
                                         {userName}
@@ -1078,12 +1093,14 @@ export function MyPanel({
                         stats={me.stats}
                         history={me.history}
                         todayDate={todayIso}
+                        excelExport={me.excel_export}
                         onPhoto={(src) => setPhotoModal(src)}
                     />
                 </div>
             </div>
 
             {/* 4. PENGAJUAN: form kiri, riwayat pengajuan kanan */}
+            <CheckoutFixCard items={me.checkout_fixes ?? []} />
             <RequestCard requests={me.requests} />
 
             {/* Modal Kamera Live (tanpa galeri) */}
@@ -1097,11 +1114,16 @@ export function MyPanel({
                             : "Foto Live Absen Pulang"
                     }
                     hint={
-                        step.mode === "office"
+                        (step.mode === "office"
                             ? (step.location?.text ?? rules.locations[0]?.text)
                                 ? `Selfie dengan wajah Anda terlihat jelas, dan ${markerLabel(step.location ?? rules.locations[0])} terbaca di belakang Anda${altHint(step.location ?? rules.locations[0])}.`
                                 : `Pastikan wajah Anda dan ${markerLabel(step.location ?? rules.locations[0])} terlihat jelas.`
-                            : "Foto langsung wajah Anda dengan latar lokasi saat ini."
+                            : "Foto langsung wajah Anda dengan latar lokasi saat ini.") +
+                        (step.action === "in" &&
+                        step.mode === "office" &&
+                        challenge
+                            ? ` WAJIB GERAKAN: ${challenge}.`
+                            : "")
                     }
                     startFacing={
                         step.mode === "office" &&

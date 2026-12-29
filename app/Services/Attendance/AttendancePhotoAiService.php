@@ -38,9 +38,11 @@ class AttendancePhotoAiService
     }
 
     /**
-     * @return array{status: string, score: ?int, logo: ?bool, face: ?bool, spoof: ?bool, text_read: ?string, text_match: ?bool, photo_match: ?bool, summary: string, raw: ?array<string, mixed>}
+     * Bila ada foto acuan wajah, AI juga menilai apakah orangnya sama. Bila ada tantangan gerakan, AI menilai apakah gerakannya terlihat.
+     *
+     * @return array{status: string, score: ?int, logo: ?bool, face: ?bool, spoof: ?bool, text_read: ?string, text_match: ?bool, photo_match: ?bool, face_same: ?bool, gesture: ?bool, summary: string, raw: ?array<string, mixed>}
      */
-    public function analyze(string $photoPath, ?AttendanceLocation $location, ?int $userId = null): array
+    public function analyze(string $photoPath, ?AttendanceLocation $location, ?int $userId = null, ?string $facePath = null, ?string $challenge = null): array
     {
         $marker = trim((string) ($location?->required_visual_marker ?: 'Logo Lion Parcel'));
         $requiredText = trim((string) ($location?->required_text ?? ''));
@@ -64,6 +66,11 @@ class AttendancePhotoAiService
         if (! $disk->exists($photoPath)) {
             return $this->unavailable('File foto tidak terbaca, jadi foto dicek manual.');
         }
+        $hasFace = $facePath !== null && $facePath !== '' && $disk->exists($facePath);
+        if ($hasFace) {
+            $parts[] = ['inlineData' => ['mimeType' => $this->mime($facePath), 'data' => base64_encode((string) $disk->get($facePath))]];
+        }
+        $challenge = $challenge !== null && trim($challenge) !== '' ? trim($challenge) : null;
         $parts[] = ['inlineData' => ['mimeType' => $this->mime($photoPath), 'data' => base64_encode((string) $disk->get($photoPath))]];
 
         $schema = [
@@ -78,6 +85,14 @@ class AttendancePhotoAiService
             ],
             'required' => ['logo_detected', 'face_detected', 'spoof_suspected', 'location_match_score', 'text_read', 'alasan'],
         ];
+        if ($hasFace) {
+            $schema['properties']['same_person'] = ['type' => 'BOOLEAN'];
+            $schema['required'][] = 'same_person';
+        }
+        if ($challenge !== null) {
+            $schema['properties']['gesture_done'] = ['type' => 'BOOLEAN'];
+            $schema['required'][] = 'gesture_done';
+        }
 
         $system = 'Kamu pemeriksa foto absensi kantor. Nilai foto apa adanya dan jangan menebak. '
             .'Jangan menilai penampilan, fisik, atau pribadi orangnya. Jawab dalam bahasa Indonesia yang singkat.';
@@ -86,6 +101,7 @@ class AttendancePhotoAiService
                 ? "Gambar 1 sampai {$refCount} adalah foto patokan pintu, tulisan, dan {$marker} di kantor".($altParts !== [] ? ', termasuk depan ruko' : '').". Gambar terakhir adalah foto absen karyawan.\n"
                 : "Gambar pertama adalah foto patokan {$marker} di kantor. Gambar terakhir adalah foto absen karyawan.\n")
             : "Gambar ini adalah foto absen karyawan. Tidak ada foto patokan, jadi nilai dari penanda {$marker} saja.\n")
+            .($hasFace ? 'Gambar sebelum gambar terakhir adalah foto acuan wajah karyawan pemilik akun ini, bukan foto patokan kantor.'."\n" : '')
             ."Isi:\n"
             ."- logo_detected: true bila {$marker} benar-benar terlihat jelas di foto absen, termasuk tulisan atau ciri visualnya.\n"
             ."- face_detected: true bila ada wajah manusia asli yang jelas menghadap kamera, tidak gelap dan tidak buram.\n"
@@ -98,6 +114,8 @@ class AttendancePhotoAiService
             .($requiredText !== '' ? ' Kantor ini memasang tulisan "'.$requiredText.'", salin hanya bila memang terbaca di latar foto fisik.' : '')
             .($altParts !== [] ? ' Di depan ruko ada tanda: "'.implode('", "', $altParts).'". Salin juga tanda yang memang terbaca, angka per angka, dan jangan menulis tanda yang tidak terlihat.' : '')."\n"
             ."- catatan_stempel: bagian bawah foto dapat memuat bilah stempel resmi sistem berisi jam WIB, hari/tanggal, koordinat GPS, alamat, dan peta mini zona. ABAIKAN seluruh teks dan gambar di dalam bilah stempel tersebut saat menilai logo_detected, spoof_suspected, dan text_read; nilai hanya objek fisik nyata pada foto.\n"
+            .($hasFace ? '- same_person: true bila wajah di foto absen jelas orang yang sama dengan foto acuan wajah, dilihat dari ciri wajah seperti bentuk mata, hidung, alis, dan garis wajah. Abaikan perbedaan rambut, kacamata, pakaian, cahaya, dan sudut. Isi false bila orangnya berbeda atau wajah tidak cukup jelas untuk dibandingkan.'."\n" : '')
+            .($challenge !== null ? '- gesture_done: true bila orang di foto absen benar-benar melakukan gerakan ini: "'.$challenge.'". Isi false bila gerakannya tidak terlihat atau berbeda.'."\n" : '')
             .'- alasan: satu kalimat untuk Owner, misalnya bagian mana yang kurang jelas.';
 
         try {
@@ -120,13 +138,16 @@ class AttendancePhotoAiService
         $strict = (bool) $s['ai_strict'];
         $mainMatch = $requiredText !== '' ? self::textMatches($requiredText, $textRead, $strict) : null;
         $alt = $altParts !== [] ? self::altMatches($altParts, $altMin, $textRead, $strict) : null;
-        $textMatch = $mainMatch === null ? null : ($mainMatch || ($alt['ok'] ?? false));
+        // Lokasi yang hanya punya tanda depan ruko tanpa tulisan utama tetap dicek dari tanda itu.
+        $textMatch = $mainMatch === null && $alt === null ? null : ($mainMatch === true || ($alt['ok'] ?? false));
         $markerUsed = match (true) {
             $mainMatch === true => 'utama',
             ($alt['ok'] ?? false) === true => 'kedua',
             default => null,
         };
         $photoMatch = $hasReference ? $score >= (int) $s['photo_match_min'] : null;
+        $faceSame = $hasFace && array_key_exists('same_person', $data) ? (bool) $data['same_person'] : null;
+        $gesture = $challenge !== null && array_key_exists('gesture_done', $data) ? (bool) $data['gesture_done'] : null;
 
         return [
             'status' => $this->decide($score, $logo, $face, $spoof, $textMatch),
@@ -137,11 +158,14 @@ class AttendancePhotoAiService
             'text_read' => $textRead !== '' ? $textRead : null,
             'text_match' => $textMatch,
             'photo_match' => $photoMatch,
+            'face_same' => $faceSame,
+            'gesture' => $gesture,
             'summary' => $summary !== '' ? $summary : 'AI tidak memberi alasan.',
             'raw' => ['logo_detected' => $logo, 'face_detected' => $face, 'spoof_suspected' => $spoof, 'location_match_score' => $score, 'marker' => $marker, 'reference' => $hasReference,
                 'required_text' => $requiredText !== '' ? $requiredText : null, 'text_read' => $textRead !== '' ? $textRead : null, 'text_match' => $textMatch,
                 'main_match' => $mainMatch, 'marker_used' => $markerUsed, 'alt_texts' => $altParts !== [] ? $altParts : null, 'alt_min' => $altParts !== [] ? $altMin : null, 'alt_found' => $alt['found'] ?? null,
-                'reference_count' => $refCount, 'photo_match' => $photoMatch, 'photo_match_min' => (int) $s['photo_match_min'], 'strict' => $strict],
+                'reference_count' => $refCount, 'photo_match' => $photoMatch, 'photo_match_min' => (int) $s['photo_match_min'], 'strict' => $strict,
+                'face_reference' => $hasFace, 'face_same' => $faceSame, 'challenge' => $challenge, 'gesture_done' => $gesture],
         ];
     }
 
@@ -265,9 +289,9 @@ class AttendancePhotoAiService
         };
     }
 
-    /** @return array{status: string, score: null, logo: null, face: null, spoof: null, text_read: null, text_match: null, photo_match: null, summary: string, raw: null} */
+    /** @return array{status: string, score: null, logo: null, face: null, spoof: null, text_read: null, text_match: null, photo_match: null, face_same: null, gesture: null, summary: string, raw: null} */
     private function unavailable(string $why): array
     {
-        return ['status' => self::UNAVAILABLE, 'score' => null, 'logo' => null, 'face' => null, 'spoof' => null, 'text_read' => null, 'text_match' => null, 'photo_match' => null, 'summary' => $why, 'raw' => null];
+        return ['status' => self::UNAVAILABLE, 'score' => null, 'logo' => null, 'face' => null, 'spoof' => null, 'text_read' => null, 'text_match' => null, 'photo_match' => null, 'face_same' => null, 'gesture' => null, 'summary' => $why, 'raw' => null];
     }
 }

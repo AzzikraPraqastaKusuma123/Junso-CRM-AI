@@ -253,6 +253,12 @@ export function RolePersonAvatar({
                 ? "h-6 w-6"
                 : "h-4 w-4";
 
+    const [imgFailed, setImgFailed] = useState(false);
+
+    useEffect(() => {
+        setImgFailed(false);
+    }, [avatarUrl]);
+
     const resolvedPreset: AvatarPresetKey =
         preset === "owner_female" ||
         preset === "owner_hijab" ||
@@ -278,10 +284,11 @@ export function RolePersonAvatar({
                 >
                     <Users className={sizeIcon} />
                 </div>
-            ) : avatarUrl ? (
+            ) : avatarUrl && !imgFailed ? (
                 <img
                     src={avatarUrl}
                     alt={title ?? "Avatar"}
+                    onError={() => setImgFailed(true)}
                     className={`rounded-full border border-border-subtle object-cover shadow-xs ${sizeBox}`}
                 />
             ) : (

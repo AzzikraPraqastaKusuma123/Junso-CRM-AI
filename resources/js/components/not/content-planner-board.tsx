@@ -28,12 +28,6 @@ import type { ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
 import { RecordHistoryButton } from "@/components/record-history";
 import { isNotAppMode } from "@/lib/not-app-mode";
-import {
-    SocialMarks,
-    SocialSchedulePanel,
-    socialMarksTitle,
-    useSocialSummary,
-} from "@/components/not/social-schedule-panel";
 
 export type ContentPlannerItemRow = {
     id: number;
@@ -1004,8 +998,6 @@ function DetailModal({
                     ))}
                 </div>
 
-                <SocialSchedulePanel itemId={item.id} canEdit={canEdit} />
-
                 {(item.hook || item.key_message || item.cta) && (
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         {item.hook ? (
@@ -1338,8 +1330,6 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
     }, [data.items]);
 
     const monthCells = useMemo(() => buildMonthGrid(gridMonth), [gridMonth]);
-    const itemIds = useMemo(() => data.items.map((i) => i.id), [data.items]);
-    const socialMarks = useSocialSummary(itemIds);
 
     const openEdit = (item: ContentPlannerItemRow) => {
         setSelectedItem(null);
@@ -1604,13 +1594,6 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                     <span className="text-xs font-bold text-text-primary">
                                         Kalender Posting ({gridMonth})
                                     </span>
-                                    {Object.keys(socialMarks).length > 0 && (
-                                        <span className="hidden items-center gap-1 text-[10px] text-text-muted sm:inline-flex">
-                                            · Ikon jam dan angka = jumlah
-                                            platform yang dijadwalkan posting
-                                            otomatis
-                                        </span>
-                                    )}
                                 </div>
                                 <div className="flex items-center gap-1">
                                     <button
@@ -1729,7 +1712,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                     ] ??
                                                                     "border-border-subtle bg-surface-muted text-text-primary"
                                                                 }`}
-                                                                title={`${it.creator_name ?? ""} — ${it.title}${it.post_time ? ` · Jam ${it.post_time} WIB` : ""}${socialMarks[it.id] ? ` · Posting otomatis: ${socialMarksTitle(socialMarks[it.id])}` : ""}`}
+                                                                title={`${it.creator_name ?? ""} — ${it.title}${it.post_time ? ` · Jam ${it.post_time} WIB` : ""}`}
                                                             >
                                                                 <span className="min-w-0 flex-1 truncate">
                                                                     {it.post_time ? (
@@ -1744,15 +1727,6 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                         : ""}
                                                                     {it.title}
                                                                 </span>
-                                                                <SocialMarks
-                                                                    marks={
-                                                                        socialMarks[
-                                                                            it
-                                                                                .id
-                                                                        ]
-                                                                    }
-                                                                    compact
-                                                                />
                                                             </button>
                                                         ))}
                                                     {list.length > 3 ? (
@@ -1978,17 +1952,6 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 <td className="px-3 py-2 text-[11px] text-text-muted">
                                                     {it.platforms.join(", ") ||
                                                         "-"}
-                                                    {socialMarks[it.id] ? (
-                                                        <div className="mt-1">
-                                                            <SocialMarks
-                                                                marks={
-                                                                    socialMarks[
-                                                                        it.id
-                                                                    ]
-                                                                }
-                                                            />
-                                                        </div>
-                                                    ) : null}
                                                 </td>
                                                 <td
                                                     className="px-2 py-2 whitespace-nowrap"
@@ -2164,9 +2127,6 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 {p}
                                             </span>
                                         ))}
-                                        <SocialMarks
-                                            marks={socialMarks[it.id]}
-                                        />
                                     </div>
 
                                     {(it.hook || it.key_message || it.cta) && (

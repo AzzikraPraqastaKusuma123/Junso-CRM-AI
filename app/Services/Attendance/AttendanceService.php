@@ -174,13 +174,15 @@ class AttendanceService
     /** Tulisan yang harus terbaca: tulisan utama, atau tanda depan ruko bila lokasi punya pengenal kedua. */
     public function textRuleLabel(?AttendanceLocation $location): string
     {
-        $main = 'tulisan "'.trim((string) $location?->required_text).'"';
+        $text = trim((string) $location?->required_text);
+        $main = 'tulisan "'.$text.'"';
         $alt = $location?->altParts() ?? [];
         if ($alt === []) {
             return $main;
         }
+        $altRule = 'minimal '.$location->altMin().' dari '.count($alt).' tanda depan ruko: '.implode(', ', $alt);
 
-        return $main.' atau minimal '.$location->altMin().' dari '.count($alt).' tanda depan ruko: '.implode(', ', $alt);
+        return $text === '' ? $altRule : $main.' atau '.$altRule;
     }
 
     /** @return array{0: ?AttendanceLocation, 1: ?float} lokasi aktif terdekat dan jaraknya */
@@ -248,7 +250,7 @@ class AttendanceService
     /**
      * Absen masuk.
      *
-     * @param  array{lat?: mixed, lng?: mixed, accuracy?: mixed, mock?: mixed, source?: mixed, mode?: mixed, reason?: mixed}  $input
+     * @param  array{lat?: mixed, lng?: mixed, accuracy?: mixed, mock?: mixed, source?: mixed, mode?: mixed, reason?: mixed, device?: mixed, device_label?: mixed, in_app?: mixed}  $input
      */
     public function checkIn(User $user, array $input, UploadedFile $photo, ?string $ip): AttendanceRecord
     {
@@ -281,6 +283,14 @@ class AttendanceService
             if (mb_strlen($reason) < 5) {
                 throw new AttendanceException('Tulis alasan Dinas Luar atau WFH, minimal 5 huruf.');
             }
+            // Batas Dinas Luar dan WFH per bulan, kecuali Dinas Luar hari ini sudah disetujui Owner lewat Pengajuan.
+            if ($s['field_monthly_limit'] > 0 && $leave === null) {
+                $used = AttendanceRecord::query()->where('user_id', $user->id)->whereIn('mode', ['field', 'wfh'])->whereNotNull('check_in_at')
+                    ->whereDate('attendance_date', '>=', $today->copy()->startOfMonth()->toDateString())->count();
+                if ($used >= $s['field_monthly_limit']) {
+                    throw new AttendanceException("Batas Dinas Luar atau WFH bulan ini {$s['field_monthly_limit']} kali sudah terpakai. Ajukan Dinas Luar lewat Pengajuan supaya disetujui Owner dulu.", 'batas_dinas');
+                }
+            }
         }
 
         $lat = is_numeric($input['lat'] ?? null) ? (float) $input['lat'] : null;
@@ -289,6 +299,9 @@ class AttendanceService
         $hasGps = $lat !== null && $lng !== null && abs($lat) <= 90 && abs($lng) <= 180 && $accuracy !== null;
         $mock = filter_var($input['mock'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $source = ($input['source'] ?? '') === 'android' ? 'android' : 'browser';
+        if ($s['require_app'] && $source !== 'android' && ! filter_var($input['in_app'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            throw new AttendanceException('Absen hanya bisa lewat aplikasi CRM Junso di HP. Buka menu Unduh Aplikasi, pasang aplikasinya, lalu absen dari aplikasi.', 'wajib_aplikasi');
+        }
 
         $reasons = [];
         $zone = ['location' => null, 'distance' => null, 'zone' => 'none'];
@@ -324,7 +337,22 @@ class AttendanceService
             $reasons[] = ($mode === 'wfh' ? 'WFH' : 'Dinas Luar').': '.mb_substr($reason, 0, 300);
         }
         if ($mock === true) {
+            if ($s['mock_action'] === 'reject') {
+                if (Cache::add('attendance:mock-reject:'.$user->id.':'.$today->toDateString(), 1, now()->addDays(2))) {
+                    $this->notifyOwners(sprintf('%s mencoba absen masuk dengan lokasi palsu atau aplikasi Fake GPS pukul %s WIB. Absennya ditolak.', $user->name, $now->format('H.i')), 'attendance.mock.rejected');
+                }
+                throw new AttendanceException('Absen ditolak karena HP memakai lokasi palsu atau aplikasi Fake GPS. Hapus atau matikan aplikasi lokasi palsu, matikan lokasi tiruan di Opsi pengembang, lalu coba lagi.', 'lokasi_palsu');
+            }
             $reasons[] = 'HP memakai lokasi palsu atau aplikasi Fake GPS.';
+        }
+
+        // Satu akun satu HP absen: HP lain tetap bisa absen, tapi dicek Owner.
+        $security = app(AttendanceSecurityService::class);
+        $device = $security->deviceCheck($user, $input['device'] ?? null, (string) ($input['device_label'] ?? 'HP'));
+        if ($device['state'] === 'new') {
+            $reasons[] = 'Absen dari HP lain yang belum terdaftar'.($device['registered_label'] ? ', HP terdaftar: '.$device['registered_label'] : '').'. Kemungkinan titip absen atau ganti HP.';
+        } elseif ($device['state'] === 'missing') {
+            $reasons[] = 'Kode HP absen tidak terbaca, kemungkinan data aplikasi atau browser dihapus.';
         }
 
         $network = $this->officeNetwork($ip);
@@ -333,17 +361,19 @@ class AttendanceService
         $location = $zone['location'] ?? AttendanceLocation::query()->where('is_active', true)->first();
         // Verifikasi AI Logo/plang kantor hanya berlaku untuk absen di kantor.
         // Mode Dinas Luar dan WFH berada di luar kantor, jadi fotonya langsung masuk review Owner atau Admin.
-        $evidenceMode = $mode === 'office' && trim((string) ($location?->required_text ?? '')) !== '';
+        $evidenceMode = $mode === 'office' && (trim((string) ($location?->required_text ?? '')) !== '' || ($location?->altParts() ?? []) !== []);
         $ai = null;
+        $challenge = $s['liveness_challenge'] ? $security->challengeFor($user) : null;
         if ($s['require_logo_ai'] && $mode === 'office') {
-            $ai = $this->photoAi->analyze($path, $location, $user->id);
+            $ai = $this->photoAi->analyze($path, $location, $user->id, $s['face_match'] ? $security->facePath($user) : null, $challenge);
         }
+        $gestureFail = $challenge !== null && ($ai['gesture'] ?? null) === false;
         if ($evidenceMode) {
             $spoofed = ($ai['spoof'] ?? false) === true && $s['anti_spoof'];
             // Wajah wajib terlihat di foto absen kantor, bersama tulisan kantor di belakangnya.
             $noFace = ($ai['face'] ?? null) === false;
             if ($ai !== null && $ai['status'] !== AttendancePhotoAiService::UNAVAILABLE) {
-                $ai['status'] = ($ai['text_match'] ?? false) === true && ($ai['photo_match'] ?? null) !== false && ! $spoofed && ! $noFace
+                $ai['status'] = ($ai['text_match'] ?? false) === true && ($ai['photo_match'] ?? null) !== false && ! $spoofed && ! $noFace && ! $gestureFail && ($ai['face_same'] ?? null) !== false
                     ? AttendancePhotoAiService::VERIFIED
                     : AttendancePhotoAiService::NEEDS_REVIEW;
             }
@@ -379,6 +409,9 @@ class AttendanceService
                 if ($spoofed) {
                     $problems[] = 'foto curiga diambil dari layar HP atau kertas';
                 }
+                if ($gestureFail) {
+                    $problems[] = 'gerakan "'.$challenge.'" tidak terlihat';
+                }
                 if ($problems !== [] && $s['ai_fail_action'] === 'reject') {
                     $fails = (int) Cache::get($this->failKey($user, $today), 0);
                     if ($fails < self::MAX_PHOTO_RETRIES) {
@@ -386,14 +419,18 @@ class AttendanceService
                         $fails = $this->bumpFailedAttempts($user, $today);
                         $left = self::MAX_PHOTO_RETRIES - $fails;
                         throw new AttendanceException(
-                            'Foto ditolak AI: '.implode(', ', $problems).'. Foto ulang dengan wajah Anda dan tulisan '.$required.' terlihat jelas di belakang'
-                                .($location?->altParts() !== [] && $location !== null ? ', atau di depan ruko dengan minimal '.$location->altMin().' tanda terlihat: '.implode(', ', $location->altParts()).'.' : '.')
+                            'Foto ditolak AI: '.implode(', ', $problems).'. Foto ulang dengan wajah Anda dan '.($required !== '' ? 'tulisan '.$required : $rule).' terlihat jelas di belakang'
+                                .($required !== '' && $location?->altParts() !== [] && $location !== null ? ', atau di depan ruko dengan minimal '.$location->altMin().' tanda terlihat: '.implode(', ', $location->altParts()).'.' : '.')
+                                .($gestureFail ? ' Ikuti gerakan tantangan baru yang tampil di kamera.' : '')
                                 .($left > 0 ? " Sisa {$left} kali foto ulang, setelah itu foto dikirim ke Owner untuk dicek." : ' Foto berikutnya langsung dikirim ke Owner untuk dicek.'),
                             'foto_ditolak',
                             ['attempts' => $fails, 'problems' => $problems],
                         );
                     }
                     $reasons[] = 'Foto sudah ditolak AI '.$fails.' kali, jadi dicek Owner: '.implode(', ', $problems).'.';
+                }
+                if ($gestureFail && $s['ai_fail_action'] !== 'reject') {
+                    $reasons[] = 'Gerakan tantangan "'.$challenge.'" tidak terlihat di foto.';
                 }
             }
             $ai = [...($ai ?? []), 'raw' => [...($ai['raw'] ?? []),
@@ -416,6 +453,15 @@ class AttendanceService
             } elseif ($ai['status'] === AttendancePhotoAiService::UNAVAILABLE) {
                 $reasons[] = $ai['summary'];
             }
+            if ($gestureFail) {
+                $reasons[] = 'Gerakan tantangan "'.$challenge.'" tidak terlihat di foto.';
+            }
+        }
+        if (($ai['face_same'] ?? null) === false) {
+            array_unshift($reasons, 'Wajah tidak sama dengan foto acuan karyawan ini. Kemungkinan titip absen.');
+        }
+        if ($s['liveness_challenge'] && $ai !== null && $ai['status'] !== AttendancePhotoAiService::UNAVAILABLE && $challenge === null) {
+            $reasons[] = 'Foto diambil tanpa tantangan gerakan, jadi dicek Owner.';
         }
 
         [$status, $late] = $this->punctuality($user, $now, $today);
@@ -423,6 +469,9 @@ class AttendanceService
         $raw = $ai['raw'] ?? null;
         if ($failedAttempts > 0) {
             $raw = [...($raw ?? []), 'failed_attempts' => $failedAttempts];
+        }
+        if (! in_array($device['state'], ['off', 'none'], true)) {
+            $raw = [...($raw ?? []), 'device_state' => $device['state'], 'device_label' => mb_substr((string) ($input['device_label'] ?? ''), 0, 120) ?: null];
         }
 
         try {
@@ -441,6 +490,7 @@ class AttendanceService
                 'check_in_zone' => $zone['zone'],
                 'check_in_mock' => $mock,
                 'check_in_source' => $source,
+                'check_in_device' => $device['hash'],
                 'check_in_ip' => $ip !== null ? mb_substr($ip, 0, 45) : null,
                 'check_in_office_network' => $network,
                 'check_in_photo_path' => $path,
@@ -463,6 +513,8 @@ class AttendanceService
             throw $e;
         }
         Cache::forget($this->failKey($user, $today));
+        $security->forgetChallenge($user);
+        $security->maybeAutoFace($record);
 
         if ($record->review_status === 'pending') {
             $this->notifyReviewers(sprintf('%s absen masuk %s WIB dan perlu dicek: %s', $user->name, $now->format('H.i'), $reasons[0]), 'attendance.review.pending');
@@ -514,10 +566,15 @@ class AttendanceService
 
         $lat = is_numeric($input['lat'] ?? null) ? (float) $input['lat'] : null;
         $lng = is_numeric($input['lng'] ?? null) ? (float) $input['lng'] : null;
+        $accuracy = is_numeric($input['accuracy'] ?? null) ? max(0, (int) round((float) $input['accuracy'])) : 0;
         $distance = null;
+        $outZone = null;
+        $outLocation = null;
         if ($lat !== null && $lng !== null) {
-            [$loc, $d] = $this->nearestLocation($lat, $lng);
-            $distance = $d !== null ? (int) round($d) : null;
+            $z = $this->zoneFor($lat, $lng, $accuracy);
+            $distance = $z['distance'];
+            $outZone = $z['zone'];
+            $outLocation = $z['location'];
         }
 
         $sch = $this->scheduleFor($user);
@@ -533,8 +590,19 @@ class AttendanceService
             'check_out_lat' => $lat !== null ? round($lat, 7) : null,
             'check_out_lng' => $lng !== null ? round($lng, 7) : null,
             'check_out_distance_m' => $distance,
+            'check_out_zone' => $outZone,
             'check_out_photo_path' => $photo !== null ? $this->storePhoto($photo, 'attendance/'.$today->format('Y/m'), $user->id.'-'.$today->format('Ymd').'-out') : null,
         ])->save();
+
+        // Absen pulang tidak ditolak di luar zona, tapi Owner langsung mendapat notifikasi di web dan aplikasi HP.
+        if ($record->mode === 'office') {
+            if ($outZone === 'out') {
+                $this->notifyReviewers(sprintf('%s absen pulang di luar zona kantor pukul %s WIB, sekitar %s m dari %s.',
+                    $user->name, $now->format('H.i'), number_format((int) $distance, 0, ',', '.'), $outLocation?->name ?? 'kantor'), 'attendance.checkout.outside');
+            } elseif ($lat === null && $this->settings->get('require_gps')) {
+                $this->notifyReviewers(sprintf('%s absen pulang pukul %s WIB tanpa lokasi GPS.', $user->name, $now->format('H.i')), 'attendance.checkout.no-gps');
+            }
+        }
 
         if ($record->early_leave_minutes >= 15) {
             $this->notifyReviewers(
@@ -648,6 +716,9 @@ class AttendanceService
             'reviewed_at' => now(),
             'review_note' => $note !== null ? mb_substr($note, 0, 500) : null,
         ])->save();
+        if ($approve) {
+            app(AttendanceSecurityService::class)->maybeAutoFace($record);
+        }
 
         $date = $record->attendance_date->translatedFormat('d M Y');
         $this->activity->record($actor, self::MODULE, "Absen Anda {$date} ".($approve ? 'disetujui' : 'ditolak dan dihitung Alpha').' oleh '.$actor->name.'.'.($note ? ' Catatan: '.$note : ''),
@@ -817,6 +888,14 @@ class AttendanceService
             }
         } catch (Throwable) {
             // Ringkasan AI peringatan boleh menyusul.
+        }
+        try {
+            $live = app(AttendanceSecurityService::class)->monitorLive($now);
+            if ($live['out_alerts'] + $live['gps_alerts'] > 0) {
+                $done['live_alerts'] = $live['out_alerts'] + $live['gps_alerts'];
+            }
+        } catch (Throwable) {
+            // Pemantau lokasi dicoba lagi menit berikutnya.
         }
         if (! $s['notify_enabled'] || ! $this->isWorkday($today)) {
             return $done;
