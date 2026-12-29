@@ -147,7 +147,11 @@ export function EvidenceCompare({
                     />
                     <Check
                         ok={aiOff ? null : textOk}
-                        label={`Tulisan "${record.ai_text_required ?? "kantor"}" terbaca persis`}
+                        label={
+                            record.ai_marker_used === "kedua"
+                                ? `Tanda depan ruko terbaca persis: ${Object.values(record.ai_alt_found ?? {}).filter(Boolean).length} dari ${Object.keys(record.ai_alt_found ?? {}).length}, minimal ${record.ai_alt_min ?? 2}`
+                                : `Tulisan "${record.ai_text_required ?? "kantor"}" terbaca persis`
+                        }
                         note={
                             aiOff
                                 ? "AI foto belum aktif"

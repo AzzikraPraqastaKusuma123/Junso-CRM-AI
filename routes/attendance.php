@@ -26,6 +26,7 @@ Route::middleware(['auth', 'role'])->prefix('/absensi')->name('attendance.')->gr
     Route::post('/lokasi-langsung', [AttendanceController::class, 'livePing'])->middleware('throttle:30,1')->name('live.ping');
     Route::get('/peta-langsung', [AttendanceController::class, 'liveBoard'])->middleware('throttle:120,1')->name('live.board');
     Route::get('/story/{user}', [AttendanceController::class, 'story'])->middleware('throttle:120,1')->name('story');
+    Route::get('/rekap/{user}', [AttendanceController::class, 'recap'])->middleware('throttle:120,1')->name('recap');
 
     Route::prefix('/kontrol')->middleware('throttle:60,1')->group(function (): void {
         Route::post('/aturan', [AttendanceController::class, 'updateSettings'])->name('settings.update');

@@ -3,10 +3,10 @@ import { Camera, ImageUp, LoaderCircle, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { btn } from "@/components/ui";
 
-const MAX_REFERENCES = 4;
+const MAX_REFERENCES = 8;
 
 /**
- * Kelola foto patokan pintu kantor, maksimal 4. AI membandingkan foto absen
+ * Kelola foto patokan pintu kantor dan depan ruko, maksimal 8. AI membandingkan foto absen
  * masuk dengan semua foto ini; foto yang beda tempat ditolak walau tulisannya
  * mirip.
  */
@@ -69,7 +69,8 @@ export function ReferenceManager({
                 )}
             </div>
             <p className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                Foto pintu atau papan tulisan {name} dari beberapa sudut. Foto
+                Foto pintu atau papan tulisan {name} dari beberapa sudut,
+                termasuk depan ruko bila dipakai sebagai pengenal kedua. Foto
                 absen harus sama tempatnya dengan salah satu foto ini.
             </p>
             <div className="mt-2.5 grid grid-cols-4 gap-2 sm:max-w-md">

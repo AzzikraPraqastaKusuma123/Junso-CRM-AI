@@ -12,7 +12,8 @@ use Throwable;
  * Pemeriksa foto absen dengan Gemini Vision: wajah terlihat, penanda kantor seperti Logo Lion Parcel
  * terlihat, tulisan wajib seperti plang "PT Bangun Prima Makmur" terbaca, dan bukan foto ulang dari layar atau kertas.
  * Kecocokan tulisan diputuskan server dari teks yang dibaca AI, tidak hanya dari jawaban ya atau tidak AI. Satu panggilan hemat per absen masuk.
- * Mode presisi: tulisan harus terbaca lengkap dengan urutan yang sama, dan foto dibandingkan dengan sampai empat foto patokan kantor.
+ * Mode presisi: tulisan harus terbaca lengkap dengan urutan yang sama, dan foto dibandingkan dengan sampai delapan foto patokan kantor.
+ * Lokasi boleh punya pengenal kedua, misalnya depan ruko: LION PARCEL PERMATA KOTA, nomor telepon, dan R-9, sah bila minimal 2 terbaca persis.
  * Bila AI mati, kuota habis, atau jaringan gangguan, hasilnya "unavailable" dan absen masuk antrean review,
  * jadi karyawan tidak dirugikan.
  */
@@ -43,6 +44,8 @@ class AttendancePhotoAiService
     {
         $marker = trim((string) ($location?->required_visual_marker ?: 'Logo Lion Parcel'));
         $requiredText = trim((string) ($location?->required_text ?? ''));
+        $altParts = $location?->altParts() ?? [];
+        $altMin = $location?->altMin() ?? 0;
         if (! $this->available()) {
             return $this->unavailable('AI foto belum diatur atau bukan Google Gemini, jadi foto dicek manual oleh Owner atau Admin.');
         }
@@ -80,7 +83,7 @@ class AttendancePhotoAiService
             .'Jangan menilai penampilan, fisik, atau pribadi orangnya. Jawab dalam bahasa Indonesia yang singkat.';
         $prompt = ($hasReference
             ? ($refCount > 1
-                ? "Gambar 1 sampai {$refCount} adalah foto patokan pintu, tulisan, dan {$marker} di kantor. Gambar terakhir adalah foto absen karyawan.\n"
+                ? "Gambar 1 sampai {$refCount} adalah foto patokan pintu, tulisan, dan {$marker} di kantor".($altParts !== [] ? ', termasuk depan ruko' : '').". Gambar terakhir adalah foto absen karyawan.\n"
                 : "Gambar pertama adalah foto patokan {$marker} di kantor. Gambar terakhir adalah foto absen karyawan.\n")
             : "Gambar ini adalah foto absen karyawan. Tidak ada foto patokan, jadi nilai dari penanda {$marker} saja.\n")
             ."Isi:\n"
@@ -88,11 +91,12 @@ class AttendancePhotoAiService
             ."- face_detected: true bila ada wajah manusia asli yang jelas menghadap kamera, tidak gelap dan tidak buram.\n"
             ."- spoof_suspected: true bila foto absen tampak difoto ulang dari layar HP, monitor, atau kertas cetak, misalnya ada bingkai layar, pantulan, pola piksel, atau tepi kertas.\n"
             .($hasReference
-                ? '- location_match_score: 0 sampai 100, seberapa yakin foto absen memotret tempat yang sama persis dengan foto patokan: pintu, stiker tulisan, logo, warna, dan susunan yang sama. Beri di bawah 50 bila tempatnya hanya mirip atau tidak terlihat jelas.'."\n"
+                ? '- location_match_score: 0 sampai 100, seberapa yakin foto absen memotret tempat yang sama persis dengan salah satu foto patokan: pintu, stiker tulisan, spanduk, logo, warna, dan susunan yang sama. Beri di bawah 50 bila tempatnya hanya mirip atau tidak terlihat jelas.'."\n"
                 : "- location_match_score: 0 sampai 100, seberapa yakin latar foto absen adalah kantor yang sama dan {$marker} terlihat.\n")
-            .'- text_read: salin persis tulisan plang, papan nama, atau spanduk fisik yang benar-benar terbaca di latar foto absen, paling banyak 120 huruf. '
+            .'- text_read: salin persis tulisan plang, papan nama, nomor telepon, nomor ruko, atau spanduk fisik yang benar-benar terbaca di latar foto absen, paling banyak 300 huruf. '
             .'Tulisan bisa berupa stiker di pintu kaca buram yang memantulkan cahaya, tetap baca bila hurufnya jelas. Isi kosong bila tidak ada tulisan yang terbaca. Jangan menebak atau melengkapi huruf yang tidak terlihat.'
-            .($requiredText !== '' ? ' Kantor ini memasang tulisan "'.$requiredText.'", salin hanya bila memang terbaca di latar foto fisik.' : '')."\n"
+            .($requiredText !== '' ? ' Kantor ini memasang tulisan "'.$requiredText.'", salin hanya bila memang terbaca di latar foto fisik.' : '')
+            .($altParts !== [] ? ' Di depan ruko ada tanda: "'.implode('", "', $altParts).'". Salin juga tanda yang memang terbaca, angka per angka, dan jangan menulis tanda yang tidak terlihat.' : '')."\n"
             ."- catatan_stempel: bagian bawah foto dapat memuat bilah stempel resmi sistem berisi jam WIB, hari/tanggal, koordinat GPS, alamat, dan peta mini zona. ABAIKAN seluruh teks dan gambar di dalam bilah stempel tersebut saat menilai logo_detected, spoof_suspected, dan text_read; nilai hanya objek fisik nyata pada foto.\n"
             .'- alasan: satu kalimat untuk Owner, misalnya bagian mana yang kurang jelas.';
 
@@ -112,9 +116,16 @@ class AttendancePhotoAiService
         $face = (bool) ($data['face_detected'] ?? false);
         $spoof = (bool) ($data['spoof_suspected'] ?? false);
         $summary = mb_substr(trim((string) ($data['alasan'] ?? '')), 0, 400);
-        $textRead = mb_substr(trim((string) ($data['text_read'] ?? '')), 0, 160);
+        $textRead = mb_substr(trim((string) ($data['text_read'] ?? '')), 0, 320);
         $strict = (bool) $s['ai_strict'];
-        $textMatch = $requiredText !== '' ? self::textMatches($requiredText, $textRead, $strict) : null;
+        $mainMatch = $requiredText !== '' ? self::textMatches($requiredText, $textRead, $strict) : null;
+        $alt = $altParts !== [] ? self::altMatches($altParts, $altMin, $textRead, $strict) : null;
+        $textMatch = $mainMatch === null ? null : ($mainMatch || ($alt['ok'] ?? false));
+        $markerUsed = match (true) {
+            $mainMatch === true => 'utama',
+            ($alt['ok'] ?? false) === true => 'kedua',
+            default => null,
+        };
         $photoMatch = $hasReference ? $score >= (int) $s['photo_match_min'] : null;
 
         return [
@@ -129,6 +140,7 @@ class AttendancePhotoAiService
             'summary' => $summary !== '' ? $summary : 'AI tidak memberi alasan.',
             'raw' => ['logo_detected' => $logo, 'face_detected' => $face, 'spoof_suspected' => $spoof, 'location_match_score' => $score, 'marker' => $marker, 'reference' => $hasReference,
                 'required_text' => $requiredText !== '' ? $requiredText : null, 'text_read' => $textRead !== '' ? $textRead : null, 'text_match' => $textMatch,
+                'main_match' => $mainMatch, 'marker_used' => $markerUsed, 'alt_texts' => $altParts !== [] ? $altParts : null, 'alt_min' => $altParts !== [] ? $altMin : null, 'alt_found' => $alt['found'] ?? null,
                 'reference_count' => $refCount, 'photo_match' => $photoMatch, 'photo_match_min' => (int) $s['photo_match_min'], 'strict' => $strict],
         ];
     }
@@ -189,6 +201,59 @@ class AttendancePhotoAiService
         }
 
         return false;
+    }
+
+    /**
+     * Pengenal kedua: hitung tanda yang terbaca persis, sah bila jumlahnya mencapai batas minimal.
+     * Nomor telepon dicocokkan angka per angka, awalan +62, 62, atau 0 dianggap sama. Kode pendek seperti R-9 boleh terbaca R9 atau R.9.
+     *
+     * @param  list<string>  $parts
+     * @return array{ok: bool, count: int, found: array<string, bool>}
+     */
+    public static function altMatches(array $parts, int $min, string $read, bool $strict = true): array
+    {
+        $found = [];
+        foreach ($parts as $part) {
+            $found[$part] = self::partMatches($part, $read, $strict);
+        }
+        $count = count(array_filter($found));
+
+        return ['ok' => $parts !== [] && $count >= max(1, $min), 'count' => $count, 'found' => $found];
+    }
+
+    /** Cocokkan satu tanda: nomor telepon, kode pendek seperti R-9, atau tulisan biasa. */
+    public static function partMatches(string $part, string $read, bool $strict = true): bool
+    {
+        $digits = (string) preg_replace('/\D+/', '', $part);
+        if (strlen($digits) >= 6) {
+            $phone = fn (string $d): string => (string) preg_replace('/^(?:62|0)/', '', $d);
+            $need = $phone($digits);
+            // Ambil setiap deret angka yang boleh dipisah spasi, titik, atau tanda hubung, lalu bandingkan utuh.
+            preg_match_all('/\+?\d[\d\s.\-]{4,}\d/', $read, $m);
+            // Deret angka bisa menempel dengan angka lain, jadi setiap potongan berurutan diuji sendiri.
+            foreach ($m[0] as $run) {
+                $chunks = preg_split('/\s+/', trim($run)) ?: [];
+                for ($i = 0; $i < count($chunks); $i++) {
+                    $joined = '';
+                    for ($j = $i; $j < count($chunks); $j++) {
+                        $joined .= (string) preg_replace('/\D+/', '', $chunks[$j]);
+                        if ($phone($joined) === $need) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+        $compact = (string) preg_replace('/[^A-Z0-9]+/', '', mb_strtoupper($part));
+        if ($compact !== '' && strlen($compact) <= 6) {
+            $pattern = implode('[\s.\-]*', array_map(fn (string $c): string => preg_quote($c, '/'), str_split($compact)));
+
+            return preg_match('/(?<![A-Z0-9])'.$pattern.'(?![A-Z0-9])/', mb_strtoupper($read)) === 1;
+        }
+
+        return self::textMatches($part, $read, $strict);
     }
 
     private function mime(string $path): string

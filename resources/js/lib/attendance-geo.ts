@@ -238,3 +238,80 @@ export function distanceMeters(
 
     return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+/** Status izin lokasi dan GPS di HP, untuk pop up "Aktifkan lokasi GPS". */
+export type GpsState = {
+    perm: "granted" | "prompt" | "denied" | "unknown";
+    on: boolean | null;
+    android: boolean;
+};
+
+let inFlightState: Promise<GpsState> | null = null;
+
+async function browserGpsState(): Promise<GpsState> {
+    let perm: GpsState["perm"] = "unknown";
+    try {
+        const status = await navigator.permissions?.query({
+            name: "geolocation" as PermissionName,
+        });
+        if (status) perm = status.state as GpsState["perm"];
+    } catch {
+        perm = "unknown";
+    }
+    if (perm !== "granted" || !navigator.geolocation) {
+        return { perm, on: null, android: false };
+    }
+    const on = await new Promise<boolean | null>((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+            () => resolve(true),
+            (err) =>
+                resolve(err.code === err.POSITION_UNAVAILABLE ? false : null),
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
+        );
+    });
+    return { perm, on, android: false };
+}
+
+/**
+ * Baca status tanpa memunculkan permintaan izin. Aplikasi Android 1.3.7 ke atas menjawab langsung;
+ * aplikasi lama yang tidak menjawab dianggap tidak diketahui supaya pop up tidak muncul tanpa alasan.
+ */
+export function gpsState(): Promise<GpsState> {
+    if (inFlightState) return inFlightState;
+    const run = (async (): Promise<GpsState> => {
+        const android = bridge();
+        if (!android) return browserGpsState();
+        const reply = await ask(android, "geo-status", "geo-status:", 1500);
+        if (reply === null) return { perm: "unknown", on: null, android: true };
+        try {
+            const data = JSON.parse(reply) as { perm?: string; on?: boolean };
+            const perm =
+                data.perm === "granted" ||
+                data.perm === "prompt" ||
+                data.perm === "denied"
+                    ? data.perm
+                    : "unknown";
+            return {
+                perm,
+                on: typeof data.on === "boolean" ? data.on : null,
+                android: true,
+            };
+        } catch {
+            return { perm: "unknown", on: null, android: true };
+        }
+    })();
+    inFlightState = run.finally(() => {
+        inFlightState = null;
+    });
+    return inFlightState;
+}
+
+/** Aplikasi Android bisa membuka pengaturan Lokasi atau izin aplikasi. Di browser tidak bisa, jadi false. */
+export function openGpsSettings(target: "location" | "app"): boolean {
+    const android = bridge();
+    if (!android) return false;
+    android.postMessage(
+        target === "location" ? "location-settings" : "app-settings",
+    );
+    return true;
+}

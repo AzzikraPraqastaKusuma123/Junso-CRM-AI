@@ -156,6 +156,7 @@ export function CameraCapture({
     startFacing = "user",
     stamp,
     signText,
+    signAlt = null,
 }: {
     title: string;
     hint: string;
@@ -167,6 +168,7 @@ export function CameraCapture({
     stamp?: CameraStampConfig;
     /** Tulisan kantor yang dibaca langsung di kamera, misalnya PT Bangun Prima Makmur. Hanya panduan. */
     signText?: string | null;
+    signAlt?: { parts: string[]; min: number } | null;
 }) {
     const video = useRef<HTMLVideoElement>(null);
     const [facing, setFacing] = useState<"user" | "environment">(startFacing);
@@ -403,6 +405,7 @@ export function CameraCapture({
                                 <SignScanOverlay
                                     video={video}
                                     text={signText}
+                                    alt={signAlt}
                                     mirrored={facing === "user"}
                                 />
                             )}

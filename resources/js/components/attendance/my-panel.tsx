@@ -28,8 +28,16 @@ import {
     EvidenceMeter,
     OfficeCard,
     TextReadLine,
+    altHint,
+    altSign,
     markerLabel,
 } from "@/components/attendance/office-card";
+import {
+    GpsBanner,
+    GpsPrompt,
+    issueFromError,
+    useGpsGuard,
+} from "@/components/attendance/gps-prompt";
 import { MyAlerts } from "@/components/attendance/my-alerts";
 import { MapToggle } from "@/components/attendance/points-map";
 import { MyStoryCard } from "@/components/attendance/story-panel";
@@ -133,6 +141,8 @@ export function MyPanel({
     >(null);
     const [fieldMode, setFieldMode] = useState<"field" | "wfh">("field");
     const today = me.today;
+    // Pop up "Aktifkan lokasi GPS" dicek otomatis selama masih ada absen yang perlu lokasi hari ini.
+    const gps = useGpsGuard(!today?.check_out);
     const primaryLoc = rules.locations[0];
     const marker = markerLabel(primaryLoc);
     const textMode = !!primaryLoc?.text;
@@ -183,14 +193,17 @@ export function MyPanel({
                 setPreviewFix(fix);
                 setGeo({ kind: "ok", fix });
             },
-            (e) =>
+            (e) => {
                 setGeo({
                     kind: "error",
                     text:
                         e instanceof GeoError
                             ? e.message
                             : "Lokasi belum terbaca.",
-                }),
+                });
+                const issue = issueFromError(e);
+                if (issue) gps.show(issue);
+            },
         );
         setStep({
             kind: "camera",
@@ -260,8 +273,10 @@ export function MyPanel({
         try {
             fix = await readLocation();
             setPreviewFix(fix);
-        } catch {
+        } catch (e) {
             fix = null;
+            const issue = issueFromError(e);
+            if (issue) gps.show(issue);
         }
         if (rules.checkout_photo) {
             setStep({
@@ -436,6 +451,8 @@ export function MyPanel({
 
     return (
         <div className="space-y-4">
+            <GpsBanner guard={gps} />
+            <GpsPrompt guard={gps} />
             {/* Baris utama absen hari ini: permukaan putih bersih dengan aksen navy tipis */}
             <section className="rounded-[10px] border border-border-subtle border-l-[3px] border-l-navy bg-surface">
                 <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -924,7 +941,7 @@ export function MyPanel({
                     hint={
                         step.mode === "office"
                             ? (step.location?.text ?? rules.locations[0]?.text)
-                                ? `Selfie dengan wajah Anda terlihat jelas, dan ${markerLabel(step.location ?? rules.locations[0])} terbaca di belakang Anda.`
+                                ? `Selfie dengan wajah Anda terlihat jelas, dan ${markerLabel(step.location ?? rules.locations[0])} terbaca di belakang Anda${altHint(step.location ?? rules.locations[0])}.`
                                 : `Pastikan wajah Anda dan ${markerLabel(step.location ?? rules.locations[0])} terlihat jelas.`
                             : "Foto langsung wajah Anda dengan latar lokasi saat ini."
                     }
@@ -941,6 +958,11 @@ export function MyPanel({
                             ? (step.location?.text ??
                               rules.locations[0]?.text ??
                               null)
+                            : null
+                    }
+                    signAlt={
+                        step.action === "in" && step.mode === "office"
+                            ? altSign(step.location ?? rules.locations[0])
                             : null
                     }
                     onClose={() => setStep({ kind: "idle" })}

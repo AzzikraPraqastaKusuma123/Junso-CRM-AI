@@ -33,6 +33,9 @@ export type RecordView = {
     ai_text_required: string | null;
     ai_text_read: string | null;
     ai_text_match: boolean | null;
+    ai_marker_used?: "utama" | "kedua" | null;
+    ai_alt_found?: Record<string, boolean> | null;
+    ai_alt_min?: number | null;
     evidence: { score: number; location: number; text: number } | null;
     point: { lat: number; lng: number } | null;
     office: { name: string; lat: number; lng: number; radius: number } | null;
@@ -121,6 +124,8 @@ export type Rules = {
         radius: number;
         marker: string;
         text: string | null;
+        alt_texts?: string[];
+        alt_min?: number;
         address: string | null;
     }[];
 };
@@ -235,6 +240,43 @@ export type StoryData = {
     office: { name: string; lat: number; lng: number; radius: number } | null;
 };
 
+export type RecapDay = {
+    date: string;
+    day: string;
+    date_label: string;
+    check_in: string | null;
+    check_out: string | null;
+    photo_in: string | null;
+    photo_out: string | null;
+    work_minutes: number | null;
+    state: string;
+    label: string;
+    late_minutes: number;
+    mode: string | null;
+    location: string | null;
+    review: boolean;
+};
+
+export type RecapData = {
+    user_id: number;
+    name: string;
+    month: string;
+    month_label: string;
+    prev: string;
+    next: string | null;
+    summary: {
+        present: number;
+        on_time: number;
+        late: number;
+        late_minutes: number;
+        leave: number;
+        absent: number;
+        no_checkout: number;
+        work_minutes: number;
+    };
+    days: RecapDay[];
+};
+
 export type MeData = {
     today: RecordView | null;
     today_label: string;
@@ -334,6 +376,8 @@ export type ControlData = {
         radius: number;
         marker: string;
         text: string | null;
+        alt_texts?: string[];
+        alt_min?: number;
         is_active: boolean;
         reference_url: string | null;
         references: { index: number; url: string }[];

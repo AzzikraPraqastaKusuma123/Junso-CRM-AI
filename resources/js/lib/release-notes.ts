@@ -77,6 +77,32 @@ export const RELEASES: Release[] = [
             },
             {
                 tag: "Baru",
+                title: "Absen di depan ruko Lion Parcel R-9",
+                body: "Bila tulisan PT Bangun Prima Makmur tidak terlihat, foto di depan ruko juga sah. Minimal 2 dari 3 tanda harus terbaca persis dengan letak yang sama seperti foto contoh: tulisan LION PARCEL PERMATA KOTA, nomor 08118181828, dan papan R-9. Nilainya sama 100% seperti tulisan PT, wajah tetap wajib. Foto patokan sekarang bisa sampai 8, untuk pintu kantor dan depan ruko.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Story absensi di Akun Tim",
+                body: "Setiap karyawan di Akun Tim punya tombol Story. Isinya linimasa hari terpilih dan rekap absen datang dan pulang setiap hari dalam sebulan, lengkap dengan hari, tanggal, lama kerja, dan status telat, izin, atau alpha. Foto datang dan foto pulang tampil di setiap hari, termasuk saat telat dengan bingkai kuning, dan bisa diperbesar.",
+                roles: ["administrator", "owner"],
+                href: "/users",
+            },
+            {
+                tag: "Baru",
+                title: "Pop up Aktifkan lokasi GPS",
+                body: "Bila GPS di HP mati atau izin lokasi belum diberikan, halaman Absensi langsung memunculkan pop up dengan langkah singkat dan tombol Aktifkan lokasi GPS. Di aplikasi CRM Junso 1.3.7 tombol itu membuka pengaturan Lokasi atau izin aplikasi. Setelah lokasi menyala, pop up tertutup sendiri. Selama titik lokasi kerja wajib dibagikan, pop up yang sama muncul di halaman lain bila GPS dimatikan.",
+                roles: ["karyawan"],
+                href: "/absensi",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Wajah dan tulisan kantor wajib terlihat",
+                body: "Foto Absen Masuk di kantor sekarang wajib selfie dengan wajah terlihat jelas dan tulisan PT Bangun Prima Makmur di belakang. Kamera depan langsung terbuka. Bila AI tidak melihat wajah, tulisan belum terbaca persis, tempatnya beda dengan foto patokan, atau foto diambil dari layar, absen ditolak dan karyawan foto ulang. Setelah 3 kali ditolak, foto berikutnya dikirim ke Owner untuk dicek. Bila AI sedang tidak bisa dipakai, foto juga dicek Owner.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
                 title: "Kotak pembaca tulisan di kamera absen",
                 body: "Saat Absen Masuk, kamera langsung membaca tulisan PT Bangun Prima Makmur di HP. Kotak mengikuti letak tulisan, kata yang terbaca menyala satu per satu, dan kotak berubah hijau bila tulisan dan tata letaknya sama dengan pintu kantor, termasuk baris General Contractor di bawahnya. Foto tidak dikirim ke mana pun selama dibaca, dan keputusan sah tetap dari pemeriksaan server.",
                 roles: ["karyawan"],

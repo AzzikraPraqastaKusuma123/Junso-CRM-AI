@@ -189,4 +189,93 @@ class AttendanceStoryService
 
         return $rows;
     }
+
+    public const DAY_NAMES = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+
+    public const MONTH_NAMES = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+
+    /**
+     * Rekap absen datang dan pulang satu karyawan per hari dalam satu bulan, dari tanggal 1 sampai hari ini.
+     * Hari tanpa catatan ditandai Libur, pengajuan yang disetujui, Belum absen untuk hari ini, atau Tidak ada catatan.
+     * Foto datang dan pulang ikut dikirim untuk story foto, termasuk saat telat.
+     *
+     * @return array<string, mixed>
+     */
+    public function recap(User $user, Carbon $month): array
+    {
+        $tz = AttendanceService::TZ;
+        $today = $this->attendance->today();
+        $first = $month->copy()->startOfMonth()->startOfDay();
+        $last = $month->copy()->endOfMonth()->startOfDay()->min($today);
+        $records = $first->gt($last) ? collect() : AttendanceRecord::query()->where('user_id', $user->id)
+            ->whereDate('attendance_date', '>=', $first->toDateString())->whereDate('attendance_date', '<=', $last->toDateString())
+            ->get()->keyBy(fn (AttendanceRecord $r): string => $r->attendance_date->toDateString());
+
+        $days = [];
+        $sum = ['present' => 0, 'on_time' => 0, 'late' => 0, 'late_minutes' => 0, 'leave' => 0, 'absent' => 0, 'no_checkout' => 0, 'work_minutes' => 0];
+        for ($d = $last->copy(); $d->gte($first); $d->subDay()) {
+            $key = $d->toDateString();
+            $r = $records->get($key);
+            $in = $r?->check_in_at?->copy()->setTimezone($tz);
+            $out = $r?->check_out_at?->copy()->setTimezone($tz);
+            $minutes = $in !== null && $out !== null ? max(0, (int) $in->diffInMinutes($out)) : null;
+            $leave = $r === null ? $this->attendance->approvedRequestOn($user, $d) : null;
+            $holiday = $r === null ? $this->attendance->holiday($d) : null;
+            $state = match (true) {
+                $r !== null => (string) $r->status,
+                $leave !== null => 'request',
+                ! $this->attendance->isWorkday($d) => 'off',
+                $d->isSameDay($today) => 'pending',
+                default => 'none',
+            };
+            $label = match ($state) {
+                'request' => AttendanceRequest::TYPES[$leave->type] ?? 'Pengajuan',
+                'off' => $holiday !== null ? 'Libur: '.$holiday->name : 'Libur',
+                'pending' => 'Belum absen',
+                'none' => 'Tidak ada catatan',
+                default => AttendanceRecord::STATUS_LABELS[$state] ?? $state,
+            };
+            if ($in !== null) {
+                $sum['present']++;
+                $sum['on_time'] += $state === AttendanceRecord::ON_TIME ? 1 : 0;
+                if ($state === AttendanceRecord::LATE) {
+                    $sum['late']++;
+                    $sum['late_minutes'] += (int) $r->late_minutes;
+                }
+                if ($out === null && ! $d->isSameDay($today)) {
+                    $sum['no_checkout']++;
+                }
+                $sum['work_minutes'] += $minutes ?? 0;
+            }
+            $sum['leave'] += in_array($state, ['request', AttendanceRecord::EXCUSED, AttendanceRecord::SICK, AttendanceRecord::LEAVE], true) ? 1 : 0;
+            $sum['absent'] += $state === AttendanceRecord::ABSENT ? 1 : 0;
+            $days[] = [
+                'date' => $key,
+                'day' => self::DAY_NAMES[(int) $d->isoWeekday()],
+                'date_label' => $d->day.' '.self::MONTH_NAMES[(int) $d->month].' '.$d->year,
+                'check_in' => $in?->format('H.i'),
+                'check_out' => $out?->format('H.i'),
+                'photo_in' => $r?->check_in_photo_path ? route('attendance.photo', [$r, 'in']) : null,
+                'photo_out' => $r?->check_out_photo_path ? route('attendance.photo', [$r, 'out']) : null,
+                'work_minutes' => $minutes,
+                'state' => $state,
+                'label' => $label,
+                'late_minutes' => $state === AttendanceRecord::LATE ? (int) $r->late_minutes : 0,
+                'mode' => $r?->mode,
+                'location' => $r?->location?->name,
+                'review' => $r !== null && $r->review_status === 'pending',
+            ];
+        }
+
+        return [
+            'user_id' => (int) $user->id,
+            'name' => (string) $user->name,
+            'month' => $month->format('Y-m'),
+            'month_label' => self::MONTH_NAMES[(int) $month->month].' '.$month->year,
+            'prev' => $month->copy()->subMonthNoOverflow()->format('Y-m'),
+            'next' => $month->copy()->addMonthNoOverflow()->startOfMonth()->lte($today) ? $month->copy()->addMonthNoOverflow()->format('Y-m') : null,
+            'summary' => $sum,
+            'days' => $days,
+        ];
+    }
 }

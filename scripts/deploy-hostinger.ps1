@@ -44,6 +44,7 @@ foreach ($line in Get-Content $envFile) {
 
 $ftpHost = if ($cfg['FTP_HOST']) { $cfg['FTP_HOST'] } else { '151.106.116.58' }
 $ftpPort = if ($cfg['FTP_PORT']) { $cfg['FTP_PORT'] } else { '21' }
+$ftpTlsHost = if ($cfg['FTP_TLS_HOST']) { $cfg['FTP_TLS_HOST'] } else { '' }
 $ftpUser = $cfg['FTP_USER']
 $ftpPass = $cfg['FTP_PASSWORD']
 $remoteDir = $cfg['FTP_REMOTE_DIR']
@@ -88,7 +89,8 @@ function Invoke-FtpCurl {
     if ($cleanPath -ne '/' -and -not $UploadFile -and -not $cleanPath.EndsWith('/')) {
         $cleanPath += '/'
     }
-    $url = "ftp://${ftpHost}:${ftpPort}${cleanPath}"
+    $connectHost = if ($useTls -and $ftpTlsHost) { $ftpTlsHost } else { $ftpHost }
+    $url = "ftp://${connectHost}:${ftpPort}${cleanPath}"
     $cred = "$(Escape-CurlConfig $ftpUser):$(Escape-CurlConfig $ftpPass)"
 
     $lines = @(
@@ -102,6 +104,9 @@ function Invoke-FtpCurl {
     )
     if ($useTls) {
         $lines += 'ssl-reqd'
+        if ($ftpTlsHost) {
+            $lines += "resolve = `"${ftpTlsHost}:${ftpPort}:${ftpHost}`""
+        }
     }
     if ($ListOnly) {
         $lines += 'list-only'

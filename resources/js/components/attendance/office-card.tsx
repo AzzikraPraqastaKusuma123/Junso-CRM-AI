@@ -20,6 +20,22 @@ import {
 type Location = Rules["locations"][number];
 
 /** Penanda yang harus terlihat di foto: tulisan kantor bila diatur, misalnya PT Bangun Prima Makmur, atau logo. */
+/** Pengenal kedua di depan ruko untuk kamera, misalnya nama ruko, nomor telepon, dan R-9. */
+export function altSign(
+    location: Location | undefined,
+): { parts: string[]; min: number } | null {
+    const parts = location?.alt_texts ?? [];
+    return parts.length > 0 ? { parts, min: location?.alt_min || 2 } : null;
+}
+
+/** Tambahan petunjuk kamera bila lokasi punya pengenal kedua di depan ruko. */
+export function altHint(location: Location | undefined): string {
+    const alt = altSign(location);
+    return alt
+        ? `, atau di depan ruko dengan minimal ${alt.min} tanda terlihat: ${alt.parts.join(", ")}`
+        : "";
+}
+
 export function markerLabel(location: Location | undefined): string {
     if (location?.text) return `tulisan "${location.text}"`;
     return location?.marker || "Logo Lion Parcel";
@@ -156,7 +172,14 @@ export function TextReadLine({ record }: { record: RecordView }) {
                 ? `Tulisan dibaca AI: "${read}". `
                 : "AI tidak membaca tulisan apa pun di foto. "}
             {record.ai_text_match
-                ? `Cocok dengan ${record.ai_text_required}.`
+                ? record.ai_marker_used === "kedua"
+                    ? `Cocok dengan tanda depan ruko: ${Object.entries(
+                          record.ai_alt_found ?? {},
+                      )
+                          .filter(([, ok]) => ok)
+                          .map(([t]) => t)
+                          .join(", ")}.`
+                    : `Cocok dengan ${record.ai_text_required}.`
                 : `Belum cocok dengan ${record.ai_text_required}.`}
         </p>
     );

@@ -171,6 +171,18 @@ class AttendanceService
         return $logo.($this->settings->get('marker_rule') === 'all' ? ' dan' : ' atau').' tulisan "'.$text.'"';
     }
 
+    /** Tulisan yang harus terbaca: tulisan utama, atau tanda depan ruko bila lokasi punya pengenal kedua. */
+    public function textRuleLabel(?AttendanceLocation $location): string
+    {
+        $main = 'tulisan "'.trim((string) $location?->required_text).'"';
+        $alt = $location?->altParts() ?? [];
+        if ($alt === []) {
+            return $main;
+        }
+
+        return $main.' atau minimal '.$location->altMin().' dari '.count($alt).' tanda depan ruko: '.implode(', ', $alt);
+    }
+
     /** @return array{0: ?AttendanceLocation, 1: ?float} lokasi aktif terdekat dan jaraknya */
     public function nearestLocation(float $lat, float $lng): array
     {
@@ -346,20 +358,21 @@ class AttendanceService
                 $why = match (true) {
                     $evidence['text'] > 0 => '',
                     ($ai['text_match'] ?? null) === true && ($ai['photo_match'] ?? null) === false => ' Tulisan cocok, tetapi foto tidak sama dengan foto patokan kantor.',
-                    default => ' Tulisan "'.trim((string) $location?->required_text).'" belum terbaca persis di foto.',
+                    default => ' '.ucfirst($this->textRuleLabel($location)).' belum terbaca persis di foto.',
                 };
                 $reasons[] = sprintf('Skor bukti %d%%, di bawah batas sah %d%%.', $evidence['score'], $s['evidence_min_score']).$why;
             }
             $required = trim((string) $location?->required_text);
+            $rule = $this->textRuleLabel($location);
             if ($ai === null || $ai['status'] === AttendancePhotoAiService::UNAVAILABLE) {
-                $reasons[] = 'Foto belum dicek AI, jadi Owner memeriksa wajah dan tulisan "'.$required.'" secara manual.';
+                $reasons[] = 'Foto belum dicek AI, jadi Owner memeriksa wajah dan '.$rule.' secara manual.';
             } else {
                 $problems = [];
                 if ($noFace) {
                     $problems[] = 'wajah tidak terlihat';
                 }
                 if (($ai['text_match'] ?? null) !== true) {
-                    $problems[] = 'tulisan "'.$required.'" belum terbaca persis';
+                    $problems[] = $rule.' belum terbaca persis';
                 } elseif (($ai['photo_match'] ?? null) === false) {
                     $problems[] = 'tempatnya tidak sama dengan foto patokan kantor';
                 }
@@ -373,7 +386,8 @@ class AttendanceService
                         $fails = $this->bumpFailedAttempts($user, $today);
                         $left = self::MAX_PHOTO_RETRIES - $fails;
                         throw new AttendanceException(
-                            'Foto ditolak AI: '.implode(', ', $problems).'. Foto ulang dengan wajah Anda dan tulisan '.$required.' terlihat jelas di belakang.'
+                            'Foto ditolak AI: '.implode(', ', $problems).'. Foto ulang dengan wajah Anda dan tulisan '.$required.' terlihat jelas di belakang'
+                                .($location?->altParts() !== [] && $location !== null ? ', atau di depan ruko dengan minimal '.$location->altMin().' tanda terlihat: '.implode(', ', $location->altParts()).'.' : '.')
                                 .($left > 0 ? " Sisa {$left} kali foto ulang, setelah itu foto dikirim ke Owner untuk dicek." : ' Foto berikutnya langsung dikirim ke Owner untuk dicek.'),
                             'foto_ditolak',
                             ['attempts' => $fails, 'problems' => $problems],

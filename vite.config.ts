@@ -36,6 +36,51 @@ function ocrAssets(): Plugin {
     };
 }
 
+/**
+ * Hapus deklarasi CSS usang (IE6-8/Safari lama/vendor prefix yang ditolak Firefox)
+ * dan perbaiki "transition: all 0 linear" bawaan NProgress (@inertiajs/core) menjadi "all 0s linear"
+ * agar konsol browser bersih tanpa peringatan parser CSS.
+ */
+function stripLegacyCss(css: string): string {
+    return css
+        .replace(/(?<![a-zA-Z0-9-])-(?:webkit|moz)-text-size-adjust\s*:\s*[^;}]+;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])text-size-adjust\s*:\s*[^;}]+;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])-moz-osx-font-smoothing\s*:\s*[^;}]+;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])image-rendering\s*:\s*-webkit-optimize-contrast\s*;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])behavior\s*:\s*url\([^)]*#VML[^)]*\)\s*;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])filter\s*:\s*progid:DXImageTransform\.Microsoft\.[^;}]+;?/gi, '')
+        .replace(/;{2,}/g, ';')
+        .replace(/;\}/g, '}');
+}
+
+function cleanConsoleWarnings(): Plugin {
+    return {
+        name: 'junso-clean-console-warnings',
+        enforce: 'post',
+        transform(code, id) {
+            if (id.endsWith('.css') || id.includes('?direct')) {
+                const cleaned = stripLegacyCss(code);
+                if (cleaned !== code) {
+                    return { code: cleaned, map: null };
+                }
+            }
+            if (code.includes('all 0 linear')) {
+                return { code: code.replaceAll('all 0 linear', 'all 0s linear'), map: null };
+            }
+            return null;
+        },
+        generateBundle(_options, bundle) {
+            for (const item of Object.values(bundle)) {
+                if (item.type === 'asset' && item.fileName.endsWith('.css') && typeof item.source === 'string') {
+                    item.source = stripLegacyCss(item.source);
+                } else if (item.type === 'chunk' && item.code.includes('all 0 linear')) {
+                    item.code = item.code.replaceAll('all 0 linear', 'all 0s linear');
+                }
+            }
+        },
+    };
+}
+
 export default defineConfig({
     plugins: [
         laravel({
@@ -47,6 +92,7 @@ export default defineConfig({
         react(),
         tailwindcss(),
         ocrAssets(),
+        cleanConsoleWarnings(),
     ],
     resolve: {
         alias: {

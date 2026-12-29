@@ -336,6 +336,19 @@ class AttendanceController extends Controller
         return response()->json($this->live->board());
     }
 
+    /** Rekap absen datang dan pulang satu karyawan per hari dalam satu bulan, untuk story di Akun Tim. */
+    public function recap(Request $request, User $user): JsonResponse
+    {
+        $viewer = $request->user();
+        abort_unless((int) $viewer->id === (int) $user->id || $this->attendance->canReview($viewer), 403);
+        $month = $this->attendance->today()->startOfMonth();
+        if (is_string($request->query('bulan')) && preg_match('/^\d{4}-\d{2}$/', (string) $request->query('bulan')) === 1) {
+            $month = Carbon::createFromFormat('Y-m-d', $request->query('bulan').'-01', AttendanceService::TZ)->startOfDay();
+        }
+
+        return response()->json($this->story->recap($user, $month));
+    }
+
     /** Story absensi satu karyawan satu hari. Karyawan hanya boleh melihat story miliknya sendiri. */
     public function story(Request $request, User $user): JsonResponse
     {
@@ -349,14 +362,14 @@ class AttendanceController extends Controller
         return response()->json($this->story->story($user, $date));
     }
 
-    /** Tambah satu foto patokan, paling banyak empat per lokasi. */
+    /** Tambah satu foto patokan, paling banyak delapan per lokasi: pintu kantor dan depan ruko. */
     public function addReference(Request $request, AttendanceLocation $location): RedirectResponse
     {
         $this->authorizeManage($request);
         $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:4096']], ['photo.required' => 'Pilih atau ambil foto patokan dulu.']);
         $paths = $location->referencePaths();
-        if (count($paths) >= 4) {
-            return back()->with('error', 'Foto patokan sudah 4. Hapus salah satu dulu.');
+        if (count($paths) >= AttendanceLocation::MAX_REFERENCES) {
+            return back()->with('error', 'Foto patokan sudah '.AttendanceLocation::MAX_REFERENCES.'. Hapus salah satu dulu.');
         }
         $paths[] = $this->attendance->storePhoto($request->file('photo'), 'attendance/reference', 'lokasi-'.$location->id);
         $location->forceFill(['reference_photos' => $paths, 'reference_photo_path' => $paths[0]])->save();
@@ -566,7 +579,7 @@ class AttendanceController extends Controller
             'late_warning_limit' => $s['late_warning_limit'],
             'live_tracking' => $s['live_tracking'],
             'locations' => AttendanceLocation::query()->where('is_active', true)->orderBy('name')->get()
-                ->map(fn (AttendanceLocation $l): array => ['id' => $l->id, 'name' => $l->name, 'lat' => $l->latitude, 'lng' => $l->longitude, 'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'address' => $l->address])->all(),
+                ->map(fn (AttendanceLocation $l): array => ['id' => $l->id, 'name' => $l->name, 'lat' => $l->latitude, 'lng' => $l->longitude, 'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'alt_texts' => $l->altParts(), 'alt_min' => $l->altMin(), 'address' => $l->address])->all(),
         ];
     }
 
@@ -690,7 +703,7 @@ class AttendanceController extends Controller
             'settings' => [...$this->settings->all(), 'office_ips' => implode(', ', $this->settings->officeIps())],
             'locations' => AttendanceLocation::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn (AttendanceLocation $l): array => [
                 'id' => $l->id, 'name' => $l->name, 'address' => $l->address, 'lat' => $l->latitude, 'lng' => $l->longitude,
-                'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'is_active' => $l->is_active,
+                'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'alt_texts' => $l->altParts(), 'alt_min' => $l->altMin(), 'is_active' => $l->is_active,
                 'reference_url' => $l->reference_photo_path ? route('attendance.reference', $l).'?v='.substr(md5((string) $l->reference_photo_path), 0, 8) : null,
                 'references' => array_map(fn (string $p, int $i): array => ['index' => $i, 'url' => route('attendance.reference', $l).'?i='.$i.'&v='.substr(md5($p), 0, 8)], $l->referencePaths(), array_keys($l->referencePaths())),
             ])->all(),
@@ -755,6 +768,9 @@ class AttendanceController extends Controller
             'ai_text_required' => ($r->ai_raw_json ?? [])['required_text'] ?? null,
             'ai_text_read' => ($r->ai_raw_json ?? [])['text_read'] ?? null,
             'ai_text_match' => ($r->ai_raw_json ?? [])['text_match'] ?? null,
+            'ai_marker_used' => ($r->ai_raw_json ?? [])['marker_used'] ?? null,
+            'ai_alt_found' => ($r->ai_raw_json ?? [])['alt_found'] ?? null,
+            'ai_alt_min' => ($r->ai_raw_json ?? [])['alt_min'] ?? null,
             'evidence' => isset(($r->ai_raw_json ?? [])['evidence_score']) ? [
                 'score' => (int) $r->ai_raw_json['evidence_score'],
                 'location' => (int) ($r->ai_raw_json['evidence_location'] ?? 0),
@@ -840,10 +856,18 @@ class AttendanceController extends Controller
             'radius_meters' => ['required', 'integer', 'min:20', 'max:1000'],
             'required_visual_marker' => ['required', 'string', 'max:120'],
             'required_text' => ['nullable', 'string', 'max:120'],
+            'alt_texts' => ['nullable', 'array', 'max:5'],
+            'alt_texts.*' => ['nullable', 'string', 'max:60'],
+            'alt_min_parts' => ['nullable', 'integer', 'min:1', 'max:5'],
             'is_active' => ['boolean'],
             'reference_photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
         unset($data['reference_photo']);
+        if (array_key_exists('alt_texts', $data) || $request->has('alt_min_parts')) {
+            $alt = array_values(array_filter(array_map(fn ($t): string => trim((string) $t), (array) ($data['alt_texts'] ?? [])), fn (string $t): bool => $t !== ''));
+            $data['alt_texts'] = $alt === [] ? null : $alt;
+            $data['alt_min_parts'] = max(1, min(max(1, count($alt)), (int) ($data['alt_min_parts'] ?? 2)));
+        }
 
         return $data;
     }
@@ -855,7 +879,7 @@ class AttendanceController extends Controller
         }
         $paths = $location->referencePaths();
         $path = $this->attendance->storePhoto($request->file('reference_photo'), 'attendance/reference', 'lokasi-'.$location->id);
-        if (count($paths) >= 4) {
+        if (count($paths) >= AttendanceLocation::MAX_REFERENCES) {
             Storage::disk('local')->delete(array_shift($paths));
         }
         $paths[] = $path;

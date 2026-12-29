@@ -254,10 +254,14 @@ class AttendanceLiveTest extends TestCase
         $rina = $this->user(name: 'Rina');
 
         $this->actingAs($budi)->post("/absensi/kontrol/lokasi/{$loc->id}/patokan", ['photo' => UploadedFile::fake()->image('pintu.jpg')])->assertForbidden();
-        foreach (range(1, 4) as $i) {
+        foreach (range(1, 8) as $i) {
             $this->actingAs($admin)->post("/absensi/kontrol/lokasi/{$loc->id}/patokan", ['photo' => UploadedFile::fake()->image("pintu-{$i}.jpg")])->assertSessionHas('success');
         }
-        $this->actingAs($admin)->post("/absensi/kontrol/lokasi/{$loc->id}/patokan", ['photo' => UploadedFile::fake()->image('pintu-5.jpg')])->assertSessionHas('error');
+        $this->actingAs($admin)->post("/absensi/kontrol/lokasi/{$loc->id}/patokan", ['photo' => UploadedFile::fake()->image('pintu-9.jpg')])->assertSessionHas('error');
+        $this->assertCount(8, $loc->fresh()->referencePaths());
+        foreach ([7, 6, 5, 3] as $i) {
+            $this->actingAs($admin)->delete("/absensi/kontrol/lokasi/{$loc->id}/patokan/{$i}")->assertSessionHas('success');
+        }
         $this->assertCount(4, $loc->fresh()->referencePaths());
         $this->actingAs($admin)->delete("/absensi/kontrol/lokasi/{$loc->id}/patokan/3")->assertSessionHas('success');
         $this->assertCount(3, $loc->fresh()->referencePaths());
@@ -289,6 +293,91 @@ class AttendanceLiveTest extends TestCase
         $this->assertStringContainsString('belum terbaca persis', implode(' ', AttendanceRecord::query()->where('user_id', $rina->id)->sole()->review_reasons));
 
         $this->actingAs($owner)->get('/absensi?tab=tim')->assertInertia(fn (Assert $p) => $p->has('team.board.0.record.references', 3));
+    }
+
+    public function test_depan_ruko_sah_bila_minimal_dua_dari_tiga_tanda_terbaca_persis(): void
+    {
+        $p = ['LION PARCEL PERMATA KOTA', '08118181828', 'R-9'];
+        $this->assertTrue(AttendancePhotoAiService::altMatches($p, 2, 'LION PARCEL PERMATA KOTA | +628118181828', true)['ok']);
+        $this->assertTrue(AttendancePhotoAiService::altMatches($p, 2, 'LION PARCEL PERMATA KOTA R.9', true)['ok']);
+        $this->assertTrue(AttendancePhotoAiService::altMatches($p, 2, 'PENGIRIMAN PAKET 0811-8181-828 R9', true)['ok']);
+        $this->assertFalse(AttendancePhotoAiService::altMatches($p, 2, 'PERMATA KOTA 0811818182 R9', true)['ok']);
+        $this->assertFalse(AttendancePhotoAiService::altMatches($p, 2, 'LION PARCEL PERMATA KOT 08118181828', true)['ok']);
+        $this->assertFalse(AttendancePhotoAiService::partMatches('R-9', 'R-90 LION'));
+        $this->assertFalse(AttendancePhotoAiService::partMatches('08118181828', '08118181829'));
+
+        $admin = $this->user(UserRole::Administrator, 'Admin');
+        $loc = $this->office(['required_text' => 'PT Bangun Prima Makmur']);
+        $this->actingAs($admin)->post("/absensi/kontrol/lokasi/{$loc->id}", [
+            'name' => 'PT Bangun Prima Makmur', 'latitude' => self::LAT, 'longitude' => self::LNG, 'radius_meters' => 100,
+            'required_visual_marker' => 'Logo Lion Parcel', 'required_text' => 'PT Bangun Prima Makmur', 'is_active' => true,
+            'alt_texts' => [' LION PARCEL PERMATA KOTA ', '08118181828', 'R-9', ''], 'alt_min_parts' => 2,
+        ])->assertSessionHas('success');
+        $this->assertSame($p, $loc->fresh()->altParts());
+        $this->assertSame(2, $loc->fresh()->altMin());
+
+        $budi = $this->user();
+        $siti = $this->user(name: 'Siti');
+        $rina = $this->user(name: 'Rina');
+
+        // Tanpa tulisan PT, nama ruko dan nomor telepon sudah cukup: nilainya 100% sama seperti tulisan PT.
+        $this->fakeAi(90, 'LION PARCEL PERMATA KOTA | +628118181828');
+        $this->checkIn($budi)->assertOk()
+            ->assertJsonPath('record.evidence', ['score' => 100, 'location' => 60, 'text' => 40])
+            ->assertJsonPath('record.ai_status', 'verified')
+            ->assertJsonPath('record.ai_marker_used', 'kedua')
+            ->assertJsonPath('record.ai_alt_found', ['LION PARCEL PERMATA KOTA' => true, '08118181828' => true, 'R-9' => false]);
+
+        // Hanya satu tanda yang terbaca: ditolak dan pesannya menyebut pilihan depan ruko.
+        $this->fakeAi(90, 'PERMATA KOTA R-9');
+        $one = $this->checkIn($siti)->assertStatus(422)->assertJsonPath('reason', 'foto_ditolak');
+        $this->assertStringContainsString('minimal 2 dari 3 tanda depan ruko', $one->json('message'));
+        $this->assertStringContainsString('atau di depan ruko', $one->json('message'));
+
+        // Tulisan PT tetap sah seperti biasa.
+        $this->fakeAi(90, 'PT BANGUN PRIMA MAKMUR GENERAL CONTRACTOR');
+        $this->checkIn($rina)->assertOk()->assertJsonPath('record.ai_marker_used', 'utama')->assertJsonPath('record.evidence.score', 100);
+
+        // Halaman absen mengirim tanda depan ruko ke kamera.
+        $this->actingAs($siti)->get('/absensi')->assertInertia(fn (Assert $pg) => $pg->where('rules.locations.0.alt_texts', $p)->where('rules.locations.0.alt_min', 2));
+    }
+
+    public function test_rekap_datang_dan_pulang_per_hari_untuk_story_di_akun_tim(): void
+    {
+        $owner = $this->user(UserRole::Owner, 'Owner Junso');
+        $admin = $this->user(UserRole::Administrator, 'Admin');
+        $budi = $this->user();
+        $siti = $this->user(name: 'Siti');
+        $this->at('16:00:00', '2026-12-10');
+        $tz = 'Asia/Jakarta';
+        AttendanceRecord::query()->create(['user_id' => $budi->id, 'attendance_date' => '2026-12-08', 'status' => 'on_time', 'late_minutes' => 0, 'review_status' => 'approved',
+            'check_in_at' => Carbon::parse('2026-12-08 08:50', $tz)->utc(), 'check_out_at' => Carbon::parse('2026-12-08 17:05', $tz)->utc()]);
+        AttendanceRecord::query()->create(['user_id' => $budi->id, 'attendance_date' => '2026-12-09', 'status' => 'late', 'late_minutes' => 25, 'review_status' => 'pending', 'check_in_photo_path' => 'attendance/2026/12/telat.jpg',
+            'check_in_at' => Carbon::parse('2026-12-09 09:25', $tz)->utc()]);
+
+        $res = $this->actingAs($owner)->getJson("/absensi/rekap/{$budi->id}?bulan=2026-12")->assertOk()
+            ->assertJsonPath('month_label', 'Desember 2026')
+            ->assertJsonPath('next', null)
+            ->assertJsonPath('summary.present', 2)
+            ->assertJsonPath('summary.late', 1)
+            ->assertJsonPath('summary.late_minutes', 25)
+            ->assertJsonPath('summary.no_checkout', 1)
+            ->assertJsonPath('summary.work_minutes', 495);
+        $days = collect($res->json('days'))->keyBy('date');
+        $this->assertCount(10, $days);
+        $this->assertSame(['Selasa', '08.50', '17.05', 495, 'Tepat Waktu'], [$days['2026-12-08']['day'], $days['2026-12-08']['check_in'], $days['2026-12-08']['check_out'], $days['2026-12-08']['work_minutes'], $days['2026-12-08']['label']]);
+        $this->assertSame(['Rabu', '09.25', null, 25, true], [$days['2026-12-09']['day'], $days['2026-12-09']['check_in'], $days['2026-12-09']['check_out'], $days['2026-12-09']['late_minutes'], $days['2026-12-09']['review']]);
+        // Story foto: hari telat tetap membawa foto datang; foto pulang kosong karena belum pulang.
+        $this->assertStringContainsString('/in', (string) $days['2026-12-09']['photo_in']);
+        $this->assertNull($days['2026-12-09']['photo_out']);
+        $this->assertNull($days['2026-12-08']['photo_in']);
+        $this->assertSame('Belum absen', $days['2026-12-10']['label']);
+        $this->assertSame('Libur', $days['2026-12-06']['label']);
+        $this->assertSame('Tidak ada catatan', $days['2026-12-07']['label']);
+
+        $this->actingAs($admin)->getJson("/absensi/rekap/{$budi->id}?bulan=2026-11")->assertOk()->assertJsonPath('next', '2026-12')->assertJsonCount(30, 'days');
+        $this->actingAs($budi)->getJson("/absensi/rekap/{$budi->id}")->assertOk();
+        $this->actingAs($siti)->getJson("/absensi/rekap/{$budi->id}")->assertForbidden();
     }
 
     public function test_setelan_baru_disimpan_administrator(): void

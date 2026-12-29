@@ -260,6 +260,199 @@ export function verdict(
     return { state: "searching", found, layoutOk };
 }
 
+/* Pengenal kedua: tanda terpisah di depan ruko, misalnya nama ruko, nomor telepon, dan R-9. */
+
+export type PartsRead = {
+    found: boolean[];
+    boxes: (ScanBox | null)[];
+    count: number;
+    /** null bila tanda yang terbaca kurang dari 2 atau tidak ada aturan tata letak. */
+    layoutOk: boolean | null;
+    box: ScanBox | null;
+};
+
+const digitsOf = (t: string) => t.replace(/\D+/g, "");
+/** Awalan +62, 62, atau 0 dianggap sama. Tanda + kadang terbaca angka 4 oleh kamera. */
+const phoneCore = (d: string) => d.replace(/^(?:4?62|0)/, "");
+const compactOf = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]+/g, "");
+
+type PartKind = "phone" | "code" | "text";
+
+function partKind(part: string): PartKind {
+    if (digitsOf(part).length >= 6) return "phone";
+    if (compactOf(part).length <= 6) return "code";
+    return "text";
+}
+
+function findPart(lines: ScanLine[], part: string): ScanBox | null {
+    const kind = partKind(part);
+    if (kind === "phone") {
+        const need = phoneCore(digitsOf(part));
+        for (const line of lines) {
+            for (let i = 0; i < line.length; i++) {
+                let d = "";
+                let box: ScanBox | null = null;
+                for (let j = i; j < line.length && j < i + 5; j++) {
+                    const got = digitsOf(line[j].text);
+                    if (got === "") break;
+                    d += got;
+                    box = union(box, line[j].box);
+                    if (phoneCore(d) === need) return box;
+                }
+            }
+        }
+        return null;
+    }
+    if (kind === "code") {
+        const need = compactOf(part);
+        for (const line of lines) {
+            for (let i = 0; i < line.length; i++) {
+                const one = compactOf(line[i].text);
+                if (one === need) return { ...line[i].box };
+                const next = line[i + 1];
+                if (next && one + compactOf(next.text) === need) {
+                    return union(union(null, line[i].box), next.box);
+                }
+            }
+        }
+        return null;
+    }
+    const words = normalizeWords(part);
+    for (const line of lines) {
+        const r = matchSequence(line, words);
+        if (r.count === words.length && r.box) return r.box;
+    }
+    return null;
+}
+
+/**
+ * Tata letak depan ruko Lion Parcel Permata Kota R-9, diukur dari 2 foto contoh:
+ * nomor telepon di kanan nama ruko pada baris yang sama, dan papan R-9 di bawah spanduk,
+ * 0,28 sampai 0,32 lebar nama ruko ke bawah dan agak ke kiri dari tengahnya. Batasnya dilonggarkan
+ * untuk selfie dari bawah, karena spanduk tampak miring dan nama ruko terbaca lebih pendek.
+ */
+const RUKO_PARTS = ["LIONPARCELPERMATAKOTA", "08118181828", "R9"];
+
+/** Tanda depan ruko dari 2 contoh foto punya aturan tata letak; tanda lain cukup terbaca persis. */
+export function partsHaveLayout(parts: string[]): boolean {
+    const keys = parts.map((t) => compactOf(t));
+    return (
+        keys.length === RUKO_PARTS.length &&
+        RUKO_PARTS.every((k) => keys.includes(k))
+    );
+}
+
+function rukoLayout(
+    parts: string[],
+    boxes: (ScanBox | null)[],
+): boolean | null {
+    if (!partsHaveLayout(parts)) return null;
+    const keys = parts.map((t) => compactOf(t));
+    const at = (k: string) => boxes[keys.indexOf(k)] ?? null;
+    const name = at(RUKO_PARTS[0]);
+    const phone = at(RUKO_PARTS[1]);
+    const code = at(RUKO_PARTS[2]);
+    const cx = (b: ScanBox) => (b.x0 + b.x1) / 2;
+    const cy = (b: ScanBox) => (b.y0 + b.y1) / 2;
+    const checks: boolean[] = [];
+    if (name && phone) {
+        const w = name.x1 - name.x0;
+        const h = name.y1 - name.y0;
+        checks.push(
+            Math.abs(cy(phone) - cy(name)) <= h * 0.8 &&
+                phone.x0 >= name.x1 - w * 0.02 &&
+                phone.x0 - name.x1 <= w * 0.3,
+        );
+    }
+    if (name && code) {
+        const w = name.x1 - name.x0;
+        const gap = (cy(code) - cy(name)) / w;
+        const offset = (cx(code) - cx(name)) / w;
+        checks.push(
+            cy(code) > name.y1 &&
+                gap >= 0.12 &&
+                gap <= 0.75 &&
+                offset >= -0.7 &&
+                offset <= 0.05,
+        );
+    }
+    if (!name && phone && code) {
+        const w = phone.x1 - phone.x0;
+        const gap = (cy(code) - cy(phone)) / w;
+        checks.push(gap >= 0.3 && gap <= 2 && cx(code) < phone.x0);
+    }
+    return checks.length === 0 ? null : checks.every(Boolean);
+}
+
+/** Satu bacaan untuk pengenal kedua: tanda mana yang terbaca persis dan letaknya. */
+export function analyzeParts(lines: ScanLine[], parts: string[]): PartsRead {
+    const boxes = parts.map((part) => findPart(lines, part));
+    const found = boxes.map((b) => b !== null);
+    let box: ScanBox | null = null;
+    for (const b of boxes) if (b) box = union(box, b);
+    return {
+        found,
+        boxes,
+        count: found.filter(Boolean).length,
+        layoutOk: rukoLayout(parts, boxes),
+        box,
+    };
+}
+
+/**
+ * Gabungkan tanda dari 3 bacaan terakhir. Tulisan kecil di spanduk sering terbaca bergantian,
+ * misalnya nama ruko di satu bacaan dan nomor telepon di bacaan berikutnya, selama HP diam.
+ */
+function mergeParts(reads: PartsRead[], parts: string[]): PartsRead {
+    const boxes = parts.map((_, k) => {
+        for (let i = reads.length - 1; i >= 0; i--) {
+            const b = reads[i].boxes[k];
+            if (b) return b;
+        }
+        return null;
+    });
+    const found = boxes.map((b) => b !== null);
+    let box: ScanBox | null = null;
+    for (const b of boxes) if (b) box = union(box, b);
+    return {
+        found,
+        boxes,
+        count: found.filter(Boolean).length,
+        layoutOk: rukoLayout(parts, boxes),
+        box,
+    };
+}
+
+/** Hijau bila minimal sekian tanda terbaca persis dengan tata letak cocok, bertahan di 2 bacaan berturut-turut. */
+export function partsVerdict(
+    history: PartsRead[],
+    parts: string[],
+    min: number,
+): ScanVerdict {
+    const layout = partsHaveLayout(parts);
+    const windowAt = (end: number) =>
+        mergeParts(history.slice(Math.max(0, end - 3), end), parts);
+    const ok = (m: PartsRead) =>
+        m.count >= min && (layout ? m.layoutOk === true : m.layoutOk !== false);
+    const now = windowAt(history.length);
+    const found = now.found;
+    const layoutOk = !layout || now.layoutOk === true;
+    if (history.length >= 2 && ok(now) && ok(windowAt(history.length - 1))) {
+        return { state: "match", found, layoutOk };
+    }
+    if (now.count >= min) return { state: "text", found, layoutOk };
+    if (now.count > 0) return { state: "partial", found, layoutOk };
+    return { state: "searching", found, layoutOk };
+}
+
+/** Kotak untuk tanda yang terbaca di beberapa bacaan terakhir. */
+export function partsBox(
+    history: PartsRead[],
+    parts: string[],
+): ScanBox | null {
+    return mergeParts(history.slice(-3), parts).box;
+}
+
 /* Pengolahan gambar, dipakai sama persis di kamera dan di uji dengan foto contoh. */
 
 export type GrayImage = {

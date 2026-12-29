@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { PasswordInput } from "@/components/password-input";
+import { UserStoryDialog } from "@/components/attendance/user-story-dialog";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import { SectionCard } from "@/components/ui";
 import {
@@ -183,6 +184,10 @@ export default function UsersIndex() {
         const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
         return m ? decodeURIComponent(m[1]) : "";
     };
+
+    const [storyTarget, setStoryTarget] = useState<UserRow | null>(null);
+    const hasStory = (u: UserRow) =>
+        u.role === "karyawan" || u.role === "owner";
 
     const openCheckModal = (u: UserRow) => {
         setCheckTarget(u);
@@ -803,6 +808,15 @@ export default function UsersIndex() {
 
                                 {canManageUsers && (
                                     <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border-subtle pt-2">
+                                        {hasStory(u) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setStoryTarget(u)}
+                                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800"
+                                            >
+                                                Story
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => openCheckModal(u)}
@@ -1005,6 +1019,17 @@ export default function UsersIndex() {
                                         {canManageUsers && (
                                             <td className="py-3 pl-2 text-right">
                                                 <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                                    {hasStory(u) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setStoryTarget(u)
+                                                            }
+                                                            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:border-emerald-500"
+                                                        >
+                                                            Story
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -1210,6 +1235,14 @@ export default function UsersIndex() {
                     )}
                 </SectionCard>
             </div>
+
+            {storyTarget && (
+                <UserStoryDialog
+                    userId={storyTarget.id}
+                    name={storyTarget.name}
+                    onClose={() => setStoryTarget(null)}
+                />
+            )}
 
             {/* Modal Reset Password */}
             {resetTarget && (

@@ -70,9 +70,18 @@ type LocationForm = {
     radius_meters: number;
     required_visual_marker: string;
     required_text: string;
+    alt_texts_text: string;
+    alt_min_parts: number;
     is_active: boolean;
     reference_photo: File | null;
 };
+
+const altList = (text: string) =>
+    text
+        .split("\n")
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 5);
 
 function LocationEditor({
     initial,
@@ -174,6 +183,10 @@ function LocationEditor({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        form.transform(({ alt_texts_text, ...d }) => ({
+            ...d,
+            alt_texts: altList(alt_texts_text),
+        }));
         form.post(
             id === null
                 ? "/absensi/kontrol/lokasi"
@@ -425,6 +438,63 @@ function LocationEditor({
                     mencocokkannya dengan tulisan ini.
                 </p>
             </div>
+            <div>
+                <label className={label} htmlFor={`loc-alt-${id}`}>
+                    Pengenal kedua di depan ruko, satu tanda per baris
+                </label>
+                <textarea
+                    id={`loc-alt-${id}`}
+                    className={`${field} min-h-[84px]`}
+                    value={form.data.alt_texts_text}
+                    rows={3}
+                    placeholder={"LION PARCEL PERMATA KOTA\n08118181828\nR-9"}
+                    onChange={(e) =>
+                        form.setData("alt_texts_text", e.target.value)
+                    }
+                />
+                <p className="mt-1 text-[11.5px] text-text-muted">
+                    Dipakai bila tulisan utama tidak ada di foto. Nomor telepon
+                    dicocokkan angka per angka, awalan +62 atau 0 sama saja.
+                </p>
+            </div>
+            <div>
+                <label className={label} htmlFor={`loc-alt-min-${id}`}>
+                    Minimal tanda yang terbaca persis
+                </label>
+                <select
+                    id={`loc-alt-min-${id}`}
+                    className={field}
+                    value={form.data.alt_min_parts}
+                    onChange={(e) =>
+                        form.setData("alt_min_parts", Number(e.target.value))
+                    }
+                >
+                    {[1, 2, 3, 4, 5]
+                        .filter(
+                            (n) =>
+                                n <=
+                                Math.max(
+                                    1,
+                                    altList(form.data.alt_texts_text).length,
+                                ),
+                        )
+                        .map((n) => (
+                            <option key={n} value={n}>
+                                {n} dari{" "}
+                                {Math.max(
+                                    1,
+                                    altList(form.data.alt_texts_text).length,
+                                )}{" "}
+                                tanda
+                            </option>
+                        ))}
+                </select>
+                <p className="mt-1 text-[11.5px] text-text-muted">
+                    Contoh 2 dari 3: nama ruko dan nomor telepon sudah cukup
+                    walau R-9 tidak terlihat. Letaknya tetap harus sama dengan
+                    foto patokan.
+                </p>
+            </div>
             <div className="flex flex-wrap items-center gap-3">
                 <label className={`${btn.secondary} cursor-pointer`}>
                     <ImageUp className="h-4 w-4" />
@@ -554,6 +624,8 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                     control.locations.length === 0
                                         ? "PT Bangun Prima Makmur"
                                         : "",
+                                alt_texts_text: "",
+                                alt_min_parts: 2,
                                 is_active: true,
                                 reference_photo: null,
                             }}
@@ -573,6 +645,10 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                     radius_meters: l.radius,
                                     required_visual_marker: l.marker,
                                     required_text: l.text ?? "",
+                                    alt_texts_text: (l.alt_texts ?? []).join(
+                                        "\n",
+                                    ),
+                                    alt_min_parts: l.alt_min || 2,
                                     is_active: l.is_active,
                                     reference_photo: null,
                                 }}
@@ -607,6 +683,9 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                     <p className="text-[12.5px] text-text-muted">
                                         Radius {l.radius} m · Penanda {l.marker}
                                         {l.text ? ` · Tulisan "${l.text}"` : ""}
+                                        {l.alt_texts && l.alt_texts.length > 0
+                                            ? ` · Depan ruko minimal ${l.alt_min} dari: ${l.alt_texts.join(", ")}`
+                                            : ""}
                                         {l.address ? ` · ${l.address}` : ""}
                                     </p>
                                     <a

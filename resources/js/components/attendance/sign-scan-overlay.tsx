@@ -3,12 +3,17 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Worker } from "tesseract.js";
 import {
     SCAN_VARIANTS,
+    analyzeParts,
     analyzeRead,
     linesFromBlocks,
+    partsBox,
+    partsHaveLayout,
+    partsVerdict,
     prepare,
     signProfile,
     toGray,
     verdict,
+    type PartsRead,
     type ReadResult,
     type ScanBox,
     type ScanVerdict,
@@ -30,6 +35,12 @@ const SELFIE_BANDS: Array<[number, number]> = [
 const SLOW_WIDTH = 480;
 /** Hijau tetap tampil sebentar walau satu bacaan meleset, supaya tidak berkedip. */
 const HOLD_MS = 3500;
+const RANK: Record<ScanVerdict["state"], number> = {
+    searching: 0,
+    partial: 1,
+    text: 2,
+    match: 3,
+};
 
 function ocrBase(): string {
     return new URL(/* @vite-ignore */ "../ocr/", import.meta.url).href.replace(
@@ -41,15 +52,19 @@ function ocrBase(): string {
 /**
  * Kotak pembaca tulisan kantor di atas kamera live. Semua dibaca di HP, foto tidak dikirim ke mana pun.
  * Kotak mengikuti letak tulisan; hijau bila tulisan dan tata letaknya sama dengan foto contoh pintu kantor.
+ * Bila lokasi punya pengenal kedua di depan ruko, bacaan bergantian: mode blok untuk pintu kantor dan
+ * mode teks jarang untuk spanduk ruko, karena spanduk lebih terbaca dengan mode itu.
  */
 export function SignScanOverlay({
     video,
     text,
+    alt = null,
     mirrored,
     onVerdict,
 }: {
     video: RefObject<HTMLVideoElement | null>;
     text: string;
+    alt?: { parts: string[]; min: number } | null;
     mirrored: boolean;
     onVerdict?: (state: ScanVerdict["state"]) => void;
 }) {
@@ -60,7 +75,10 @@ export function SignScanOverlay({
     const [box, setBox] = useState<Rect | null>(null);
     const [frame, setFrame] = useState<Rect | null>(null);
     const [slowHint, setSlowHint] = useState(false);
+    const [mode, setMode] = useState<"utama" | "ruko">("utama");
+    const altRef = useRef(alt);
     const matchedAt = useRef(0);
+    const matchedRuko = useRef(false);
     const mirroredRef = useRef(mirrored);
     mirroredRef.current = mirrored;
     const onVerdictRef = useRef(onVerdict);
@@ -77,6 +95,8 @@ export function SignScanOverlay({
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         const history: ReadResult[] = [];
+        const altSign = altRef.current?.parts.length ? altRef.current : null;
+        const altHistory: PartsRead[] = [];
         let searchingSince = Date.now();
         // Letak baris bawah terhadap baris utama dari bacaan terakhir, supaya kotak tidak melompat.
         let lastSub: { box: ScanBox; age: number } | null = null;
@@ -114,6 +134,10 @@ export function SignScanOverlay({
                 let bandMiss = 0;
                 let n = 0;
                 let slowReads = 0;
+                // Mode baca menetap di mode yang menemukan tulisan: blok untuk pintu, teks jarang untuk spanduk.
+                let sparseLock: boolean | null = null;
+                let sparseMiss = 0;
+                let sparseNow = false;
 
                 while (!stopped) {
                     const v = video.current;
@@ -201,6 +225,17 @@ export function SignScanOverlay({
                     }
                     ctx.putImageData(rgba, 0, 0);
                     n++;
+                    const sparse = altSign
+                        ? (sparseLock ?? n % 2 === 0)
+                        : false;
+                    if (sparse !== sparseNow) {
+                        await w.setParameters({
+                            tessedit_pageseg_mode: sparse
+                                ? PSM.SPARSE_TEXT
+                                : PSM.SINGLE_BLOCK,
+                        });
+                        sparseNow = sparse;
+                    }
 
                     const t0 = performance.now();
                     const out = await w.recognize(canvas, {}, { blocks: true });
@@ -217,14 +252,34 @@ export function SignScanOverlay({
                         }
                     }
 
-                    const read = analyzeRead(
-                        linesFromBlocks(out.data.blocks),
-                        sign,
-                    );
+                    const lines = linesFromBlocks(out.data.blocks);
+                    const read = analyzeRead(lines, sign);
                     history.push(read);
                     if (history.length > 8) history.shift();
-                    if (selfie) {
+                    const partsRead = altSign
+                        ? analyzeParts(lines, altSign.parts)
+                        : null;
+                    if (partsRead) {
+                        altHistory.push(partsRead);
+                        if (altHistory.length > 8) altHistory.shift();
+                    }
+                    if (altSign) {
                         if (read.found.filter(Boolean).length >= 2) {
+                            sparseLock = false;
+                            sparseMiss = 0;
+                        } else if ((partsRead?.count ?? 0) >= 1) {
+                            sparseLock = true;
+                            sparseMiss = 0;
+                        } else if (sparseLock !== null && ++sparseMiss >= 3) {
+                            sparseLock = null;
+                            sparseMiss = 0;
+                        }
+                    }
+                    if (selfie) {
+                        if (
+                            read.found.filter(Boolean).length >= 2 ||
+                            (partsRead?.count ?? 0) >= 1
+                        ) {
                             bandLocked = true;
                             bandMiss = 0;
                         } else if (bandLocked && ++bandMiss >= 2) {
@@ -234,12 +289,25 @@ export function SignScanOverlay({
                             bandIndex = (bandIndex + 1) % SELFIE_BANDS.length;
                         }
                     }
-                    let v2 = verdict(history, sign);
+                    const mainV = verdict(history, sign);
+                    const altV = altSign
+                        ? partsVerdict(altHistory, altSign.parts, altSign.min)
+                        : null;
+                    let useRuko =
+                        altV !== null && RANK[altV.state] > RANK[mainV.state];
+                    let v2 = useRuko && altV ? altV : mainV;
                     if (v2.state === "match") {
                         matchedAt.current = Date.now();
+                        matchedRuko.current = useRuko;
                     } else if (Date.now() - matchedAt.current < HOLD_MS) {
-                        v2 = { ...v2, state: "match", layoutOk: true };
+                        useRuko = matchedRuko.current && altV !== null;
+                        v2 = {
+                            ...(useRuko && altV ? altV : mainV),
+                            state: "match",
+                            layoutOk: true,
+                        };
                     }
+                    setMode(useRuko ? "ruko" : "utama");
                     setResult(v2);
                     onVerdictRef.current?.(v2.state);
                     if (v2.state === "searching") {
@@ -276,32 +344,54 @@ export function SignScanOverlay({
                             y1: read.top.y0 + lastSub.box.y1,
                         };
                     }
+                    // Baris kedua hanya boleh menambah tinggi kotak: lebarnya ikut tulisan utama.
+                    const topW = read.top ? read.top.x1 - read.top.x0 : 0;
                     const src: ScanBox | null = read.top
                         ? sub
                             ? {
-                                  x0: Math.min(read.top.x0, sub.x0),
+                                  x0: Math.max(
+                                      read.top.x0 - topW * 0.06,
+                                      Math.min(read.top.x0, sub.x0),
+                                  ),
                                   y0: read.top.y0,
-                                  x1: Math.max(read.top.x1, sub.x1),
-                                  y1: sub.y1,
+                                  x1: Math.min(
+                                      read.top.x1 + topW * 0.06,
+                                      Math.max(read.top.x1, sub.x1),
+                                  ),
+                                  y1: Math.min(
+                                      sub.y1,
+                                      read.top.y0 + topW * 0.45,
+                                  ),
                               }
                             : read.top
                         : null;
-                    if (src && read.found.filter(Boolean).length >= 2) {
+                    const shown = useRuko
+                        ? altSign
+                            ? partsBox(altHistory, altSign.parts)
+                            : null
+                        : read.found.filter(Boolean).length >= 2
+                          ? src
+                          : null;
+                    if (shown) {
                         const toDispX = (x: number) => {
                             const vx = sx + x / k;
                             const d = ox + vx * scale;
                             return mirroredRef.current ? cw - d : d;
                         };
-                        const a = toDispX(src.x0);
-                        const b = toDispX(src.x1);
-                        const top = oy + (sy + src.y0 / k) * scale;
-                        const bottom = oy + (sy + src.y1 / k) * scale;
+                        const a = toDispX(shown.x0);
+                        const b = toDispX(shown.x1);
+                        const top = oy + (sy + shown.y0 / k) * scale;
+                        const bottom = oy + (sy + shown.y1 / k) * scale;
                         const pad = 8;
+                        const left = Math.max(2, Math.min(a, b) - pad);
+                        const right = Math.min(cw - 2, Math.max(a, b) + pad);
+                        const boxTop = Math.max(2, top - pad);
+                        const boxBottom = Math.min(ch - 2, bottom + pad);
                         setBox({
-                            left: Math.min(a, b) - pad,
-                            top: top - pad,
-                            width: Math.abs(b - a) + pad * 2,
-                            height: bottom - top + pad * 2,
+                            left,
+                            top: boxTop,
+                            width: Math.max(0, right - left),
+                            height: Math.max(0, boxBottom - boxTop),
                         });
                     } else if (v2.state === "searching") {
                         setBox(null);
@@ -330,22 +420,29 @@ export function SignScanOverlay({
             : state === "text" || state === "partial"
               ? "border-amber-300"
               : "border-white/70";
+    const ruko = mode === "ruko" && alt !== null && alt.parts.length > 0;
     const label =
         phase === "loading"
             ? `Menyiapkan pembaca tulisan${progress ? ` ${progress}%` : "..."}`
-            : state === "match"
-              ? "Cocok dengan foto contoh pintu kantor"
-              : state === "text"
-                ? profile.current.subline
-                    ? `Tulisan terbaca. Arahkan juga baris ${profile.current.subline.map((w) => w[0] + w.slice(1).toLowerCase()).join(" ")} di bawahnya`
-                    : "Tulisan terbaca, tahan sebentar"
-                : state === "partial"
-                  ? "Tulisan mulai terbaca, tahan HP tetap diam"
-                  : slowHint
-                    ? "Dekatkan HP dan geser sedikit supaya tidak terkena pantulan kaca"
-                    : mirrored
-                      ? `Wajah terlihat jelas, tulisan ${profile.current.label} terlihat di belakang Anda`
-                      : `Arahkan kotak ke tulisan ${profile.current.label}`;
+            : ruko
+              ? state === "match"
+                  ? "Cocok dengan foto contoh depan ruko"
+                  : state === "text"
+                    ? "Tanda depan ruko terbaca, tahan sebentar supaya letaknya dicek"
+                    : `Tanda depan ruko mulai terbaca, perlu minimal ${alt.min} tanda`
+              : state === "match"
+                ? "Cocok dengan foto contoh pintu kantor"
+                : state === "text"
+                  ? profile.current.subline
+                      ? `Tulisan terbaca. Arahkan juga baris ${profile.current.subline.map((w) => w[0] + w.slice(1).toLowerCase()).join(" ")} di bawahnya`
+                      : "Tulisan terbaca, tahan sebentar"
+                  : state === "partial"
+                    ? "Tulisan mulai terbaca, tahan HP tetap diam"
+                    : slowHint
+                      ? "Dekatkan HP dan geser sedikit supaya tidak terkena pantulan kaca"
+                      : mirrored
+                        ? `Wajah terlihat jelas, tulisan ${profile.current.label}${alt?.parts.length ? " atau spanduk depan ruko" : ""} terlihat di belakang Anda`
+                        : `Arahkan kotak ke tulisan ${profile.current.label}${alt?.parts.length ? " atau spanduk depan ruko" : ""}`;
 
     return (
         <div
@@ -385,7 +482,26 @@ export function SignScanOverlay({
                     )}
                     {label}
                 </p>
-                {phase === "ready" && (
+                {phase === "ready" && ruko && (
+                    <div className="flex flex-wrap justify-center gap-1">
+                        {alt.parts.map((t, i) => (
+                            <span
+                                key={`${t}-${i}`}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${result?.found[i] ? "bg-emerald-500 text-white" : "bg-black/55 text-white/70"}`}
+                            >
+                                {t}
+                            </span>
+                        ))}
+                        {partsHaveLayout(alt.parts) && (
+                            <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${state === "match" ? "bg-emerald-500 text-white" : "bg-black/55 text-white/70"}`}
+                            >
+                                TATA LETAK
+                            </span>
+                        )}
+                    </div>
+                )}
+                {phase === "ready" && !ruko && (
                     <div className="flex flex-wrap justify-center gap-1">
                         {profile.current.words.map((w, i) => (
                             <span

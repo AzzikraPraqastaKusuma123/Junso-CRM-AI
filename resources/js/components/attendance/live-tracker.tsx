@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GpsPrompt, useGpsGuard } from "@/components/attendance/gps-prompt";
 import {
     ATTENDANCE_REFRESH_EVENT,
     fetchAttendanceSummary,
@@ -68,6 +69,32 @@ export function AttendanceLiveTracker({
     const live = status?.live === true;
     const androidOn = useRef(false);
     const [, setTick] = useState(0);
+    const gps = useGpsGuard(false);
+    const { check, show } = gps;
+
+    // Selama titik kerja wajib dibagikan, cek GPS tiap 60 detik. Di halaman Absensi pop up sudah diurus panel absen.
+    useEffect(() => {
+        if (!live) return;
+        const run = () => {
+            if (document.visibilityState !== "visible") return;
+            if (window.location.pathname.startsWith("/absensi")) return;
+            if (Date.now() < gpsSnoozedUntil()) return;
+            void check().then((issue) => {
+                if (issue) show(issue);
+            });
+        };
+        run();
+        const timer = window.setInterval(run, 60_000);
+        return () => window.clearInterval(timer);
+    }, [live, check, show]);
+
+    const guard = {
+        ...gps,
+        close: () => {
+            snoozeGps();
+            gps.close();
+        },
+    };
 
     useEffect(() => {
         if (!live) {
@@ -97,5 +124,28 @@ export function AttendanceLiveTracker({
         };
     }, [live]);
 
-    return null;
+    if (!live) return null;
+    return <GpsPrompt guard={guard} context="live" />;
+}
+
+const GPS_SNOOZE_KEY = "absensi-gps-nanti";
+
+/** Setelah Nanti ditekan, pop up lokasi kerja diam 10 menit supaya tidak mengganggu. */
+function snoozeGps(): void {
+    try {
+        sessionStorage.setItem(
+            GPS_SNOOZE_KEY,
+            String(Date.now() + 10 * 60_000),
+        );
+    } catch {
+        // Penyimpanan sesi tidak tersedia, pop up muncul lagi pada cek berikutnya.
+    }
+}
+
+function gpsSnoozedUntil(): number {
+    try {
+        return Number(sessionStorage.getItem(GPS_SNOOZE_KEY) ?? 0) || 0;
+    } catch {
+        return 0;
+    }
 }
