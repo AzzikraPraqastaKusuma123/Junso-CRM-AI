@@ -186,23 +186,28 @@ export function TextReadLine({ record }: { record: RecordView }) {
 }
 
 /**
- * Kartu lokasi absen 2 titik yang ringkas dan profesional (tanpa pengulangan teks):
- * 1) Titik kantor dan lingkaran radiusnya.
- * 2) Titik posisi user otomatis beserta jarak dan akurasi GPS.
+ * Kartu lokasi absen 2 titik untuk tab Absen Saya:
+ * - Dua baris ringkas nama kantor, alamat, jarak, dan akurasi GPS di atas peta.
+ * - Tile peta diredam dengan filter CSS halus, zoom mengikuti radius dan posisi user.
+ * - Setelah absen, bukti foto, skor lokasi (60), skor tulisan (40), dan teks bacaan AI tampil langsung di sini.
  */
 export function OfficeCard({
     rules,
+    today = null,
     todayPoint = null,
     todayAccuracy = null,
     liveFix = null,
     onLocationRead,
+    onPhoto,
     className = "",
 }: {
     rules: Rules;
+    today?: RecordView | null;
     todayPoint?: { lat: number; lng: number } | null;
     todayAccuracy?: number | null;
     liveFix?: GeoFix | null;
     onLocationRead?: (fix: GeoFix) => void;
+    onPhoto?: (src: string) => void;
     className?: string;
 }) {
     const [busy, setBusy] = useState(false);
@@ -280,168 +285,247 @@ export function OfficeCard({
             }
           : null;
 
+    const loc = rules.locations[0];
+    const extraLocations = rules.locations.slice(1);
+    const userDist = activeUser
+        ? distanceMeters(activeUser.lat, activeUser.lng, loc.lat, loc.lng)
+        : null;
+    const userInside = userDist !== null && userDist <= loc.radius;
+    const userEdge =
+        userDist !== null &&
+        !userInside &&
+        userDist <= loc.radius + activeUser!.accuracy;
+
+    const positionSummary = (() => {
+        if (userDist !== null) {
+            const zoneText = userInside
+                ? "dalam zona"
+                : userEdge
+                  ? "tepi zona"
+                  : "di luar zona";
+            const accText = activeUser?.isLive
+                ? `, akurasi sekitar ${activeUser.accuracy} m`
+                : "";
+            return `${formatDistance(userDist)} dari kantor (${zoneText})${accText}`;
+        }
+        if (busy) return "Membaca posisi GPS perangkat";
+        if (autoTried) return "Lokasi belum terbaca, tekan Perbarui posisi";
+        return "Menyiapkan posisi GPS";
+    })();
+
+    const proofPhoto = today?.photo_in ?? today?.photo_out ?? null;
+
     return (
         <SectionCard
-            title="Lokasi dan Zona Absen"
-            subtitle="Peta 2 titik: lokasi kantor beserta radiusnya dan posisi perangkat Anda."
-            className={className}
+            title="Lokasi"
+            className={`flex h-full flex-col ${className}`}
             action={
                 <button
                     type="button"
-                    className={`${btn.secondary} h-8.5 shrink-0 px-3 text-[12.5px]`}
+                    className={`${btn.secondary} shrink-0 text-[13px]`}
                     disabled={busy}
                     onClick={() => void check(false)}
                 >
                     {busy ? (
-                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
                     ) : (
-                        <Crosshair className="h-3.5 w-3.5" />
+                        <Crosshair className="h-4 w-4" />
                     )}
-                    {busy
-                        ? "Membaca..."
-                        : mine
-                          ? "Perbarui posisi"
-                          : "Cek posisi saya"}
+                    {busy ? "Membaca..." : "Perbarui posisi"}
                 </button>
             }
         >
-            <div className="space-y-4">
+            <div className="flex flex-1 flex-col gap-4">
                 {errorText && (
                     <p
                         role="status"
-                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] leading-relaxed text-rose-800"
+                        className="rounded-lg border border-danger/25 bg-rose-50 px-3 py-2 text-[13px] text-danger"
                     >
                         {errorText}
                     </p>
                 )}
 
-                {rules.locations.map((loc, idx) => {
-                    const userDist = activeUser
-                        ? distanceMeters(
-                              activeUser.lat,
-                              activeUser.lng,
-                              loc.lat,
-                              loc.lng,
-                          )
-                        : null;
-                    const userInside =
-                        userDist !== null && userDist <= loc.radius;
-                    const userEdge =
-                        userDist !== null &&
-                        !userInside &&
-                        userDist <= loc.radius + activeUser!.accuracy;
-
-                    return (
-                        <div
-                            key={loc.id}
-                            className={`space-y-3 ${idx > 0 ? "border-t border-border-subtle pt-4" : ""}`}
+                {/* Dua baris ringkas nama kantor, alamat, jarak, dan akurasi GPS */}
+                <div className="space-y-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <p className="text-[14px] font-semibold text-text-primary">
+                            {loc.name}
+                            <span className="ml-2 text-[13px] font-normal text-text-muted tabular-nums">
+                                radius {loc.radius.toLocaleString("id-ID")} m
+                            </span>
+                        </p>
+                        <p
+                            className={`text-[13px] font-medium tabular-nums ${
+                                userDist === null
+                                    ? "text-text-muted"
+                                    : userInside
+                                      ? "text-success"
+                                      : userEdge
+                                        ? "text-amber-700"
+                                        : "text-danger"
+                            }`}
                         >
-                            {/* Ringkasan 2 titik: datar, satu baris terbagi dua tanpa kotak berlapis */}
-                            <div className="grid gap-3 border-b border-border-subtle pb-3 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-border-subtle">
-                                <div className="min-w-0 sm:pr-4">
-                                    <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-text-muted">
-                                        <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
-                                        1. Titik Kantor · Radius{" "}
-                                        {loc.radius.toLocaleString("id-ID")} m
-                                    </p>
-                                    <p className="mt-1 truncate text-[13.5px] font-semibold text-text-primary">
-                                        {loc.name}
-                                    </p>
-                                    {loc.address && (
-                                        <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-text-muted">
-                                            {loc.address}
+                            {positionSummary}
+                        </p>
+                    </div>
+                    {loc.address && (
+                        <p className="truncate text-[13px] text-text-muted">
+                            {loc.address}
+                        </p>
+                    )}
+                </div>
+
+                {/* Peta 2 titik mengisi sisa ruang vertikal agar seimbang dengan Story */}
+                <div className="flex min-h-[260px] flex-1 flex-col">
+                    <PointsMap
+                        office={{ lat: loc.lat, lng: loc.lng }}
+                        radius={loc.radius}
+                        user={
+                            activeUser
+                                ? { lat: activeUser.lat, lng: activeUser.lng }
+                                : null
+                        }
+                        userAccuracy={activeUser?.accuracy || null}
+                        officeName={loc.name}
+                        userLabel={activeUser?.label ?? "Posisi Anda"}
+                        height="100%"
+                        mapClassName="min-h-[260px] flex-1"
+                        showLegend={false}
+                        mutedTiles
+                        tightZoom
+                    />
+                </div>
+
+                {extraLocations.length > 0 && (
+                    <div className="space-y-2 border-t border-border-subtle pt-3">
+                        {extraLocations.map((other) => {
+                            const d = activeUser
+                                ? distanceMeters(
+                                      activeUser.lat,
+                                      activeUser.lng,
+                                      other.lat,
+                                      other.lng,
+                                  )
+                                : null;
+                            return (
+                                <div
+                                    key={other.id}
+                                    className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]"
+                                >
+                                    <span className="font-medium text-text-primary">
+                                        {other.name}
+                                    </span>
+                                    <span className="text-text-muted tabular-nums">
+                                        {d !== null
+                                            ? `${formatDistance(d)} (radius ${other.radius} m)`
+                                            : `Radius ${other.radius} m`}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* Bukti absen tampil di sini setelah karyawan absen masuk */}
+                {today && (proofPhoto || today.evidence || today.review_note || today.review_reasons.length > 0) && (
+                    <div className="space-y-3 border-t border-border-subtle pt-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                            {proofPhoto && (
+                                <button
+                                    type="button"
+                                    onClick={() => onPhoto?.(proofPhoto)}
+                                    className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-surface-muted text-left"
+                                    aria-label="Perbesar foto bukti absen"
+                                >
+                                    <img
+                                        src={proofPhoto}
+                                        alt="Foto bukti absen hari ini"
+                                        className="h-full w-full object-cover"
+                                        loading="lazy"
+                                    />
+                                    <span className="absolute inset-x-0 bottom-0 bg-navy/80 py-0.5 text-center text-[13px] font-medium text-white">
+                                        Perbesar
+                                    </span>
+                                </button>
+                            )}
+                            <div className="min-w-0 flex-1 space-y-2">
+                                {today.evidence && (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                                            <span className="font-medium text-text-primary">
+                                                Bukti kehadiran
+                                            </span>
+                                            <span className="font-semibold text-text-primary tabular-nums">
+                                                {today.evidence.score} dari 100
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-text-secondary tabular-nums">
+                                            <span>
+                                                Lokasi {today.evidence.location}/60
+                                            </span>
+                                            <span>
+                                                Tulisan {today.evidence.text}/40
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+                                <TextReadLine record={today} />
+                                {today.photo_out &&
+                                    today.photo_in &&
+                                    today.photo_out !== today.photo_in && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onPhoto?.(today.photo_out!)
+                                            }
+                                            className="text-[13px] font-medium text-navy hover:underline"
+                                        >
+                                            Lihat foto absen pulang
+                                        </button>
+                                    )}
+                                {today.review_status === "pending" &&
+                                    today.review_reasons.length > 0 && (
+                                        <p className="text-[13px] text-amber-800">
+                                            Menunggu dicek Owner:{" "}
+                                            {today.review_reasons.join(" ")}
                                         </p>
                                     )}
-                                </div>
-
-                                <div className="min-w-0 sm:pl-4">
-                                    <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-text-muted">
-                                        <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
-                                        2. Posisi Anda
-                                        {userDist !== null && (
-                                            <span
-                                                className={`font-semibold ${
-                                                    userInside
-                                                        ? "text-emerald-700"
-                                                        : userEdge
-                                                          ? "text-amber-700"
-                                                          : "text-rose-700"
-                                                }`}
-                                            >
-                                                ·{" "}
-                                                {userInside
-                                                    ? "Dalam zona"
-                                                    : userEdge
-                                                      ? "Tepi zona"
-                                                      : "Di luar zona"}
-                                            </span>
-                                        )}
+                                {today.review_status === "rejected" && (
+                                    <p className="text-[13px] text-danger">
+                                        Absen ditolak saat pemeriksaan.
                                     </p>
-                                    <p className="mt-1 text-[13.5px] font-semibold text-text-primary tabular-nums">
-                                        {userDist !== null
-                                            ? `${formatDistance(userDist)} dari titik kantor`
-                                            : busy
-                                              ? "Membaca GPS perangkat..."
-                                              : "Belum terdeteksi"}
+                                )}
+                                {today.review_note && (
+                                    <p className="text-[13px] text-text-muted">
+                                        Catatan pemeriksaan: {today.review_note}
                                     </p>
-                                    <p className="mt-0.5 text-[12px] leading-relaxed text-text-muted">
-                                        {activeUser
-                                            ? activeUser.isLive
-                                                ? `Akurasi GPS ±${activeUser.accuracy} m`
-                                                : "Titik absen masuk hari ini"
-                                            : autoTried
-                                              ? "Izinkan akses lokasi lalu klik Cek posisi saya."
-                                              : "Menyiapkan lokasi GPS..."}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <PointsMap
-                                office={{ lat: loc.lat, lng: loc.lng }}
-                                radius={loc.radius}
-                                user={
-                                    activeUser
-                                        ? {
-                                              lat: activeUser.lat,
-                                              lng: activeUser.lng,
-                                          }
-                                        : null
-                                }
-                                userAccuracy={activeUser?.accuracy || null}
-                                officeName={loc.name}
-                                userLabel={activeUser?.label ?? "Posisi Anda"}
-                                height={275}
-                                showLegend={false}
-                            />
-
-                            {/* Satu baris keterangan bukti + tautan Google Maps */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-text-muted">
-                                <span>
-                                    {loc.text
-                                        ? `Skor bukti: GPS dalam radius (60%) dan foto tulisan "${loc.text}" (40%).`
-                                        : `Syarat foto live: wajah Anda dan ${markerLabel(loc)}.`}
-                                </span>
-                                <a
-                                    href={mapsUrl(
-                                        { lat: loc.lat, lng: loc.lng },
-                                        activeUser
-                                            ? {
-                                                  lat: activeUser.lat,
-                                                  lng: activeUser.lng,
-                                              }
-                                            : null,
-                                    )}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex shrink-0 items-center gap-1 font-medium text-navy hover:underline"
-                                >
-                                    Buka di Google Maps{" "}
-                                    <ExternalLink className="h-3 w-3" />
-                                </a>
+                                )}
                             </div>
                         </div>
-                    );
-                })}
+                    </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-text-muted">
+                    <span>
+                        {loc.text
+                            ? `Penanda foto: tulisan "${loc.text}"`
+                            : `Penanda foto: ${markerLabel(loc)}`}
+                    </span>
+                    <a
+                        href={mapsUrl(
+                            { lat: loc.lat, lng: loc.lng },
+                            activeUser
+                                ? { lat: activeUser.lat, lng: activeUser.lng }
+                                : null,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 font-medium text-navy hover:underline"
+                    >
+                        Buka di Google Maps{" "}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                </div>
             </div>
         </SectionCard>
     );

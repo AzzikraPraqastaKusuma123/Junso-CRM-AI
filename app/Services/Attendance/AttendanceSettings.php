@@ -41,6 +41,7 @@ class AttendanceSettings
         'attendance_live_tracking' => '1',
         'attendance_ai_strict' => '1',
         'attendance_photo_match_min' => '85',
+        'attendance_gamification_enabled' => '1',
     ];
 
     public const RETENTION_CHOICES = [30, 90, 180, 365];
@@ -78,6 +79,7 @@ class AttendanceSettings
             'live_tracking' => $this->bool('attendance_live_tracking'),
             'ai_strict' => $this->bool('attendance_ai_strict'),
             'photo_match_min' => $this->int('attendance_photo_match_min', 50, 100),
+            'gamification_enabled' => $this->bool('attendance_gamification_enabled'),
         ];
     }
 
@@ -118,6 +120,7 @@ class AttendanceSettings
             'live_tracking' => fn ($v) => $v ? '1' : '0',
             'ai_strict' => fn ($v) => $v ? '1' : '0',
             'photo_match_min' => fn ($v) => (string) max(50, min(100, (int) $v)),
+            'gamification_enabled' => fn ($v) => $v ? '1' : '0',
         ];
 
         foreach ($values as $key => $value) {

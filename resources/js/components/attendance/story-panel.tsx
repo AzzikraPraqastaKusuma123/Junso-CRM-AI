@@ -388,18 +388,164 @@ export function StoryPanel({
     );
 }
 
-/** Story milik karyawan sendiri untuk hari ini, di Absen Saya. */
-export function MyStoryCard() {
+function formatStoryTime(at: string | null): string {
+    if (!at) return "";
+    return at.replace(":", ".").slice(0, 5);
+}
+
+/** Story milik karyawan sendiri untuk hari ini, di Absen Saya (linimasa ringkas + langkah berikutnya). */
+export function MyStoryCard({
+    today = null,
+    scheduleEnd = "17:00",
+    scheduleStart = "09:00",
+    leave = null,
+    workday = true,
+    onPhoto,
+    className = "",
+}: {
+    today?: { check_in: string | null; check_out: string | null } | null;
+    scheduleStart?: string;
+    scheduleEnd?: string;
+    leave?: string | null;
+    workday?: boolean;
+    onPhoto?: (src: string) => void;
+    className?: string;
+}) {
     const page = usePage<{ auth: { user: { id: number } | null } }>();
     const id = page.props.auth.user?.id ?? null;
-    const { story } = useStory(id, null);
-    if (!story || story.events.every((e) => e.kind === "empty")) return null;
+    const { story, loading } = useStory(id, null);
+
+    const rawEvents = (story?.events ?? []).filter((e) => e.kind !== "empty");
+
+    const nextStep: { time: string; title: string; detail: string } | null = (() => {
+        if (leave) return null;
+        if (today?.check_out) return null;
+        if (today?.check_in) {
+            return {
+                time: formatStoryTime(scheduleEnd),
+                title: "Absen pulang",
+                detail: "Belum tercatat hari ini",
+            };
+        }
+        if (!workday) return null;
+        const alreadyLate = rawEvents.some(
+            (e) => e.kind === "late_start" || e.kind === "alert",
+        );
+        return {
+            time: alreadyLate ? "—" : formatStoryTime(scheduleStart),
+            title: "Absen masuk",
+            detail: "Langkah berikutnya",
+        };
+    })();
+
     return (
         <SectionCard
             title="Story absensi saya hari ini"
-            subtitle="Linimasa yang juga dilihat Owner."
+            subtitle="Juga dilihat Owner"
+            className={`flex h-full flex-col ${className}`}
         >
-            <StoryTimeline story={story} showMap={false} />
+            <div className="flex flex-1 flex-col justify-between">
+                {loading && !story ? (
+                    <p className="flex items-center gap-2 py-4 text-[13px] text-text-muted">
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
+                        Memuat catatan hari ini...
+                    </p>
+                ) : rawEvents.length === 0 && !nextStep ? (
+                    <p className="py-2 text-[14px] text-text-muted">
+                        Belum ada catatan hari ini.
+                    </p>
+                ) : (
+                    <ol className="space-y-0">
+                        {rawEvents.map((e, i) => {
+                            const st = KIND_STYLE[e.kind];
+                            const hasNext = i < rawEvents.length - 1 || nextStep !== null;
+                            const isAttendancePhoto =
+                                (e.kind === "in" || e.kind === "out") && !!e.photo;
+                            return (
+                                <li
+                                    key={`${e.kind}-${i}`}
+                                    className="relative grid grid-cols-[3rem_1rem_minmax(0,1fr)] gap-x-3 pb-4 last:pb-0"
+                                >
+                                    <span className="pt-0.5 text-right text-[13px] text-text-muted tabular-nums">
+                                        {formatStoryTime(e.at) || "—"}
+                                    </span>
+
+                                    <div className="relative flex flex-col items-center">
+                                        <span
+                                            aria-hidden
+                                            className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${st.dot}`}
+                                        />
+                                        {hasNext && (
+                                            <span
+                                                aria-hidden
+                                                className="mt-1 w-px flex-1 bg-border-subtle"
+                                            />
+                                        )}
+                                    </div>
+
+                                    <div className="min-w-0 pb-1">
+                                        <p className="text-[14px] font-medium text-text-primary">
+                                            {e.title.replace(/(\d{2}):(\d{2})/g, "$1.$2").replace(/\s+WIB\b/g, "")}
+                                        </p>
+                                        {e.detail && (
+                                            <p className="mt-0.5 text-[13px] leading-relaxed text-text-secondary">
+                                                {e.detail.replace(/(\d{2}):(\d{2})/g, "$1.$2").replace(/\s+WIB\b/g, "")}
+                                            </p>
+                                        )}
+                                        {isAttendancePhoto && e.photo && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onPhoto?.(e.photo!)}
+                                                className="mt-2 overflow-hidden rounded-lg border border-border-subtle"
+                                                aria-label={`Perbesar foto ${e.title}`}
+                                            >
+                                                <img
+                                                    src={e.photo}
+                                                    alt={`Foto ${e.title}`}
+                                                    className="h-16 w-16 object-cover"
+                                                    loading="lazy"
+                                                />
+                                            </button>
+                                        )}
+                                        {e.attachment_url && (
+                                            <a
+                                                href={e.attachment_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="mt-1 inline-block text-[13px] font-medium text-navy hover:underline"
+                                            >
+                                                Lihat lampiran
+                                            </a>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
+
+                        {nextStep && (
+                            <li className="relative grid grid-cols-[3rem_1rem_minmax(0,1fr)] gap-x-3 text-text-muted">
+                                <span className="pt-0.5 text-right text-[13px] tabular-nums">
+                                    {nextStep.time}
+                                </span>
+                                <div className="flex flex-col items-center">
+                                    <span
+                                        aria-hidden
+                                        className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full border border-dashed border-text-muted bg-surface"
+                                    />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-[14px] font-medium text-text-muted">
+                                        {nextStep.title}
+                                    </p>
+                                    <p className="mt-0.5 text-[13px] text-text-muted">
+                                        {nextStep.detail}
+                                    </p>
+                                </div>
+                            </li>
+                        )}
+                    </ol>
+                )}
+            </div>
         </SectionCard>
     );
 }

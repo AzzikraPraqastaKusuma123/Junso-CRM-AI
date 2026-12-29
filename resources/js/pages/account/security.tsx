@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from "@inertiajs/react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     Camera,
@@ -11,6 +11,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
+import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import {
     AVATAR_PRESETS,
     type AvatarPresetKey,
@@ -67,12 +68,14 @@ type SecurityProps = SharedProps & {
 
 export default function AccountSecurity() {
     const {
+        auth,
         profile,
         passwordPolicy,
         passwordHealth,
         activeSessions = [],
         myLogs,
     } = usePage<SecurityProps>().props;
+    const petBadge = auth.user?.pet_badge ?? null;
     const isAdmin = profile.role === "administrator";
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(
@@ -166,16 +169,27 @@ export default function AccountSecurity() {
                     >
                         <form onSubmit={submitProfile} className="space-y-4">
                             <div className="flex flex-wrap items-center gap-3.5 rounded-lg border border-border-subtle bg-surface-muted/50 p-4">
-                                <RolePersonAvatar
-                                    variant={
-                                        profile.role === "owner"
-                                            ? "owner"
-                                            : "karyawan"
-                                    }
-                                    avatarUrl={photoPreview}
-                                    preset={profileForm.data.avatar_preset}
-                                    size="lg"
-                                />
+                                <div className="relative inline-flex shrink-0">
+                                    <RolePersonAvatar
+                                        variant={
+                                            profile.role === "owner"
+                                                ? "owner"
+                                                : "karyawan"
+                                        }
+                                        avatarUrl={photoPreview}
+                                        preset={profileForm.data.avatar_preset}
+                                        size="lg"
+                                    />
+                                    {petBadge && (
+                                        <PetFaceIcon
+                                            species={petBadge.species}
+                                            accessory={petBadge.accessory}
+                                            size={24}
+                                            title={`Teman Kerja: ${petBadge.pet_name} (${petBadge.species_label})`}
+                                            className="absolute -right-1.5 -bottom-1 ring-2 ring-surface"
+                                        />
+                                    )}
+                                </div>
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                     <p className="truncate text-sm font-semibold text-text-primary">
                                         {profileForm.data.name || profile.name}
@@ -189,6 +203,14 @@ export default function AccountSecurity() {
                                             {profile.email}
                                         </span>
                                     </div>
+                                    {petBadge && (
+                                        <Link
+                                            href="/absensi"
+                                            className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-navy hover:underline"
+                                        >
+                                            Teman Kerja: {petBadge.pet_name} ({petBadge.species_label})
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
 

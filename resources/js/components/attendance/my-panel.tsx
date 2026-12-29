@@ -1,52 +1,49 @@
 import { router, useForm, usePage } from "@inertiajs/react";
 import {
+    AlertCircle,
     Camera,
     CheckCircle2,
+    Clock,
     LoaderCircle,
+    LocateFixed,
     LogIn,
     LogOut,
-    MapPin,
     MapPinOff,
     Paperclip,
+    Radio,
     Send,
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-    AiBadge,
-    ReviewBadge,
-    StatusBadge,
-    hm,
-    minutesLabel,
-    zoneLabel,
-} from "@/components/attendance/badges";
+import { minutesLabel } from "@/components/attendance/badges";
 import {
     CameraCapture,
     type CameraStampConfig,
 } from "@/components/attendance/camera-capture";
 import {
-    EvidenceMeter,
+    GpsPrompt,
+    issueFromError,
+    useGpsGuard,
+    type GpsIssue,
+} from "@/components/attendance/gps-prompt";
+import { MonthCalendarCard } from "@/components/attendance/month-calendar-card";
+import {
     OfficeCard,
-    TextReadLine,
     altHint,
     altSign,
     markerLabel,
 } from "@/components/attendance/office-card";
-import {
-    GpsBanner,
-    GpsPrompt,
-    issueFromError,
-    useGpsGuard,
-} from "@/components/attendance/gps-prompt";
-import { MyAlerts } from "@/components/attendance/my-alerts";
-import { MapToggle } from "@/components/attendance/points-map";
+import { PetCard } from "@/components/attendance/pet-card";
+import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import { MyStoryCard } from "@/components/attendance/story-panel";
 import type { MeData, RequestView, Rules } from "@/components/attendance/types";
 import { field, label } from "@/components/agents/agent-shell";
-import { SectionCard, btn } from "@/components/ui";
+import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { SectionCard, Segmented, btn } from "@/components/ui";
 import {
     GeoError,
     distanceMeters,
+    formatDistance,
     readLocation,
     type GeoFix,
 } from "@/lib/attendance-geo";
@@ -63,7 +60,6 @@ type Step =
           distance: number;
           office: string;
           radius: number;
-          /** Foto yang sudah diambil, dipakai lagi bila memilih Dinas Luar atau WFH. */
           photo?: Blob;
       }
     | {
@@ -92,7 +88,7 @@ function useServerClock(serverNow: string): Date {
     return now;
 }
 
-function wibSecondsOfDay(date: Date): number {
+function wibParts(date: Date): { h: number; m: number; s: number } {
     const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Asia/Jakarta",
         hour: "2-digit",
@@ -100,25 +96,179 @@ function wibSecondsOfDay(date: Date): number {
         second: "2-digit",
         hour12: false,
     }).formatToParts(date);
-    const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
-    const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
-    const s = Number(parts.find((p) => p.type === "second")?.value ?? 0);
-    return h * 3600 + m * 60 + s;
+    return {
+        h: Number(parts.find((p) => p.type === "hour")?.value ?? 0),
+        m: Number(parts.find((p) => p.type === "minute")?.value ?? 0),
+        s: Number(parts.find((p) => p.type === "second")?.value ?? 0),
+    };
 }
 
-function parseHmSeconds(hmStr: string): number {
-    const [h, m] = hmStr.split(":").map((n) => Number(n) || 0);
+function parseHmSeconds(hmStr: string | null | undefined): number | null {
+    if (!hmStr) return null;
+    const clean = hmStr.replace(".", ":");
+    const [h, m] = clean.split(":").map((n) => Number(n));
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
     return h * 3600 + m * 60;
+}
+
+function dotHm(hmStr: string | null | undefined): string {
+    if (!hmStr) return "—";
+    return hmStr.replace(":", ".").slice(0, 5);
+}
+
+function durationText(totalMinutes: number): string {
+    const mins = Math.max(1, Math.round(totalMinutes));
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} menit`;
+    return m === 0 ? `${h} jam` : `${h} jam ${m} menit`;
+}
+
+/** Garis waktu kerja tipis di dalam panel status navy. */
+function WorkTimeline({
+    startHm,
+    endHm,
+    nowSec,
+    checkInHm,
+    checkOutHm,
+    isLate,
+}: {
+    startHm: string;
+    endHm: string;
+    nowSec: number;
+    checkInHm: string | null;
+    checkOutHm: string | null;
+    isLate: boolean;
+}) {
+    const startSec = parseHmSeconds(startHm) ?? 9 * 3600;
+    const endSec = Math.max(startSec + 3600, parseHmSeconds(endHm) ?? 17 * 3600);
+    const checkInSec = parseHmSeconds(checkInHm);
+    const checkOutSec = parseHmSeconds(checkOutHm);
+
+    // Posisikan jam masuk di 8% dan jam pulang di 92% supaya datang lebih awal dan lembur tetap terbaca.
+    const toPct = (sec: number): number => {
+        const ratio = (sec - startSec) / (endSec - startSec);
+        return Math.max(2, Math.min(98, 8 + ratio * 84));
+    };
+
+    const startPct = 8;
+    const endPct = 92;
+    const nowPct = toPct(nowSec);
+    const inPct = checkInSec !== null ? toPct(checkInSec) : null;
+    const outPct = checkOutSec !== null ? toPct(checkOutSec) : null;
+
+    const fillFrom = inPct ?? startPct;
+    const fillTo = outPct ?? Math.max(fillFrom, nowPct);
+    const showFill = checkInSec !== null || (nowSec > startSec && !checkOutSec);
+
+    const nowHm = `${String(Math.floor(nowSec / 3600)).padStart(2, "0")}.${String(
+        Math.floor((nowSec % 3600) / 60),
+    ).padStart(2, "0")}`;
+
+    const ariaParts = [
+        `Garis waktu kerja ${dotHm(startHm)} sampai ${dotHm(endHm)}.`,
+        `Waktu sekarang ${nowHm}.`,
+        checkInHm ? `Absen masuk pukul ${dotHm(checkInHm)}.` : "Belum absen masuk.",
+        checkOutHm ? `Absen pulang pukul ${dotHm(checkOutHm)}.` : "",
+    ].filter(Boolean);
+
+    return (
+        <div
+            className="pt-1"
+            role="img"
+            aria-label={ariaParts.join(" ")}
+        >
+            <div className="relative h-6">
+                {/* Rel dasar */}
+                <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-white/20" />
+
+                {/* Rentang progres kerja atau keterlambatan */}
+                {showFill && fillTo > fillFrom && (
+                    <div
+                        className={`absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full ${
+                            isLate && !checkInSec
+                                ? "bg-on-navy-alert/80"
+                                : "bg-white/75"
+                        }`}
+                        style={{
+                            left: `${fillFrom}%`,
+                            width: `${Math.max(1, fillTo - fillFrom)}%`,
+                        }}
+                    />
+                )}
+
+                {/* Tanda jam masuk */}
+                <span
+                    className="absolute top-1/2 h-3 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-white/55"
+                    style={{ left: `${startPct}%` }}
+                />
+
+                {/* Tanda jam pulang */}
+                <span
+                    className="absolute top-1/2 h-3 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-white/55"
+                    style={{ left: `${endPct}%` }}
+                />
+
+                {/* Titik absen masuk */}
+                {inPct !== null && (
+                    <span
+                        title={`Masuk ${dotHm(checkInHm)}`}
+                        className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-navy bg-white"
+                        style={{ left: `${inPct}%` }}
+                    />
+                )}
+
+                {/* Titik absen pulang */}
+                {outPct !== null && (
+                    <span
+                        title={`Pulang ${dotHm(checkOutHm)}`}
+                        className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-navy bg-white"
+                        style={{ left: `${outPct}%` }}
+                    />
+                )}
+
+                {/* Titik waktu sekarang */}
+                {!checkOutSec && (
+                    <span
+                        title={`Sekarang ${nowHm}`}
+                        className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${
+                            isLate && !checkInSec
+                                ? "border-on-navy-alert bg-navy"
+                                : "border-white bg-navy"
+                        }`}
+                        style={{ left: `${nowPct}%` }}
+                    />
+                )}
+            </div>
+
+            <div className="relative mt-0.5 h-4 text-[13px] text-white/70 tabular-nums">
+                <span
+                    className="absolute -translate-x-1/2"
+                    style={{ left: `${startPct}%` }}
+                >
+                    {dotHm(startHm)}
+                </span>
+                <span
+                    className="absolute -translate-x-1/2"
+                    style={{ left: `${endPct}%` }}
+                >
+                    {dotHm(endHm)}
+                </span>
+            </div>
+        </div>
+    );
 }
 
 export function MyPanel({
     me,
     rules,
     serverNow,
+    month,
 }: {
     me: MeData;
     rules: Rules;
     serverNow: string;
+    month: string;
 }) {
     const { auth } = usePage<SharedProps>().props;
     const userName = auth.user?.name ?? "Karyawan";
@@ -141,26 +291,32 @@ export function MyPanel({
     >(null);
     const [fieldMode, setFieldMode] = useState<"field" | "wfh">("field");
     const today = me.today;
-    // Pop up "Aktifkan lokasi GPS" dicek otomatis selama masih ada absen yang perlu lokasi hari ini.
     const gps = useGpsGuard(!today?.check_out);
     const primaryLoc = rules.locations[0];
-    const marker = markerLabel(primaryLoc);
     const textMode = !!primaryLoc?.text;
 
     const handleOfficeFix = useCallback((fix: GeoFix) => {
         setPreviewFix(fix);
     }, []);
 
-    const clock = now.toLocaleTimeString("id-ID", {
-        timeZone: "Asia/Jakarta",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-    });
+    const nowTimeParts = wibParts(now);
+    const nowSec =
+        nowTimeParts.h * 3600 + nowTimeParts.m * 60 + nowTimeParts.s;
+    const clockDisplay = `${String(nowTimeParts.h).padStart(2, "0")}.${String(nowTimeParts.m).padStart(2, "0")}`;
 
-    const deadlineSec =
-        parseHmSeconds(me.schedule.start) + me.schedule.grace * 60;
-    const isPastDeadline = wibSecondsOfDay(now) > deadlineSec;
+    const todayIso = useMemo(
+        () =>
+            new Intl.DateTimeFormat("en-CA", {
+                timeZone: "Asia/Jakarta",
+            }).format(now),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [serverNow],
+    );
+
+    const startSec = parseHmSeconds(me.schedule.start) ?? 9 * 3600;
+    const endSec = parseHmSeconds(me.schedule.end) ?? 17 * 3600;
+    const deadlineSec = startSec + me.schedule.grace * 60;
+    const isPastDeadline = nowSec > deadlineSec;
 
     const nearest = (fix: GeoFix) => {
         let best: {
@@ -178,10 +334,6 @@ export function MyPanel({
         return best;
     };
 
-    /**
-     * Kamera langsung terbuka saat Absen Masuk ditekan (tanpa galeri), lokasi dibaca bersamaan.
-     * Setelah foto berstempel waktu dan peta zona diambil, zona dicek lalu absen dikirim.
-     */
     const startCheckIn = () => {
         setNotice(null);
         const reading = readLocation();
@@ -366,51 +518,133 @@ export function MyPanel({
     const canCheckIn = !today && !me.leave && justDone !== "in";
     const canCheckOut =
         !!today?.check_in && !today.check_out && justDone !== "out";
+
+    const activeFix = previewFix ?? (geo?.kind === "ok" ? geo.fix : null);
+    const liveNear = activeFix ? nearest(activeFix) : null;
+    const isOutsideZone =
+        liveNear !== null &&
+        activeFix !== null &&
+        liveNear.distance > liveNear.radius + activeFix.accuracy;
+
+    const gpsBlocked =
+        rules.require_gps &&
+        (canCheckIn || canCheckOut) &&
+        (gps.issue === "off" || gps.issue === "denied" || gps.issue === "prompt");
+
+    // Seluruh 10 kondisi tabel Panel Status.
+    const statusView = (() => {
+        if (today?.check_out) {
+            return {
+                text: `Selesai, pulang pukul ${dotHm(today.check_out)}`,
+                tone: "ok" as const,
+                action: null as null | "in" | "out" | "gps",
+            };
+        }
+        if (me.leave) {
+            const isFieldLeave = me.leave.toLowerCase() === "dinas luar";
+            return {
+                text: isFieldLeave
+                    ? "Dinas luar"
+                    : `${me.leave} disetujui Owner`,
+                tone: "neutral" as const,
+                action: null,
+            };
+        }
+        if (gpsBlocked) {
+            return {
+                text: "Lokasi belum aktif",
+                tone: "alert" as const,
+                action: "gps" as const,
+            };
+        }
+        if (today?.check_in) {
+            if (today.mode === "field" || today.status === "field") {
+                return {
+                    text: "Dinas luar",
+                    tone: "ok" as const,
+                    action: canCheckOut ? ("out" as const) : null,
+                };
+            }
+            if (today.status === "late") {
+                return {
+                    text: `Sudah masuk, terlambat ${durationText(today.late_minutes)}`,
+                    tone: "alert" as const,
+                    action: canCheckOut ? ("out" as const) : null,
+                };
+            }
+            return {
+                text: "Sudah masuk, tepat waktu",
+                tone: "ok" as const,
+                action: canCheckOut ? ("out" as const) : null,
+            };
+        }
+        if (me.holiday || !me.workday) {
+            return {
+                text: "Hari libur",
+                tone: "neutral" as const,
+                action: canCheckIn ? ("in" as const) : null,
+            };
+        }
+        if (isOutsideZone && liveNear && !isPastDeadline) {
+            return {
+                text: `${formatDistance(liveNear.distance)} dari kantor, di luar zona`,
+                tone: "alert" as const,
+                action: canCheckIn ? ("in" as const) : null,
+            };
+        }
+        if (isPastDeadline) {
+            const lateMins = Math.max(1, Math.floor((nowSec - deadlineSec) / 60));
+            return {
+                text: `Terlambat ${durationText(lateMins)}`,
+                tone: "alert" as const,
+                action: canCheckIn ? ("in" as const) : null,
+            };
+        }
+        const remainMins = Math.max(1, Math.ceil((deadlineSec - nowSec) / 60));
+        return {
+            text: `Belum absen, masih ada ${remainMins} menit`,
+            tone: "neutral" as const,
+            action: canCheckIn ? ("in" as const) : null,
+        };
+    })();
+
+    // Nilai 4 info ringkas di bawah garis waktu kerja.
+    const remainingWorkText = (() => {
+        if (today?.check_out) {
+            return today.work_minutes !== null
+                ? minutesLabel(today.work_minutes)
+                : "Selesai";
+        }
+        if (me.leave || me.holiday || !me.workday) return "—";
+        const diffSec = endSec - nowSec;
+        if (diffSec <= 0) return "Lewat jam pulang";
+        return durationText(Math.ceil(diffSec / 60));
+    })();
+
+    const locationStatusText = (() => {
+        if (gpsBlocked) return "Belum aktif";
+        if (liveNear && activeFix) {
+            const inside = liveNear.distance <= liveNear.radius;
+            return `${formatDistance(liveNear.distance)}, ${inside ? "dalam zona" : "di luar zona"}`;
+        }
+        if (today?.distance !== null && today?.distance !== undefined) {
+            return `${formatDistance(today.distance)} dari kantor`;
+        }
+        return primaryLoc?.name ?? "Belum diatur";
+    })();
+
     const toneClass = {
-        good: "border-emerald-200 bg-emerald-50 text-emerald-800",
-        bad: "border-rose-200 bg-rose-50 text-rose-800",
+        good: "border-emerald-200 bg-emerald-50 text-emerald-900",
+        bad: "border-danger/30 bg-rose-50 text-danger",
         warn: "border-amber-200 bg-amber-50 text-amber-900",
     };
 
-    const statusLine = (() => {
-        if (me.leave) {
-            return { text: `Tercatat ${me.leave}`, dot: "bg-sky-600", cls: "text-sky-700" };
-        }
-        if (today?.check_out) {
-            return { text: "Absen hari ini lengkap", dot: "bg-emerald-600", cls: "text-emerald-700" };
-        }
-        if (today?.check_in) {
-            return today.status === "late"
-                ? {
-                      text: `Sudah masuk · terlambat ${today.late_minutes} menit`,
-                      dot: "bg-amber-500",
-                      cls: "text-amber-800",
-                  }
-                : { text: "Sudah masuk · tepat waktu", dot: "bg-emerald-600", cls: "text-emerald-700" };
-        }
-        if (me.holiday) {
-            return { text: `Libur · ${me.holiday}`, dot: "bg-sky-600", cls: "text-sky-700" };
-        }
-        if (!me.workday) {
-            return { text: "Bukan hari kerja", dot: "bg-slate-400", cls: "text-text-secondary" };
-        }
-        if (isPastDeadline) {
-            return {
-                text: `Lewat batas masuk ${me.schedule.start} WIB`,
-                dot: "bg-rose-600",
-                cls: "text-rose-700",
-            };
-        }
-        return { text: "Dalam jam masuk", dot: "bg-emerald-600", cls: "text-emerald-700" };
-    })();
-
-    // Susun data stempel live untuk kamera saat modal terbuka.
     const activeCameraStamp: CameraStampConfig | undefined = (() => {
         if (step.kind !== "camera") return undefined;
-        const activeFix =
+        const fixForStamp =
             step.fix ?? (geo?.kind === "ok" ? geo.fix : previewFix);
         const targetLoc =
-            (activeFix ? nearest(activeFix)?.loc : null) ??
+            (fixForStamp ? nearest(fixForStamp)?.loc : null) ??
             step.location ??
             primaryLoc ??
             null;
@@ -433,149 +667,268 @@ export function MyPanel({
                       address: targetLoc.address,
                   }
                 : null,
-            userPoint: activeFix
+            userPoint: fixForStamp
                 ? {
-                      lat: activeFix.lat,
-                      lng: activeFix.lng,
-                      accuracy: activeFix.accuracy,
+                      lat: fixForStamp.lat,
+                      lng: fixForStamp.lng,
+                      accuracy: fixForStamp.accuracy,
                   }
                 : null,
             geoStatusText:
-                geo?.kind === "error" && !activeFix
+                geo?.kind === "error" && !fixForStamp
                     ? geo.text
-                    : geo?.kind === "reading" && !activeFix
+                    : geo?.kind === "reading" && !fixForStamp
                       ? "Membaca koordinat GPS..."
                       : null,
         };
     })();
 
+    const showCameraHint =
+        statusView.action === "in" ||
+        (statusView.action === "out" && rules.checkout_photo);
+
     return (
-        <div className="space-y-4">
-            <GpsBanner guard={gps} />
+        <div className="space-y-5 pb-20 sm:pb-16">
             <GpsPrompt guard={gps} />
-            {/* Baris utama absen hari ini: permukaan putih bersih dengan aksen navy tipis */}
-            <section className="rounded-[10px] border border-border-subtle border-l-[3px] border-l-navy bg-surface">
-                <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]">
-                            <span className="font-medium text-text-secondary">
-                                {me.today_label}
-                            </span>
-                            <span className="text-border-strong" aria-hidden>
-                                ·
-                            </span>
-                            <span
-                                className={`inline-flex items-center gap-1.5 font-medium ${statusLine.cls}`}
-                            >
-                                <span
-                                    className={`h-1.5 w-1.5 rounded-full ${statusLine.dot}`}
-                                />
-                                {statusLine.text}
-                            </span>
+
+            {/* 1. PANEL STATUS (satu-satunya elemen kuat berlatar navy polos) */}
+            <div className="space-y-2.5">
+                <section
+                    aria-label="Status absensi hari ini"
+                    className="rounded-[10px] bg-navy p-4 text-white lg:p-6"
+                >
+                    <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                        {/* Identitas + status + jam besar */}
+                        <div className="min-w-0 flex-1 space-y-4">
+                            <div className="flex items-center gap-3">
+                                <div className="relative inline-flex shrink-0">
+                                    <RolePersonAvatar
+                                        variant={
+                                            auth.user?.role === "owner"
+                                                ? "owner"
+                                                : "karyawan"
+                                        }
+                                        avatarUrl={auth.user?.avatar_url}
+                                        preset={auth.user?.avatar_preset}
+                                        size="md"
+                                        title={userName}
+                                    />
+                                    {me.pet?.hatched && (
+                                        <PetFaceIcon
+                                            species={me.pet.species}
+                                            accessory={me.pet.accessory}
+                                            size={20}
+                                            title={`${me.pet.pet_name} (${me.pet.species_label})`}
+                                            className="absolute -right-1 -bottom-1 ring-2 ring-navy"
+                                        />
+                                    )}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="truncate text-[14px] font-medium text-white/80">
+                                        {userName}
+                                    </p>
+                                    <p
+                                        className={`mt-0.5 flex items-center gap-1.5 text-[16px] font-semibold ${
+                                            statusView.tone === "alert"
+                                                ? "text-on-navy-alert"
+                                                : "text-white"
+                                        }`}
+                                    >
+                                        {statusView.tone === "alert" ? (
+                                            <AlertCircle
+                                                className="h-4 w-4 shrink-0"
+                                                aria-hidden
+                                            />
+                                        ) : statusView.tone === "ok" ? (
+                                            <CheckCircle2
+                                                className="h-4 w-4 shrink-0 text-emerald-300"
+                                                aria-hidden
+                                            />
+                                        ) : (
+                                            <Clock
+                                                className="h-4 w-4 shrink-0 text-white/75"
+                                                aria-hidden
+                                            />
+                                        )}
+                                        <span>{statusView.text}</span>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-baseline gap-2.5">
+                                <p className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-white tabular-nums lg:text-[56px]">
+                                    {clockDisplay}
+                                </p>
+                                <span className="text-[14px] font-medium text-white/75">
+                                    WIB
+                                </span>
+                            </div>
                         </div>
 
-                        <div className="flex items-baseline gap-2">
-                            <p className="text-[32px] leading-none font-semibold tracking-[-0.03em] text-navy tabular-nums sm:text-[38px]">
-                                {clock}
-                            </p>
-                            <span className="text-[12.5px] font-semibold tracking-wide text-text-muted">
-                                WIB
-                            </span>
-                        </div>
-
-                        <p className="text-[12.5px] text-text-muted">
-                            Jam kerja {me.schedule.start} – {me.schedule.end}
-                            {me.schedule.grace > 0
-                                ? ` (toleransi ${me.schedule.grace} menit)`
-                                : ""}
-                            {primaryLoc
-                                ? ` · ${primaryLoc.name} (radius ${primaryLoc.radius} m)`
-                                : ""}
-                        </p>
-                    </div>
-
-                    <div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-[270px]">
-                        {canCheckIn && (
-                            <button
-                                type="button"
-                                className={`${btn.primary} h-11 w-full text-[14px]`}
-                                disabled={busy}
-                                onClick={() => void startCheckIn()}
-                            >
-                                {busy ? (
-                                    <LoaderCircle className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <LogIn className="h-4 w-4" />
+                        {/* Tombol aksi tunggal berlatar putih */}
+                        {statusView.action !== null && (
+                            <div className="flex w-full shrink-0 flex-col gap-2 lg:w-[250px]">
+                                {statusView.action === "gps" && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            gps.show(
+                                                (gps.issue ?? "off") as GpsIssue,
+                                            )
+                                        }
+                                        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface px-4 text-[16px] font-semibold text-navy transition-colors hover:bg-surface-muted"
+                                    >
+                                        <LocateFixed className="h-4 w-4" />
+                                        Aktifkan lokasi
+                                    </button>
                                 )}
-                                {step.kind === "locating"
-                                    ? "Membaca lokasi..."
-                                    : step.kind === "sending"
-                                      ? "Mengirim absen..."
-                                      : "Absen Masuk"}
-                            </button>
-                        )}
-                        {canCheckOut && (
-                            <button
-                                type="button"
-                                className={`${btn.primary} h-11 w-full text-[14px]`}
-                                disabled={busy}
-                                onClick={() => void startCheckOut()}
-                            >
-                                {busy ? (
-                                    <LoaderCircle className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <LogOut className="h-4 w-4" />
+
+                                {statusView.action === "in" && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void startCheckIn()}
+                                        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface px-4 text-[16px] font-semibold text-navy transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-60"
+                                    >
+                                        {busy ? (
+                                            <LoaderCircle className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <LogIn className="h-4 w-4" />
+                                        )}
+                                        {step.kind === "locating"
+                                            ? "Membaca lokasi..."
+                                            : step.kind === "sending"
+                                              ? "Mengirim absen..."
+                                              : "Absen Masuk"}
+                                    </button>
                                 )}
-                                {step.kind === "locating"
-                                    ? "Membaca lokasi..."
-                                    : step.kind === "sending"
-                                      ? "Mengirim absen..."
-                                      : "Absen Pulang"}
-                            </button>
-                        )}
-                        {!canCheckIn && !canCheckOut && today?.check_out && (
-                            <div className="flex items-center justify-center gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-[13px] font-medium text-emerald-800">
-                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                                Masuk {hm(today.check_in)} · Pulang{" "}
-                                {hm(today.check_out)} WIB
+
+                                {statusView.action === "out" && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void startCheckOut()}
+                                        className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-surface px-4 text-[16px] font-semibold text-navy transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-60"
+                                    >
+                                        {busy ? (
+                                            <LoaderCircle className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <LogOut className="h-4 w-4" />
+                                        )}
+                                        {step.kind === "locating"
+                                            ? "Membaca lokasi..."
+                                            : step.kind === "sending"
+                                              ? "Mengirim absen..."
+                                              : "Absen Pulang"}
+                                    </button>
+                                )}
+
+                                {showCameraHint && (
+                                    <p className="text-center text-[13px] text-white/75 lg:text-left">
+                                        Foto langsung dari kamera
+                                    </p>
+                                )}
                             </div>
                         )}
-                        {(canCheckIn || (canCheckOut && rules.checkout_photo)) && (
-                            <p className="flex items-start gap-1.5 text-[11.5px] leading-snug text-text-muted">
-                                <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-secondary" />
-                                <span>
-                                    Kamera langsung (tanpa galeri). Foto
-                                    otomatis berstempel jam, tanggal, dan peta
-                                    zona.
-                                </span>
-                            </p>
-                        )}
                     </div>
-                </div>
-            </section>
 
-            {/* Peringatan / Notice / Status Luar Zona / Detail Absen Hari Ini */}
+                    {/* Garis waktu kerja + 4 ringkasan datar */}
+                    <div className="mt-5 space-y-4">
+                        <WorkTimeline
+                            startHm={me.schedule.start}
+                            endHm={me.schedule.end}
+                            nowSec={nowSec}
+                            checkInHm={today?.check_in ?? null}
+                            checkOutHm={today?.check_out ?? null}
+                            isLate={
+                                statusView.tone === "alert" && !gpsBlocked
+                            }
+                        />
+
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/15 pt-4 sm:grid-cols-4">
+                            <div className="min-w-0">
+                                <dt className="text-[13px] text-white/70">
+                                    Masuk
+                                </dt>
+                                <dd className="mt-0.5 text-[14px] font-semibold text-white tabular-nums">
+                                    {today?.check_in
+                                        ? dotHm(today.check_in)
+                                        : "Belum"}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[13px] text-white/70">
+                                    Pulang
+                                </dt>
+                                <dd className="mt-0.5 text-[14px] font-semibold text-white tabular-nums">
+                                    {today?.check_out
+                                        ? dotHm(today.check_out)
+                                        : "Belum"}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[13px] text-white/70">
+                                    {today?.check_out
+                                        ? "Jam kerja"
+                                        : "Sisa jam kerja"}
+                                </dt>
+                                <dd className="mt-0.5 text-[14px] font-semibold text-white tabular-nums">
+                                    {remainingWorkText}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="text-[13px] text-white/70">
+                                    Lokasi
+                                </dt>
+                                <dd className="mt-0.5 truncate text-[14px] font-semibold text-white tabular-nums">
+                                    {locationStatusText}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </section>
+
+                {/* Pemberitahuan privasi berbagi lokasi ke Owner (1 baris tepat di bawah panel) */}
+                {me.live && (
+                    <p className="flex items-center gap-2 px-1 text-[13px] text-text-secondary">
+                        <Radio
+                            className="h-3.5 w-3.5 shrink-0 text-success"
+                            aria-hidden
+                        />
+                        <span>
+                            Lokasi kerja Anda sedang dibagikan ke Owner sampai
+                            Anda absen pulang, lalu berhenti otomatis.
+                        </span>
+                    </p>
+                )}
+
+                {me.holiday && (
+                    <p className="px-1 text-[13px] text-text-secondary">
+                        Keterangan hari libur: {me.holiday}. Absen tetap bisa
+                        dipakai bila Anda masuk.
+                    </p>
+                )}
+
+                {me.warnings.length > 0 && (
+                    <p className="px-1 text-[13px] text-danger">
+                        Peringatan keterlambatan bulan ini: terlambat ke-
+                        {me.warnings[0].count} dari batas{" "}
+                        {me.warnings[0].threshold} kali (total{" "}
+                        {me.warnings[0].total_minutes} menit).
+                    </p>
+                )}
+            </div>
+
+            {/* Pesan operasional: lokasi belum diatur / umpan balik absen / luar zona */}
             {canCheckIn &&
                 rules.require_gps &&
                 rules.locations.length === 0 && (
                     <p className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
                         Lokasi kantor belum diatur Administrator, jadi lokasi
-                        dan kamera absen belum bisa dipakai. Minta Admin mengisi
-                        lokasi kantor di Absensi, bagian Kontrol.
+                        dan kamera absen belum bisa dipakai. Minta Administrator
+                        mengisi lokasi kantor di tab Kontrol.
                     </p>
                 )}
-
-            {(me.holiday || !me.workday || me.leave) && (
-                <p className="rounded-[10px] border border-border-subtle bg-surface px-4 py-2.5 text-[13px] text-text-secondary">
-                    {me.leave
-                        ? `Hari ini Anda tercatat ${me.leave} yang sudah disetujui. Tidak perlu absen.`
-                        : me.holiday
-                          ? `Hari ini libur: ${me.holiday}. Absen tetap bisa dipakai bila Anda masuk.`
-                          : "Hari ini bukan hari kerja. Absen tetap bisa dipakai bila Anda masuk."}
-                </p>
-            )}
-
-            <MyAlerts me={me} canCheckIn={canCheckIn} />
 
             {notice && (
                 <p
@@ -587,30 +940,29 @@ export function MyPanel({
             )}
 
             {step.kind === "outside" && (
-                <div className="space-y-3 rounded-[10px] border border-rose-200 bg-rose-50/70 p-4">
-                    <p className="flex items-start gap-2 text-[13px] leading-relaxed text-rose-800">
+                <div className="space-y-3 rounded-[10px] border border-danger/30 bg-surface p-4 lg:p-6">
+                    <p className="flex items-start gap-2 text-[14px] leading-relaxed text-danger">
                         <MapPinOff className="mt-0.5 h-4 w-4 shrink-0" />
-                        Anda berada {step.distance.toLocaleString("id-ID")} m
-                        dari {step.office}, batas zona {step.radius} m. Absen
-                        dari dalam zona kantor.
+                        <span>
+                            Anda berada {step.distance.toLocaleString("id-ID")}{" "}
+                            m dari {step.office}, batas zona {step.radius} m.
+                            Absen dari dalam zona kantor.
+                        </span>
                     </p>
                     {rules.allow_field_mode ? (
-                        <div className="space-y-2.5">
-                            <p className="text-[13px] font-medium text-text-primary">
+                        <div className="space-y-3">
+                            <p className="text-[14px] font-medium text-text-primary">
                                 Sedang Dinas Luar atau WFH?
                             </p>
-                            <div className="flex gap-2">
-                                {(["field", "wfh"] as const).map((m) => (
-                                    <button
-                                        key={m}
-                                        type="button"
-                                        onClick={() => setFieldMode(m)}
-                                        className={`rounded-lg border px-3 py-1.5 text-[13px] font-medium ${fieldMode === m ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-primary"}`}
-                                    >
-                                        {m === "field" ? "Dinas Luar" : "WFH"}
-                                    </button>
-                                ))}
-                            </div>
+                            <Segmented
+                                label="Mode luar kantor"
+                                value={fieldMode}
+                                onChange={(next) => setFieldMode(next)}
+                                options={[
+                                    { key: "field", label: "Dinas Luar" },
+                                    { key: "wfh", label: "WFH" },
+                                ]}
+                            />
                             <textarea
                                 className={`${field} h-20 py-2`}
                                 placeholder="Tulis alasan, misalnya ambil stok di gudang Bekasi"
@@ -618,7 +970,7 @@ export function MyPanel({
                                 maxLength={300}
                                 onChange={(e) => setFieldReason(e.target.value)}
                             />
-                            <div className="flex flex-wrap gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
                                     className={btn.secondary}
@@ -652,8 +1004,13 @@ export function MyPanel({
                                         ? "Kirim absen dengan foto tadi"
                                         : "Lanjut foto lokasi"}
                                 </button>
+                                {fieldReason.trim().length < 5 && (
+                                    <span className="text-[13px] text-text-muted">
+                                        Tulis alasan minimal 5 huruf
+                                    </span>
+                                )}
                             </div>
-                            <p className="text-[12px] text-text-muted">
+                            <p className="text-[13px] text-text-muted">
                                 Absen Dinas Luar atau WFH menunggu persetujuan
                                 Owner.
                             </p>
@@ -670,265 +1027,66 @@ export function MyPanel({
                 </div>
             )}
 
-            {today && (
-                <SectionCard
-                    title="Catatan Absen Hari Ini"
-                    subtitle={
-                        today.check_in
-                            ? `Masuk ${hm(today.check_in)} WIB · Pulang ${hm(today.check_out)} WIB${today.work_minutes !== null ? ` · ${minutesLabel(today.work_minutes)} kerja` : ""}`
-                            : (today.note ?? "Tercatat hari ini")
-                    }
-                    action={
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge record={today} />
-                            <ReviewBadge status={today.review_status} />
-                            <AiBadge record={today} />
-                        </div>
-                    }
+            {/* 2. BARIS LOKASI (7/12 kiri) DAN STORY HARI INI (5/12 kanan) — di HP: Story dulu, lalu Lokasi */}
+            <div className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
+                <div
+                    className={`order-1 min-w-0 lg:order-2 ${rules.locations.length > 0 ? "lg:col-span-5" : "lg:col-span-12"}`}
                 >
-                    <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-                        <div className="space-y-2.5">
-                            {zoneLabel(today) && (
-                                <p className="flex items-center gap-1.5 text-[12.5px] text-text-secondary">
-                                    <MapPin className="h-3.5 w-3.5 text-navy" />{" "}
-                                    {zoneLabel(today)}
-                                </p>
-                            )}
-                            {today.evidence && (
-                                <EvidenceMeter
-                                    evidence={today.evidence}
-                                    text={today.ai_text_required}
-                                    unchecked={
-                                        !today.ai_status ||
-                                        today.ai_status === "manual_fallback"
-                                    }
-                                />
-                            )}
-                            <TextReadLine record={today} />
-                            {today.point && today.office && (
-                                <MapToggle
-                                    office={today.office}
-                                    radius={today.office.radius}
-                                    user={today.point}
-                                    userAccuracy={today.accuracy}
-                                    officeName={today.office.name}
-                                    userLabel="Titik absen Anda"
-                                />
-                            )}
-                            {today.review_status === "pending" &&
-                                today.review_reasons.length > 0 && (
-                                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-                                        {today.review_reasons.join(" ")}
-                                    </p>
-                                )}
-                            {today.review_note && (
-                                <p className="text-[12.5px] text-text-muted">
-                                    Catatan: {today.review_note}
-                                </p>
-                            )}
-                        </div>
-                        {today.photo_in && (
-                            <button
-                                type="button"
-                                onClick={() => setPhotoModal(today.photo_in)}
-                                className="group relative h-36 w-36 overflow-hidden rounded-[8px] ring-1 ring-border-subtle sm:justify-self-end"
-                                aria-label="Perbesar foto absen masuk"
-                            >
-                                <img
-                                    src={today.photo_in}
-                                    alt="Foto absen masuk"
-                                    className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
-                                    loading="lazy"
-                                />
-                                <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[10.5px] font-medium text-white">
-                                    Perbesar foto
-                                </span>
-                            </button>
-                        )}
-                    </div>
-                </SectionCard>
-            )}
+                    <MyStoryCard
+                        key={`${today?.check_in ?? "-"}-${today?.check_out ?? "-"}`}
+                        today={today}
+                        scheduleStart={me.schedule.start}
+                        scheduleEnd={me.schedule.end}
+                        leave={me.leave}
+                        workday={me.workday}
+                        onPhoto={(src) => setPhotoModal(src)}
+                    />
+                </div>
 
-            {/* Strip ringkasan 5 metrik datar menyatu (tanpa kotak ikon pastel) */}
-            {me.stats && (
-                <section
-                    aria-label="Ringkasan absensi bulan ini"
-                    className="grid grid-cols-2 divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:grid-cols-5 sm:divide-x sm:divide-y-0"
-                >
-                    <div className="px-4 py-3.5">
-                        <p className="text-[12px] text-text-muted">
-                            Skor Disiplin
-                        </p>
-                        <p
-                            className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${
-                                me.stats.score === null
-                                    ? "text-text-muted"
-                                    : me.stats.score >= 85
-                                      ? "text-emerald-700"
-                                      : me.stats.score >= 65
-                                        ? "text-amber-700"
-                                        : "text-rose-700"
-                            }`}
-                        >
-                            {me.stats.score !== null ? (
-                                <>
-                                    {me.stats.score}
-                                    <span className="text-[12.5px] font-normal text-text-muted">
-                                        /100
-                                    </span>
-                                </>
-                            ) : (
-                                "—"
-                            )}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-text-muted">
-                            {me.stats.score === null
-                                ? "Belum ada data"
-                                : "Bulan ini"}
-                        </p>
-                    </div>
-
-                    <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
-                        <p className="text-[12px] text-text-muted">
-                            Tepat Waktu
-                        </p>
-                        <p className="mt-1 text-[22px] leading-tight font-semibold text-emerald-700 tabular-nums">
-                            {me.stats.on_time + me.stats.field}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-text-muted">
-                            hari hadir
-                        </p>
-                    </div>
-
-                    <div className="px-4 py-3.5">
-                        <p className="text-[12px] text-text-muted">Terlambat</p>
-                        <p
-                            className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${me.stats.late > 0 ? "text-rose-700" : "text-text-primary"}`}
-                        >
-                            {me.stats.late}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-text-muted">
-                            {me.stats.late > 0
-                                ? `rata-rata ${me.stats.avg_late_minutes} mnt`
-                                : "hari"}
-                        </p>
-                    </div>
-
-                    <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
-                        <p className="text-[12px] text-text-muted">Alpha</p>
-                        <p
-                            className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${me.stats.absent > 0 ? "text-rose-700" : "text-text-primary"}`}
-                        >
-                            {me.stats.absent}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-text-muted">
-                            tanpa keterangan
-                        </p>
-                    </div>
-
-                    <div className="col-span-2 px-4 py-3.5 sm:col-span-1">
-                        <p className="text-[12px] text-text-muted">Beruntun</p>
-                        <p className="mt-1 text-[22px] leading-tight font-semibold text-text-primary tabular-nums">
-                            {me.stats.streak}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-text-muted">
-                            hari tepat waktu
-                        </p>
-                    </div>
-                </section>
-            )}
-
-            {/* Grid 2 Kolom Seimbang: Peta Zona Kantor (7) + Riwayat Bulan Ini (5) */}
-            <div className="grid items-start gap-4 lg:grid-cols-12">
                 {rules.locations.length > 0 && (
-                    <div className="min-w-0 lg:col-span-7">
+                    <div className="order-2 min-w-0 lg:order-1 lg:col-span-7">
                         <OfficeCard
                             rules={rules}
+                            today={today}
                             todayPoint={today?.point ?? null}
                             todayAccuracy={today?.accuracy ?? null}
                             liveFix={geo?.kind === "ok" ? geo.fix : null}
                             onLocationRead={handleOfficeFix}
+                            onPhoto={(src) => setPhotoModal(src)}
+                        />
+                    </div>
+                )}
+            </div>
+
+            {/* 3. BARIS BULAN INI (7/12 kiri) DAN TEMAN KERJA (5/12 kanan) — di HP: Teman Kerja dulu, lalu Bulan ini */}
+            <div className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
+                {me.pet && (
+                    <div className="order-1 min-w-0 lg:order-2 lg:col-span-5">
+                        <PetCard
+                            pet={me.pet}
+                            leaderboard={me.leaderboard}
+                            className="h-full"
                         />
                     </div>
                 )}
 
                 <div
-                    className={`min-w-0 ${rules.locations.length > 0 ? "lg:col-span-5" : "lg:col-span-12"}`}
+                    className={`order-2 min-w-0 lg:order-1 ${me.pet ? "lg:col-span-7" : "lg:col-span-12"}`}
                 >
-                    <SectionCard
-                        title="Riwayat Bulan Ini"
-                        subtitle="Catatan jam masuk, pulang, dan foto bukti absen."
-                        action={
-                            <span className="text-[12px] font-medium text-text-muted tabular-nums">
-                                {me.history.length} catatan
-                            </span>
-                        }
-                    >
-                        {me.history.length === 0 ? (
-                            <p className="py-4 text-[13px] leading-relaxed text-text-muted">
-                                Belum ada catatan absen pada bulan ini. Setelah
-                                Anda melakukan absen masuk, jam kehadiran dan
-                                foto bukti berstempel akan tampil di sini.
-                            </p>
-                        ) : (
-                            <ul className="max-h-[430px] divide-y divide-border-subtle overflow-y-auto pr-1">
-                                {me.history.map((r) => (
-                                    <li
-                                        key={r.id}
-                                        className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                                    >
-                                        <div className="flex min-w-0 items-center gap-2.5">
-                                            {r.photo_in && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setPhotoModal(
-                                                            r.photo_in,
-                                                        )
-                                                    }
-                                                    className="h-10 w-10 shrink-0 overflow-hidden rounded-md ring-1 ring-border-subtle"
-                                                    aria-label={`Lihat foto absen ${r.date_label}`}
-                                                >
-                                                    <img
-                                                        src={r.photo_in}
-                                                        alt={`Foto absen ${r.date_label}`}
-                                                        className="h-full w-full object-cover"
-                                                        loading="lazy"
-                                                    />
-                                                </button>
-                                            )}
-                                            <div className="min-w-0">
-                                                <p className="truncate text-[13px] font-medium text-text-primary">
-                                                    {r.date_label}
-                                                </p>
-                                                <p className="text-[12px] text-text-muted tabular-nums">
-                                                    {r.check_in
-                                                        ? `Masuk ${hm(r.check_in)} · Pulang ${hm(r.check_out)}`
-                                                        : (r.note ?? "-")}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                                            <StatusBadge record={r} />
-                                            <ReviewBadge
-                                                status={r.review_status}
-                                            />
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </SectionCard>
+                    <MonthCalendarCard
+                        month={month}
+                        stats={me.stats}
+                        history={me.history}
+                        todayDate={todayIso}
+                        onPhoto={(src) => setPhotoModal(src)}
+                    />
                 </div>
             </div>
 
-            <MyStoryCard
-                key={`${today?.check_in ?? "-"}-${today?.check_out ?? "-"}`}
-            />
-
-            {/* Pengajuan Izin, Sakit, Cuti, dan Dinas Luar */}
+            {/* 4. PENGAJUAN: form kiri, riwayat pengajuan kanan */}
             <RequestCard requests={me.requests} />
 
+            {/* Modal Kamera Live (tanpa galeri) */}
             {step.kind === "camera" && (
                 <CameraCapture
                     title={
@@ -980,6 +1138,7 @@ export function MyPanel({
                 />
             )}
 
+            {/* Modal perbesar foto bukti absen */}
             {photoModal && (
                 <div
                     className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4"
@@ -1012,19 +1171,21 @@ export function MyPanel({
     );
 }
 
-const REQUEST_TYPES = [
-    { value: "excused", label: "Izin" },
-    { value: "sick", label: "Sakit" },
-    { value: "leave", label: "Cuti" },
-    { value: "field", label: "Dinas Luar" },
+const REQUEST_OPTIONS = [
+    { key: "excused", label: "Izin" },
+    { key: "sick", label: "Sakit" },
+    { key: "leave", label: "Cuti" },
+    { key: "field", label: "Dinas Luar" },
 ] as const;
+
+type RequestTypeKey = (typeof REQUEST_OPTIONS)[number]["key"];
 
 function RequestCard({ requests }: { requests: RequestView[] }) {
     const today = new Date().toLocaleDateString("en-CA", {
         timeZone: "Asia/Jakarta",
     });
     const form = useForm<{
-        type: string;
+        type: RequestTypeKey;
         start_date: string;
         end_date: string;
         reason: string;
@@ -1036,6 +1197,7 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
         reason: "",
         attachment: null,
     });
+
     const statusText = {
         pending: "Menunggu",
         approved: "Disetujui",
@@ -1043,18 +1205,34 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
     } as const;
     const statusTone = {
         pending: "text-amber-700",
-        approved: "text-emerald-700",
-        rejected: "text-rose-700",
+        approved: "text-success",
+        rejected: "text-danger",
     } as const;
 
+    const isSick = form.data.type === "sick";
+    const reasonTooShort = form.data.reason.trim().length < 5;
+    const missingSickFile = isSick && !form.data.attachment;
+    const submitDisabled = form.processing || reasonTooShort || missingSickFile;
+
+    const disabledReason = (() => {
+        if (form.processing) return "Mengirim pengajuan...";
+        if (reasonTooShort && missingSickFile) {
+            return "Isi alasan minimal 5 huruf dan lampirkan surat sakit";
+        }
+        if (missingSickFile) {
+            return "Lampirkan surat sakit terlebih dahulu";
+        }
+        if (reasonTooShort) {
+            return `Tulis alasan minimal 5 huruf (${form.data.reason.trim().length}/5)`;
+        }
+        return null;
+    })();
+
     return (
-        <SectionCard
-            title="Pengajuan Izin, Sakit, Cuti, dan Dinas Luar"
-            subtitle="Pengajuan langsung masuk ke Owner untuk disetujui. Sakit wajib melampirkan surat sakit. Hari yang disetujui tidak dihitung Alpha."
-        >
+        <SectionCard title="Pengajuan">
             <div className="grid gap-6 lg:grid-cols-12">
                 <form
-                    className="space-y-3.5 lg:col-span-7"
+                    className="space-y-4 lg:col-span-7"
                     onSubmit={(e) => {
                         e.preventDefault();
                         form.post("/absensi/pengajuan", {
@@ -1065,39 +1243,19 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                         });
                     }}
                 >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="space-y-3">
                         <div>
                             <p className={label}>Jenis</p>
-                            <div
-                                className="flex flex-wrap gap-1.5"
-                                role="radiogroup"
-                                aria-label="Jenis pengajuan"
-                            >
-                                {REQUEST_TYPES.map((opt) => {
-                                    const active = form.data.type === opt.value;
-                                    return (
-                                        <button
-                                            key={opt.value}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={active}
-                                            onClick={() =>
-                                                form.setData("type", opt.value)
-                                            }
-                                            className={`h-9 rounded-lg border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                                                active
-                                                    ? "border-navy bg-navy text-white"
-                                                    : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
-                                            }`}
-                                        >
-                                            {opt.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                            <Segmented<RequestTypeKey>
+                                label="Jenis pengajuan"
+                                options={REQUEST_OPTIONS}
+                                value={form.data.type}
+                                onChange={(next) => form.setData("type", next)}
+                                stretch
+                            />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5 sm:w-[290px]">
+                        <div className="grid grid-cols-2 gap-3">
                             <div>
                                 <label className={label} htmlFor="req-start">
                                     Mulai
@@ -1139,26 +1297,19 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                     </div>
 
                     <div>
-                        <div className="flex items-center justify-between">
-                            <label className={label} htmlFor="req-reason">
-                                Alasan
-                            </label>
-                            <span className="text-[11.5px] text-text-muted tabular-nums">
-                                {form.data.reason.trim().length < 5
-                                    ? `Minimal 5 huruf (${form.data.reason.trim().length}/5)`
-                                    : `${form.data.reason.length}/1000`}
-                            </span>
-                        </div>
+                        <label className={label} htmlFor="req-reason">
+                            Alasan
+                        </label>
                         <textarea
                             id="req-reason"
                             className={`${field} h-20 py-2`}
                             maxLength={1000}
                             placeholder={
-                                form.data.type === "sick"
+                                isSick
                                     ? "Contoh: Demam dan perlu istirahat sesuai saran dokter"
                                     : form.data.type === "field"
                                       ? "Contoh: Kunjungan gudang atau acara luar kantor"
-                                      : "Tulis alasan pengajuan secara singkat dan jelas"
+                                      : "Tulis alasan pengajuan secara singkat"
                             }
                             value={form.data.reason}
                             onChange={(e) =>
@@ -1166,21 +1317,26 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                             }
                         />
                         {form.errors.reason && (
-                            <p className="mt-1 text-[12px] text-danger">
+                            <p className="mt-1 text-[13px] text-danger">
                                 {form.errors.reason}
                             </p>
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+                    <div className="space-y-2">
+                        <p className={label}>
+                            {isSick
+                                ? "Lampirkan surat sakit (wajib)"
+                                : "Lampiran"}
+                        </p>
                         <div className="flex flex-wrap items-center gap-2">
                             <label className={`${btn.secondary} cursor-pointer`}>
                                 <Paperclip className="h-4 w-4" />
                                 {form.data.attachment
-                                    ? form.data.attachment.name.slice(0, 22)
-                                    : form.data.type === "sick"
-                                      ? "Pilih file surat sakit"
-                                      : "Lampiran, boleh kosong"}
+                                    ? form.data.attachment.name.slice(0, 24)
+                                    : isSick
+                                      ? "Lampirkan surat sakit (wajib)"
+                                      : "Pilih file, boleh kosong"}
                                 <input
                                     type="file"
                                     accept="image/*,application/pdf"
@@ -1193,105 +1349,102 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                                     }
                                 />
                             </label>
-                            {form.data.type === "sick" &&
-                                !form.data.attachment && (
-                                    <label
-                                        className={`${btn.secondary} cursor-pointer`}
-                                    >
-                                        <Camera className="h-4 w-4" />
-                                        Foto surat sakit
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            capture="environment"
-                                            className="sr-only"
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    "attachment",
-                                                    e.target.files?.[0] ??
-                                                        null,
-                                                )
-                                            }
-                                        />
-                                    </label>
-                                )}
+                            {isSick && !form.data.attachment && (
+                                <label
+                                    className={`${btn.secondary} cursor-pointer`}
+                                >
+                                    <Camera className="h-4 w-4" />
+                                    Foto surat sakit
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        capture="environment"
+                                        className="sr-only"
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "attachment",
+                                                e.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                </label>
+                            )}
                             {form.data.attachment && (
                                 <button
                                     type="button"
                                     onClick={() =>
                                         form.setData("attachment", null)
                                     }
-                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted hover:text-danger"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted hover:text-danger"
                                     aria-label="Hapus lampiran"
                                 >
-                                    <X className="h-3.5 w-3.5" />
+                                    <X className="h-4 w-4" />
                                 </button>
                             )}
                         </div>
-                        {(form.errors.attachment ||
-                            (form.data.type === "sick" &&
-                                !form.data.attachment)) && (
-                            <p
-                                className={`w-full text-[12px] ${form.errors.attachment ? "text-danger" : "text-rose-700"}`}
-                            >
-                                {form.errors.attachment ??
-                                    "Surat sakit dari dokter atau klinik wajib dilampirkan, berupa foto atau PDF."}
+                        {form.errors.attachment && (
+                            <p className="text-[13px] text-danger">
+                                {form.errors.attachment}
                             </p>
                         )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
                         <button
                             type="submit"
                             className={btn.primary}
-                            disabled={
-                                form.processing ||
-                                form.data.reason.trim().length < 5 ||
-                                (form.data.type === "sick" &&
-                                    !form.data.attachment)
-                            }
+                            disabled={submitDisabled}
                         >
-                            <Send className="h-4 w-4" /> Kirim pengajuan
+                            <Send className="h-4 w-4" />
+                            Kirim
                         </button>
+                        {disabledReason && (
+                            <p className="text-[13px] text-text-muted">
+                                {disabledReason}
+                            </p>
+                        )}
                     </div>
                 </form>
 
-                {/* Status Pengajuan: bersih dengan pembatas garis tipis, tanpa kotak berlapis */}
+                {/* Kanan: Riwayat pengajuan */}
                 <div className="border-t border-border-subtle pt-4 lg:col-span-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-                    <div className="mb-2.5 flex items-center justify-between gap-2">
-                        <p className="text-[13px] font-semibold text-text-primary">
-                            Riwayat Pengajuan
+                    <div className="mb-3 flex items-baseline justify-between gap-2">
+                        <p className="text-[14px] font-semibold text-text-primary">
+                            Riwayat pengajuan
                         </p>
-                        <span className="text-[12px] text-text-muted tabular-nums">
-                            {requests.length} pengajuan
+                        <span className="text-[13px] text-text-muted tabular-nums">
+                            {requests.length} catatan
                         </span>
                     </div>
 
                     {requests.length === 0 ? (
-                        <p className="py-2 text-[13px] leading-relaxed text-text-muted">
-                            Belum ada pengajuan. Status persetujuan dari Owner
-                            akan tampil di sini.
+                        <p className="text-[14px] leading-relaxed text-text-muted">
+                            Belum ada pengajuan. Status persetujuan Owner tampil
+                            di sini.
                         </p>
                     ) : (
-                        <ul className="max-h-[250px] divide-y divide-border-subtle overflow-y-auto pr-1">
+                        <ul className="max-h-[280px] divide-y divide-border-subtle overflow-y-auto pr-1">
                             {requests.map((r) => (
                                 <li
                                     key={r.id}
-                                    className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                                    className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                                 >
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-[13px] font-medium text-text-primary">
-                                            {r.type_label} · {r.range_label}
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                        <p className="truncate text-[14px] font-medium text-text-primary">
+                                            {r.type_label}, {r.range_label}
                                         </p>
-                                        <p className="mt-0.5 line-clamp-2 text-[12px] text-text-muted">
+                                        <p className="line-clamp-2 text-[13px] text-text-muted">
                                             {r.reason}
                                         </p>
                                         {r.decision_note && (
-                                            <p className="mt-0.5 text-[11.5px] text-text-secondary">
+                                            <p className="text-[13px] text-text-secondary">
                                                 Catatan {r.decider}:{" "}
                                                 {r.decision_note}
                                             </p>
                                         )}
                                     </div>
                                     <span
-                                        className={`shrink-0 text-[12px] font-semibold ${statusTone[r.status]}`}
+                                        className={`shrink-0 text-[13px] font-semibold ${statusTone[r.status]}`}
                                     >
                                         {statusText[r.status]}
                                     </span>

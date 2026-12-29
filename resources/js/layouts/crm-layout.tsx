@@ -48,6 +48,7 @@ import {
     TrendingUp,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import {
     OwnerQuickNoteModal,
     PinnedNotesBanner,
@@ -1308,12 +1309,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     title={user?.name ?? "Akun"}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] rail:justify-center rail:px-0"
                 >
-                    <RolePersonAvatar
-                        variant={role === "owner" ? "owner" : "karyawan"}
-                        avatarUrl={user?.avatar_url}
-                        preset={avatarPreset}
-                        size="sm"
-                    />
+                    <span className="relative inline-flex shrink-0">
+                        <RolePersonAvatar
+                            variant={role === "owner" ? "owner" : "karyawan"}
+                            avatarUrl={user?.avatar_url}
+                            preset={avatarPreset}
+                            size="sm"
+                        />
+                        {user?.pet_badge && (
+                            <PetFaceIcon
+                                species={user.pet_badge.species}
+                                accessory={user.pet_badge.accessory}
+                                size={17}
+                                title={`Teman Kerja: ${user.pet_badge.pet_name} (${user.pet_badge.species_label})`}
+                                className="absolute -right-1.5 -bottom-1 ring-2 ring-[#09103A]"
+                            />
+                        )}
+                    </span>
                     <span className="min-w-0 flex-1 rail:hidden">
                         <span className="block truncate text-[12.5px] font-medium text-slate-100">
                             {user?.name ?? "User"}
@@ -1902,14 +1914,27 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 aria-label="Profil saya"
                                 className="inline-flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-surface-muted md:hidden"
                             >
-                                <RolePersonAvatar
-                                    variant={
-                                        role === "owner" ? "owner" : "karyawan"
-                                    }
-                                    avatarUrl={user?.avatar_url}
-                                    preset={avatarPreset}
-                                    size="sm"
-                                />
+                                <span className="relative inline-flex shrink-0">
+                                    <RolePersonAvatar
+                                        variant={
+                                            role === "owner"
+                                                ? "owner"
+                                                : "karyawan"
+                                        }
+                                        avatarUrl={user?.avatar_url}
+                                        preset={avatarPreset}
+                                        size="sm"
+                                    />
+                                    {user?.pet_badge && (
+                                        <PetFaceIcon
+                                            species={user.pet_badge.species}
+                                            accessory={user.pet_badge.accessory}
+                                            size={16}
+                                            title={`Teman Kerja: ${user.pet_badge.pet_name}`}
+                                            className="absolute -right-1 -bottom-1 ring-2 ring-surface"
+                                        />
+                                    )}
+                                </span>
                             </Link>
                         </div>
                     </div>

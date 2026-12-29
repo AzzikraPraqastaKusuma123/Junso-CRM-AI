@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Models\AttendanceHoliday;
 use App\Models\AttendanceLocation;
+use App\Models\AttendancePet;
 use App\Models\AttendanceRecord;
 use App\Models\AttendanceRequest;
 use App\Models\AttendanceWarning;
@@ -13,6 +14,7 @@ use App\Services\Assistant\GeminiAssistant;
 use App\Services\Attendance\AttendanceException;
 use App\Services\Attendance\AttendanceInsightService;
 use App\Services\Attendance\AttendanceLiveService;
+use App\Services\Attendance\AttendancePetService;
 use App\Services\Attendance\AttendancePhotoAiService;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\AttendanceSettings;
@@ -46,6 +48,7 @@ class AttendanceController extends Controller
         private readonly AttendancePhotoAiService $photoAi,
         private readonly AttendanceLiveService $live,
         private readonly AttendanceStoryService $story,
+        private readonly AttendancePetService $pet,
     ) {}
 
     public function index(Request $request): Response
@@ -187,6 +190,71 @@ class AttendanceController extends Controller
         }
 
         return back()->with('success', 'Pengajuan terkirim dan langsung masuk ke Owner untuk disetujui.');
+    }
+
+    /** Pecahkan telur misteri: pilih hewan unik berbeda tiap karyawan dan mulai kumpulkan poin. */
+    public function hatchPet(Request $request): RedirectResponse
+    {
+        if (! $this->pet->enabled()) {
+            return back()->with('error', 'Fitur Teman Kerja dan poin disiplin sedang dimatikan Administrator.');
+        }
+        if (! $this->attendance->isSubject($request->user())) {
+            return back()->with('error', 'Akun ini tidak termasuk daftar wajib absen.');
+        }
+        try {
+            $result = $this->pet->hatch($request->user());
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    /** Ubah nama atau pasang/buka aksesori khas hewan peliharaan dengan koin disiplin. */
+    public function updatePet(Request $request): RedirectResponse
+    {
+        if (! $this->pet->enabled()) {
+            return back()->with('error', 'Fitur Teman Kerja dan poin disiplin sedang dimatikan Administrator.');
+        }
+        if (! $this->attendance->isSubject($request->user())) {
+            return back()->with('error', 'Akun ini tidak termasuk daftar wajib absen.');
+        }
+        $data = $request->validate([
+            'pet_name' => ['nullable', 'string', 'min:1', 'max:40'],
+            'accessory' => ['nullable', 'string', 'max:32'],
+        ]);
+        try {
+            $message = $this->pet->updatePet(
+                $request->user(),
+                $data['pet_name'] ?? null,
+                $data['accessory'] ?? null,
+            );
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /** Beri makan peliharaan 1 kali sehari (harian gratis bila tepat waktu, porsi spesial, atau bubur hangat saat sakit). */
+    public function feedPet(Request $request): RedirectResponse
+    {
+        if (! $this->pet->enabled()) {
+            return back()->with('error', 'Fitur Teman Kerja dan poin disiplin sedang dimatikan Administrator.');
+        }
+        if (! $this->attendance->isSubject($request->user())) {
+            return back()->with('error', 'Akun ini tidak termasuk daftar wajib absen.');
+        }
+        $data = $request->validate([
+            'meal' => ['nullable', 'in:daily,feast,porridge'],
+        ]);
+        try {
+            $message = $this->pet->feed($request->user(), (string) ($data['meal'] ?? 'daily'));
+        } catch (AttendanceException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $message);
     }
 
     /** Foto absen: pemilik absen dan reviewer saja. */
@@ -426,6 +494,7 @@ class AttendanceController extends Controller
             'live_tracking' => ['boolean'],
             'ai_strict' => ['boolean'],
             'photo_match_min' => ['nullable', 'integer', 'min:50', 'max:100'],
+            'gamification_enabled' => ['boolean'],
         ], [
             'end_time.after' => 'Jam pulang harus setelah jam masuk.',
             'ai_review_score.lt' => 'Batas Perlu Review harus lebih kecil dari batas Lolos Otomatis.',
@@ -578,6 +647,7 @@ class AttendanceController extends Controller
             'late_alert_minutes' => $s['late_alert_minutes'],
             'late_warning_limit' => $s['late_warning_limit'],
             'live_tracking' => $s['live_tracking'],
+            'gamification_enabled' => $s['gamification_enabled'],
             'locations' => AttendanceLocation::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AttendanceLocation $l): array => ['id' => $l->id, 'name' => $l->name, 'lat' => $l->latitude, 'lng' => $l->longitude, 'radius' => $l->radius_meters, 'marker' => $l->required_visual_marker, 'text' => $l->required_text, 'alt_texts' => $l->altParts(), 'alt_min' => $l->altMin(), 'address' => $l->address])->all(),
         ];
@@ -594,6 +664,9 @@ class AttendanceController extends Controller
             ->whereDate('attendance_date', '<=', $month->copy()->endOfMonth()->toDateString())
             ->orderByDesc('attendance_date')->get();
 
+        $stat = $this->insight->monthStats($month, [$user])[0] ?? null;
+        $gamified = $this->pet->enabled();
+
         return [
             'today' => $record !== null ? $this->recordView($record, false) : null,
             'today_label' => $today->translatedFormat('l, d F Y'),
@@ -601,7 +674,9 @@ class AttendanceController extends Controller
             'holiday' => $this->attendance->holiday($today)?->name,
             'leave' => $leave !== null ? AttendanceRequest::TYPES[$leave->type] : null,
             'schedule' => $this->attendance->scheduleFor($user),
-            'stats' => $this->insight->monthStats($month, [$user])[0] ?? null,
+            'stats' => $stat,
+            'pet' => $gamified ? $this->pet->profile($user, $month, $stat) : null,
+            'leaderboard' => $gamified ? $this->pet->leaderboard($month) : [],
             'alert' => $this->attendance->alertState($user),
             'alert_at' => $this->attendance->lateAlertAt($user, $today)->format('H.i'),
             'live' => $this->live->activeRecord($user) !== null,
@@ -621,13 +696,32 @@ class AttendanceController extends Controller
             $date = Carbon::parse((string) $request->query('tanggal'), AttendanceService::TZ)->startOfDay();
         }
         $isToday = $date->isSameDay($this->attendance->today());
-        $people = $isToday ? $this->attendance->subjects()->keyBy('id') : collect();
-        $board = array_map(function (array $row) use ($isToday, $people): array {
+        $people = $this->attendance->subjects()->keyBy('id');
+        $petsByUser = $this->pet->enabled()
+            ? AttendancePet::query()->whereIn('user_id', $people->keys()->all())->whereNotNull('hatched_at')->get()->keyBy('user_id')
+            : collect();
+        $board = array_map(function (array $row) use ($isToday, $people, $petsByUser): array {
             $record = $row['record'];
             unset($row['record']);
-            $alert = $isToday && $record === null && $people->has($row['user_id']) ? $this->attendance->alertState($people->get($row['user_id'])) : null;
+            $person = $people->get($row['user_id']);
+            $alert = $isToday && $record === null && $person !== null ? $this->attendance->alertState($person) : null;
+            /** @var AttendancePet|null $pet */
+            $pet = $petsByUser->get($row['user_id']);
+            $petBadge = $pet !== null ? [
+                'species' => $pet->species,
+                'species_label' => AttendancePet::SPECIES[$pet->species]['label'] ?? 'Teman Kerja',
+                'accessory' => array_key_exists($pet->accessory, AttendancePet::accessoriesFor($pet->species)) ? $pet->accessory : 'none',
+                'pet_name' => $pet->pet_name,
+            ] : null;
 
-            return [...$row, 'alert' => $alert, 'record' => $record !== null ? $this->recordView($record, true) : null];
+            return [
+                ...$row,
+                'avatar_url' => $person?->avatarUrl(),
+                'avatar_preset' => $person?->resolvedAvatarPreset(),
+                'pet_badge' => $petBadge,
+                'alert' => $alert,
+                'record' => $record !== null ? $this->recordView($record, true) : null,
+            ];
         }, $this->attendance->board($date));
 
         $pending = AttendanceRecord::query()->with(['user:id,name', 'location:id,name'])->where('review_status', 'pending')
@@ -657,6 +751,7 @@ class AttendanceController extends Controller
             'accumulation' => $this->story->accumulation($month),
             'warnings' => AttendanceWarning::query()->with('user:id,name')->where('period', $month->format('Y-m'))->orderByDesc('id')->limit(30)->get()
                 ->map(fn (AttendanceWarning $w): array => $this->warningView($w))->all(),
+            'leaderboard' => $this->pet->enabled() ? $this->pet->leaderboard($month) : [],
             'focus_user' => $request->integer('karyawan') ?: null,
         ];
     }

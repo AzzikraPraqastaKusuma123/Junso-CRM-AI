@@ -34,6 +34,9 @@ export function ZoneMap({
     userLabel = "Posisi Anda",
     height = 240,
     editable = false,
+    mutedTiles = false,
+    tightZoom = false,
+    className = "",
     onMove,
 }: {
     office: Point;
@@ -42,8 +45,11 @@ export function ZoneMap({
     user?: Point | null;
     userAccuracy?: number | null;
     userLabel?: string;
-    height?: number;
+    height?: number | string;
     editable?: boolean;
+    mutedTiles?: boolean;
+    tightZoom?: boolean;
+    className?: string;
     onMove?: (point: Point) => void;
 }) {
     const box = useRef<HTMLDivElement>(null);
@@ -113,12 +119,14 @@ export function ZoneMap({
         pin.current?.setLatLng(center);
         pin.current?.unbindTooltip();
         pin.current?.bindTooltip(
-            `Titik 1 · ${officeName} (Radius ${radius.toLocaleString("id-ID")} m)`,
+            tightZoom
+                ? `${officeName} (radius ${radius.toLocaleString("id-ID")} m)`
+                : `Titik 1 · ${officeName} (Radius ${radius.toLocaleString("id-ID")} m)`,
             { direction: "top", offset: [0, -38] },
         );
         circle.current?.setLatLng(center).setRadius(radius);
         me.current?.clearLayers();
-        let bounds = center.toBounds(radius * 2.4);
+        let bounds = center.toBounds(radius * (tightZoom ? 2.15 : 2.4));
         if (user && Number.isFinite(user.lat) && Number.isFinite(user.lng)) {
             const u = L.latLng(user.lat, user.lng);
             const dist = distanceMeters(
@@ -159,7 +167,9 @@ export function ZoneMap({
                 zIndexOffset: 400,
             }).addTo(me.current!);
             userMarker.bindTooltip(
-                `${userLabel} · ${formatDistance(dist)}`,
+                tightZoom
+                    ? `${userLabel}, ${formatDistance(dist)}`
+                    : `${userLabel} · ${formatDistance(dist)}`,
                 {
                     permanent: true,
                     direction: "top",
@@ -167,14 +177,24 @@ export function ZoneMap({
                 },
             );
 
-            bounds = bounds.extend(u.toBounds(Math.max(80, (userAccuracy ?? 0) * 1.4)));
+            bounds = bounds.extend(
+                u.toBounds(
+                    tightZoom
+                        ? Math.max(40, Math.min(userAccuracy ?? 0, radius))
+                        : Math.max(80, (userAccuracy ?? 0) * 1.4),
+                ),
+            );
         }
-        m.fitBounds(bounds, { padding: [28, 28], maxZoom: 18 });
+        m.fitBounds(bounds, {
+            padding: tightZoom ? [18, 18] : [28, 28],
+            maxZoom: 18,
+        });
     }, [
         office.lat,
         office.lng,
         officeName,
         radius,
+        tightZoom,
         user?.lat,
         user?.lng,
         userAccuracy,
@@ -184,7 +204,7 @@ export function ZoneMap({
     return (
         <div
             ref={box}
-            className="relative z-0 w-full overflow-hidden rounded-lg border border-border-subtle bg-surface-muted"
+            className={`relative z-0 w-full overflow-hidden rounded-lg border border-border-subtle bg-surface-muted ${mutedTiles ? "junso-map-muted" : ""} ${className}`}
             style={{ height }}
             role="img"
             aria-label={`Peta 2 titik absen: kantor ${officeName} radius ${radius} meter dan ${user ? userLabel : "posisi user"}`}

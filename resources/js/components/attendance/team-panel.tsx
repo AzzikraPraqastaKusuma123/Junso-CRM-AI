@@ -21,7 +21,10 @@ import { AccumulationPanel } from "@/components/attendance/accumulation-panel";
 import { EvidenceCompare } from "@/components/attendance/evidence-compare";
 import { LiveMapPanel } from "@/components/attendance/live-map-panel";
 import { MapToggle } from "@/components/attendance/points-map";
+import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
+import { TopDisciplineStrip } from "@/components/attendance/pet-card";
 import { StoryPanel } from "@/components/attendance/story-panel";
+import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import {
     EvidenceBadge,
     EvidenceMeter,
@@ -291,6 +294,10 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
 
             {isToday && <LiveMapPanel onOpenStory={openStory} />}
 
+            {team.leaderboard && team.leaderboard.length > 0 && (
+                <TopDisciplineStrip leaderboard={team.leaderboard} />
+            )}
+
             <SectionCard
                 title="Kehadiran"
                 subtitle={
@@ -334,6 +341,24 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                                 />
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="relative inline-flex shrink-0">
+                                            <RolePersonAvatar
+                                                variant="karyawan"
+                                                avatarUrl={row.avatar_url}
+                                                preset={row.avatar_preset}
+                                                size="sm"
+                                                title={row.name}
+                                            />
+                                            {row.pet_badge && (
+                                                <PetFaceIcon
+                                                    species={row.pet_badge.species}
+                                                    accessory={row.pet_badge.accessory}
+                                                    size={16}
+                                                    title={`Teman Kerja: ${row.pet_badge.pet_name} (${row.pet_badge.species_label})`}
+                                                    className="absolute -right-1 -bottom-1 ring-2 ring-surface"
+                                                />
+                                            )}
+                                        </span>
                                         <p className="mr-1 text-[14px] font-semibold text-text-primary">
                                             {row.name}
                                         </p>

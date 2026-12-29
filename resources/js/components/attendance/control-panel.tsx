@@ -978,12 +978,18 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                 ringkasan AI untuk Owner.
                             </p>
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-2 space-y-2.5">
                             <Toggle
                                 checked={s.live_tracking}
                                 onChange={(v) => set("live_tracking", v)}
                                 title="Tampilkan titik karyawan secara langsung di peta Owner"
                                 hint="Hanya berjalan sejak absen masuk sampai absen pulang. Di aplikasi HP tetap berjalan saat layar terkunci dengan notifikasi yang selalu terlihat."
+                            />
+                            <Toggle
+                                checked={s.gamification_enabled}
+                                onChange={(v) => set("gamification_enabled", v)}
+                                title="Aktifkan Teman Kerja (Pet) dan Poin Disiplin"
+                                hint="Menampilkan hewan peliharaan virtual ringan, poin, koin aksesori, lencana, dan Top 3 disiplin untuk memotivasi karyawan."
                             />
                         </div>
                     </div>

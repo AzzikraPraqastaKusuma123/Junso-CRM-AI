@@ -48,9 +48,23 @@ function stripLegacyCss(css: string): string {
         .replace(/(?<![a-zA-Z0-9-])-moz-osx-font-smoothing\s*:\s*[^;}]+;?/gi, '')
         .replace(/(?<![a-zA-Z0-9-])image-rendering\s*:\s*-webkit-optimize-contrast\s*;?/gi, '')
         .replace(/(?<![a-zA-Z0-9-])behavior\s*:\s*url\([^)]*#VML[^)]*\)\s*;?/gi, '')
-        .replace(/(?<![a-zA-Z0-9-])filter\s*:\s*progid:DXImageTransform\.Microsoft\.[^;}]+;?/gi, '')
+        .replace(/(?<![a-zA-Z0-9-])(?:-ms-)?filter\s*:\s*["']?progid:DXImageTransform\.Microsoft\.[^;}]+;?/gi, '')
         .replace(/;{2,}/g, ';')
         .replace(/;\}/g, '}');
+}
+
+function cleanLegacyCssPre(): Plugin {
+    return {
+        name: 'junso-clean-legacy-css-pre',
+        enforce: 'pre',
+        transform(code, id) {
+            if (!/\.css(?:$|\?)/i.test(id)) {
+                return null;
+            }
+            const cleaned = stripLegacyCss(code);
+            return cleaned !== code ? { code: cleaned, map: null } : null;
+        },
+    };
 }
 
 function cleanConsoleWarnings(): Plugin {
@@ -58,7 +72,7 @@ function cleanConsoleWarnings(): Plugin {
         name: 'junso-clean-console-warnings',
         enforce: 'post',
         transform(code, id) {
-            if (id.endsWith('.css') || id.includes('?direct')) {
+            if (/\.css(?:$|\?)/i.test(id) || id.includes('?direct')) {
                 const cleaned = stripLegacyCss(code);
                 if (cleaned !== code) {
                     return { code: cleaned, map: null };
@@ -71,8 +85,16 @@ function cleanConsoleWarnings(): Plugin {
         },
         generateBundle(_options, bundle) {
             for (const item of Object.values(bundle)) {
-                if (item.type === 'asset' && item.fileName.endsWith('.css') && typeof item.source === 'string') {
-                    item.source = stripLegacyCss(item.source);
+                if (item.type === 'asset' && item.fileName.endsWith('.css')) {
+                    if (typeof item.source === 'string') {
+                        item.source = stripLegacyCss(item.source);
+                    } else if (item.source instanceof Uint8Array) {
+                        const raw = Buffer.from(item.source).toString('utf8');
+                        const cleaned = stripLegacyCss(raw);
+                        if (cleaned !== raw) {
+                            item.source = Buffer.from(cleaned, 'utf8');
+                        }
+                    }
                 } else if (item.type === 'chunk' && item.code.includes('all 0 linear')) {
                     item.code = item.code.replaceAll('all 0 linear', 'all 0s linear');
                 }
@@ -83,6 +105,7 @@ function cleanConsoleWarnings(): Plugin {
 
 export default defineConfig({
     plugins: [
+        cleanLegacyCssPre(),
         laravel({
             // Studio Editor AI punya pintu sendiri supaya mesin videonya tidak ikut dimuat di halaman CRM.
             input: ['resources/css/app.css', 'resources/js/app.tsx', 'resources/css/studio.css', 'resources/js/studio.tsx'],

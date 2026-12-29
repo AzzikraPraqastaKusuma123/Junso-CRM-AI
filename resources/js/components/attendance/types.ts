@@ -116,6 +116,7 @@ export type Rules = {
     late_alert_minutes: number;
     late_warning_limit: number;
     live_tracking: boolean;
+    gamification_enabled: boolean;
     locations: {
         id: number;
         name: string;
@@ -277,6 +278,90 @@ export type RecapData = {
     days: RecapDay[];
 };
 
+export type PetSpecies =
+    | "cat"
+    | "shiba"
+    | "fox"
+    | "dragon"
+    | "owl"
+    | "panda"
+    | "rabbit"
+    | "lion";
+export type PetAccessory = string;
+export type PetMood = "happy" | "rest" | "waiting" | "hungry" | "sleepy" | "sick";
+export type PetHealth = "egg" | "full" | "hungry" | "sick" | "recovered";
+
+export type PetBadge = {
+    species: PetSpecies;
+    species_label: string;
+    accessory: PetAccessory;
+    pet_name: string;
+};
+
+export type EggStage = "warm" | "cracking" | "almost" | "ready" | "hatched";
+
+export type PetProfile = {
+    hatched: boolean;
+    hatched_label: string | null;
+    hatch_days: number;
+    hatch_target_days: number;
+    hatch_ready: boolean;
+    egg_stage: EggStage;
+    species: PetSpecies;
+    species_label: string;
+    pet_name: string;
+    accessory: PetAccessory;
+    xp: number;
+    month_points: number;
+    coins: number;
+    coins_earned: number;
+    level: number;
+    level_title: string;
+    level_min_xp: number;
+    next_level_xp: number | null;
+    progress_pct: number;
+    mood: PetMood;
+    mood_label: string;
+    health?: PetHealth;
+    energy: number;
+    speech: string;
+    fed_today: boolean;
+    free_feed_today: boolean;
+    feed_cost: number;
+    feast_cost: number;
+    porridge_available?: boolean;
+    food: { icon: string; daily: string; feast: string } | null;
+    feed_count: number;
+    streak: number;
+    can_preview_states?: boolean;
+    badges: { key: string; label: string; hint: string; earned: boolean }[];
+    accessories: {
+        key: PetAccessory;
+        label: string;
+        cost: number;
+        unlocked: boolean;
+        equipped: boolean;
+        can_buy: boolean;
+    }[];
+};
+
+export type LeaderboardRow = {
+    rank: number;
+    user_id: number;
+    name: string;
+    avatar_url: string | null;
+    avatar_preset: string;
+    species: PetSpecies;
+    species_label: string;
+    pet_name: string;
+    accessory: PetAccessory;
+    level: number;
+    level_title: string;
+    month_points: number;
+    streak: number;
+    score: number | null;
+};
+
 export type MeData = {
     today: RecordView | null;
     today_label: string;
@@ -285,6 +370,8 @@ export type MeData = {
     leave: string | null;
     schedule: Schedule;
     stats: MonthStat | null;
+    pet: PetProfile | null;
+    leaderboard: LeaderboardRow[];
     alert: AlertState;
     alert_at: string;
     live: boolean;
@@ -301,6 +388,9 @@ export type TeamData = {
     board: {
         user_id: number;
         name: string;
+        avatar_url?: string | null;
+        avatar_preset?: string | null;
+        pet_badge?: PetBadge | null;
         status: AttendanceStatus | null;
         late_minutes: number;
         review_status: string | null;
@@ -331,6 +421,7 @@ export type TeamData = {
     live_tracking: boolean;
     accumulation: AccumulationRow[];
     warnings: WarningView[];
+    leaderboard: LeaderboardRow[];
     focus_user: number | null;
 };
 
@@ -363,6 +454,7 @@ export type ControlSettings = {
     live_tracking: boolean;
     ai_strict: boolean;
     photo_match_min: number;
+    gamification_enabled: boolean;
 };
 
 export type ControlData = {

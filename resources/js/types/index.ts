@@ -282,6 +282,12 @@ export type SharedProps = {
             role_label: string;
             avatar_url?: string | null;
             avatar_preset?: string;
+            pet_badge?: {
+                species: string;
+                species_label: string;
+                accessory: string;
+                pet_name: string;
+            } | null;
             home_path: string;
             can_view_reports: boolean;
             can_manage_users: boolean;

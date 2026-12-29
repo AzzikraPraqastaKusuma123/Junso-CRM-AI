@@ -15,6 +15,8 @@
     --color-navy: #09103a;
     --color-navy-hover: #1a2563;
     --color-accent: #c8102e;
+    --color-gold: #f2b544;
+    --color-on-navy-alert: #ff9aa5;
 
     /* Surface dan Text */
     --color-surface: #ffffff;
@@ -183,9 +185,684 @@
 
 @media (prefers-reduced-motion: reduce) {
     .animate-fade-up,
-    .junso-shimmer {
-        animation: none;
+    .junso-shimmer,
+    .junso-pet-body,
+    .junso-pet-blink,
+    .junso-pet-wing,
+    .junso-pet-zzz,
+    .junso-pet-twinkle,
+    .junso-pet-hop,
+    .junso-pet-pop,
+    .junso-egg-wobble,
+    .junso-egg-shake,
+    .junso-egg-calm,
+    .junso-egg-almost,
+    .junso-egg-ready,
+    .junso-shell-top,
+    .junso-shell-bottom,
+    .junso-hatch-glow,
+    .junso-hatch-spark,
+    .junso-pet-reveal,
+    .junso-pet-chomp,
+    .junso-food-fly,
+    .junso-pet-shiver,
+    .junso-pet-rumble,
+    .junso-pet-recover,
+    .junso-thermo-off,
+    .junso-acc-equip,
+    .junso-acc-swing,
+    .junso-acc-flutter,
+    .junso-acc-shine,
+    .junso-acc-drop,
+    .junso-acc-float,
+    .junso-acc-tilt,
+    .junso-acc-pulse,
+    .junso-acc-nod {
+        animation: none !important;
     }
+}
+
+/* Jeda seluruh animasi hewan saat kartu di luar layar atau tab tidak aktif */
+[data-anim-paused="1"] *,
+[data-anim-paused="1"] {
+    animation-play-state: paused !important;
+}
+
+/* Redam warna tile peta hanya pada lapisan tile agar pin kantor, radius, dan titik user menonjol */
+.junso-map-muted .leaflet-tile-pane {
+    filter: saturate(0.32) brightness(1.04) contrast(0.96);
+}
+
+/* Animasi ringan Teman Kerja JUNSO: murni transform & opacity (GPU), nol loop JS */
+@keyframes junso-pet-breathe {
+    0%,
+    100% {
+        transform: translateY(0) scaleY(1);
+    }
+    50% {
+        transform: translateY(-2.2px) scaleY(1.018);
+    }
+}
+
+@keyframes junso-pet-blink {
+    0%,
+    92%,
+    100% {
+        transform: scaleY(1);
+    }
+    96% {
+        transform: scaleY(0.12);
+    }
+}
+
+@keyframes junso-pet-wing {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    50% {
+        transform: rotate(-7deg);
+    }
+}
+
+@keyframes junso-pet-zzz {
+    0% {
+        opacity: 0;
+        transform: translate(0, 3px) scale(0.85);
+    }
+    35% {
+        opacity: 0.9;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(5px, -8px) scale(1.1);
+    }
+}
+
+@keyframes junso-pet-twinkle {
+    0%,
+    100% {
+        opacity: 0.72;
+        transform: scale(0.92);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.12);
+    }
+}
+
+@keyframes junso-pet-hop {
+    0%,
+    100% {
+        transform: translateY(0) scale(1);
+    }
+    35% {
+        transform: translateY(-7px) scale(1.04, 0.96);
+    }
+    65% {
+        transform: translateY(1px) scale(0.97, 1.03);
+    }
+}
+
+@keyframes junso-pet-pop {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, 6px) scale(0.75);
+    }
+    25% {
+        opacity: 1;
+        transform: translate(-50%, -4px) scale(1.04);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -18px) scale(0.95);
+    }
+}
+
+.junso-pet-body {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-pet-breathe var(--pet-speed, 3s) ease-in-out infinite;
+}
+
+.junso-pet-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-pet-blink 4.6s ease-in-out infinite;
+}
+
+.junso-pet-wing {
+    transform-box: fill-box;
+    transform-origin: right center;
+    animation: junso-pet-wing 2.4s ease-in-out infinite;
+}
+
+.junso-pet-zzz {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-pet-zzz 2.8s ease-out infinite;
+}
+
+.junso-pet-twinkle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-pet-twinkle 2.6s ease-in-out infinite;
+}
+
+.junso-pet-hop {
+    animation: junso-pet-hop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.junso-pet-pop {
+    animation: junso-pet-pop 0.95s ease-out forwards;
+}
+
+@keyframes junso-egg-wobble {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    25% {
+        transform: rotate(-4deg);
+    }
+    75% {
+        transform: rotate(4deg);
+    }
+}
+
+@keyframes junso-egg-shake {
+    0%,
+    100% {
+        transform: rotate(0deg) scale(1);
+    }
+    20% {
+        transform: rotate(-10deg) scale(1.04);
+    }
+    45% {
+        transform: rotate(10deg) scale(1.06);
+    }
+    70% {
+        transform: rotate(-6deg) scale(1.03);
+    }
+}
+
+.junso-egg-wobble {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-egg-wobble 2.8s ease-in-out infinite;
+}
+
+.junso-egg-shake {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-egg-shake 0.42s ease-in-out 1;
+}
+
+/* Tahap telur 1 minggu: tenang -> mau netes (getar + cahaya) -> siap pecah -> animasi pecah cangkang */
+@keyframes junso-egg-calm {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    50% {
+        transform: rotate(2deg);
+    }
+}
+
+@keyframes junso-egg-almost {
+    0%,
+    55%,
+    100% {
+        transform: rotate(0deg) translateY(0);
+    }
+    62% {
+        transform: rotate(-7deg) translateY(-1.5px);
+    }
+    70% {
+        transform: rotate(7deg) translateY(-2px);
+    }
+    78% {
+        transform: rotate(-5deg) translateY(-1px);
+    }
+    86% {
+        transform: rotate(4deg) translateY(0);
+    }
+}
+
+@keyframes junso-egg-ready {
+    0%,
+    100% {
+        transform: translateY(0) rotate(0deg) scale(1);
+    }
+    25% {
+        transform: translateY(-4px) rotate(-6deg) scale(1.03);
+    }
+    50% {
+        transform: translateY(0) rotate(6deg) scale(0.98);
+    }
+    75% {
+        transform: translateY(-3px) rotate(-4deg) scale(1.02);
+    }
+}
+
+@keyframes junso-shell-top {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    40% {
+        opacity: 1;
+        transform: translate(-10px, -16px) rotate(-26deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-20px, -28px) rotate(-44deg) scale(0.85);
+    }
+}
+
+@keyframes junso-shell-bottom {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    45% {
+        opacity: 1;
+        transform: translate(6px, 4px) rotate(12deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(12px, 10px) rotate(22deg) scale(0.9);
+    }
+}
+
+@keyframes junso-hatch-glow {
+    0% {
+        opacity: 0.15;
+        transform: scale(0.5);
+    }
+    45% {
+        opacity: 0.95;
+        transform: scale(1.25);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.55);
+    }
+}
+
+@keyframes junso-hatch-spark {
+    0% {
+        opacity: 0;
+        transform: translate(0, 0) scale(0.4);
+    }
+    35% {
+        opacity: 1;
+        transform: translate(var(--sx, 0px), var(--sy, -12px)) scale(1.1);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(calc(var(--sx, 0px) * 1.5), calc(var(--sy, -12px) * 1.5)) scale(0.5);
+    }
+}
+
+@keyframes junso-pet-reveal {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.45);
+    }
+    55% {
+        opacity: 1;
+        transform: translateY(-5px) scale(1.08);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.junso-egg-calm {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-egg-calm 3.6s ease-in-out infinite;
+}
+
+.junso-egg-almost {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-egg-almost 2.2s ease-in-out infinite;
+}
+
+.junso-egg-ready {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-egg-ready 1.3s ease-in-out infinite;
+}
+
+.junso-shell-top {
+    transform-box: fill-box;
+    transform-origin: left bottom;
+    animation: junso-shell-top 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.junso-shell-bottom {
+    transform-box: fill-box;
+    transform-origin: right top;
+    animation: junso-shell-bottom 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.junso-hatch-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-hatch-glow 0.95s ease-out forwards;
+}
+
+.junso-hatch-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-hatch-spark 0.95s ease-out forwards;
+}
+
+.junso-pet-reveal {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-pet-reveal 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Animasi makan super ringan (GPU transform + opacity saja) */
+@keyframes junso-pet-chomp {
+    0%,
+    100% {
+        transform: translateY(0) scale(1);
+    }
+    25% {
+        transform: translateY(-4px) scale(1.05, 0.95);
+    }
+    50% {
+        transform: translateY(1px) scale(0.97, 1.04);
+    }
+    75% {
+        transform: translateY(-3px) scale(1.04, 0.96);
+    }
+}
+
+@keyframes junso-food-fly {
+    0% {
+        opacity: 0;
+        transform: translate(24px, 22px) scale(0.7) rotate(-14deg);
+    }
+    22% {
+        opacity: 1;
+        transform: translate(14px, 2px) scale(1.12) rotate(-6deg);
+    }
+    75% {
+        opacity: 1;
+        transform: translate(0px, -4px) scale(0.96) rotate(4deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-2px, 4px) scale(0.32) rotate(12deg);
+    }
+}
+
+.junso-pet-chomp {
+    transform-origin: center bottom;
+    animation: junso-pet-chomp 0.76s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.junso-food-fly {
+    animation: junso-food-fly 0.84s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Keyframes dasar kondisi hewan (lapar, sakit, sembuh) dan gerak khas 32 aksesori */
+@keyframes junso-pet-shiver {
+    0%,
+    78%,
+    100% {
+        transform: translateX(0);
+    }
+    82% {
+        transform: translateX(-1.3px);
+    }
+    86% {
+        transform: translateX(1.3px);
+    }
+    90% {
+        transform: translateX(-1px);
+    }
+    94% {
+        transform: translateX(0.8px);
+    }
+}
+
+@keyframes junso-pet-rumble {
+    0%,
+    70%,
+    100% {
+        transform: scale(1);
+    }
+    76% {
+        transform: scale(1.03, 0.97);
+    }
+    82% {
+        transform: scale(0.98, 1.02);
+    }
+    88% {
+        transform: scale(1.02, 0.98);
+    }
+}
+
+@keyframes junso-pet-recover {
+    0% {
+        transform: translateY(3px) scale(0.96, 0.95);
+    }
+    38% {
+        transform: translateY(-8px) scale(1.04, 0.97);
+    }
+    68% {
+        transform: translateY(1px) scale(0.98, 1.02);
+    }
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes junso-thermo-off {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(12px, -10px) rotate(28deg) scale(0.8);
+    }
+}
+
+@keyframes junso-acc-equip {
+    0% {
+        opacity: 0;
+        transform: translateY(-14px) scale(0.85);
+    }
+    58% {
+        opacity: 1;
+        transform: translateY(2px) scale(1.04);
+    }
+    80% {
+        transform: translateY(-2px) scale(0.98);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes junso-acc-swing {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    28% {
+        transform: rotate(-9deg);
+    }
+    62% {
+        transform: rotate(8deg);
+    }
+    84% {
+        transform: rotate(-3deg);
+    }
+}
+
+@keyframes junso-acc-flutter {
+    0%,
+    100% {
+        transform: rotate(0deg) skewX(0deg);
+    }
+    30% {
+        transform: rotate(-5deg) skewX(-4deg);
+    }
+    65% {
+        transform: rotate(4deg) skewX(3deg);
+    }
+}
+
+@keyframes junso-acc-shine {
+    0%,
+    100% {
+        opacity: 0.9;
+        transform: scale(1);
+    }
+    45% {
+        opacity: 1;
+        transform: scale(1.08);
+    }
+}
+
+@keyframes junso-acc-drop {
+    0% {
+        transform: translateY(-6px);
+    }
+    55% {
+        transform: translateY(1px);
+    }
+    100% {
+        transform: translateY(0);
+    }
+}
+
+@keyframes junso-acc-float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    45% {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes junso-acc-tilt {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    40% {
+        transform: rotate(-10deg);
+    }
+    75% {
+        transform: rotate(4deg);
+    }
+}
+
+@keyframes junso-acc-nod {
+    0%,
+    100% {
+        transform: translateY(0) rotate(0deg);
+    }
+    25% {
+        transform: translateY(2px) rotate(-3deg);
+    }
+    55% {
+        transform: translateY(-1px) rotate(3deg);
+    }
+    80% {
+        transform: translateY(1.5px) rotate(-1.5deg);
+    }
+}
+
+.junso-pet-shiver {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-pet-shiver 3.6s ease-in-out infinite;
+}
+
+.junso-pet-rumble {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-pet-rumble 2.8s ease-in-out infinite;
+}
+
+.junso-pet-recover {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-pet-recover 1.45s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.junso-thermo-off {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: junso-thermo-off 0.65s ease-out forwards;
+}
+
+.junso-acc-equip {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-equip 0.78s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.junso-acc-swing {
+    transform-box: fill-box;
+    transform-origin: center top;
+    animation: junso-acc-swing 1.2s ease-in-out 1;
+}
+
+.junso-acc-flutter {
+    transform-box: fill-box;
+    transform-origin: left top;
+    animation: junso-acc-flutter 1.25s ease-in-out 1;
+}
+
+.junso-acc-shine {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-shine 1.1s ease-in-out 1;
+}
+
+.junso-acc-drop {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-drop 0.95s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.junso-acc-float {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-float 1.2s ease-in-out 1;
+}
+
+.junso-acc-tilt {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-tilt 1.15s ease-in-out 1;
+}
+
+.junso-acc-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: junso-acc-shine 1.3s ease-in-out 1;
+}
+
+.junso-acc-nod {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: junso-acc-nod 1.2s ease-in-out 1;
 }
 
 /* Scrollbar tipis dan netral (desktop) */

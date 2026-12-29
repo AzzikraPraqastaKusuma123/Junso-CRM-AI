@@ -308,7 +308,7 @@ export function CameraCapture({
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-text-muted">
                             <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
-                            Kamera langsung · tanpa pilih dari galeri
+                            Kamera langsung
                         </p>
                     </div>
                     <button

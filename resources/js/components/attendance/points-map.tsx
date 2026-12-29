@@ -28,6 +28,9 @@ export function PointsMap({
     userLabel = "Posisi Anda",
     height = 250,
     showLegend = true,
+    mutedTiles = false,
+    tightZoom = false,
+    mapClassName = "",
 }: {
     office: Point;
     radius: number;
@@ -35,9 +38,12 @@ export function PointsMap({
     userAccuracy?: number | null;
     officeName: string;
     userLabel?: string;
-    height?: number;
+    height?: number | string;
     /** Sembunyikan legenda bawah bila ringkasan 2 titik sudah ditampilkan di atas peta. */
     showLegend?: boolean;
+    mutedTiles?: boolean;
+    tightZoom?: boolean;
+    mapClassName?: string;
 }) {
     const dist =
         user && Number.isFinite(user.lat) && Number.isFinite(user.lng)
@@ -48,7 +54,7 @@ export function PointsMap({
         dist !== null && !inside && dist <= radius + (userAccuracy ?? 0);
 
     return (
-        <div className="space-y-2">
+        <div className={height === "100%" ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"}>
             <ZoneMap
                 office={office}
                 radius={radius}
@@ -57,6 +63,9 @@ export function PointsMap({
                 userAccuracy={userAccuracy}
                 userLabel={userLabel}
                 height={height}
+                mutedTiles={mutedTiles}
+                tightZoom={tightZoom}
+                className={mapClassName}
             />
             {showLegend && (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[12px] text-text-muted">

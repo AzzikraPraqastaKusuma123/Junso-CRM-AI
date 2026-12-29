@@ -14,6 +14,9 @@ Route::middleware(['auth', 'role'])->prefix('/absensi')->name('attendance.')->gr
     Route::post('/masuk', [AttendanceController::class, 'checkIn'])->middleware('throttle:10,1')->name('check-in');
     Route::post('/pulang', [AttendanceController::class, 'checkOut'])->middleware('throttle:10,1')->name('check-out');
     Route::post('/pengajuan', [AttendanceController::class, 'storeRequest'])->middleware('throttle:10,1')->name('requests.store');
+    Route::post('/pet', [AttendanceController::class, 'updatePet'])->middleware('throttle:30,1')->name('pet.update');
+    Route::post('/pet/tetaskan', [AttendanceController::class, 'hatchPet'])->middleware('throttle:15,1')->name('pet.hatch');
+    Route::post('/pet/makan', [AttendanceController::class, 'feedPet'])->middleware('throttle:15,1')->name('pet.feed');
     Route::get('/foto/{record}/{kind}', [AttendanceController::class, 'photo'])->whereIn('kind', ['in', 'out'])->middleware('throttle:300,1')->name('photo');
     Route::get('/lampiran/{attendanceRequest}', [AttendanceController::class, 'attachment'])->middleware('throttle:120,1')->name('attachment');
     Route::get('/patokan/{location}', [AttendanceController::class, 'reference'])->middleware('throttle:120,1')->name('reference');

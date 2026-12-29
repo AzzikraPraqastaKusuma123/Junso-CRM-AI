@@ -104,6 +104,7 @@ class HandleInertiaRequests extends Middleware
                     'role_label' => $role?->label() ?? 'Karyawan',
                     'avatar_url' => $user->avatarUrl(),
                     'avatar_preset' => $user->resolvedAvatarPreset(),
+                    'pet_badge' => $this->petBadgeFor($user),
                     'home_path' => $role?->homePath() ?? '/karyawan',
                     'can_view_reports' => $role?->canViewFinancialReports() ?? false,
                     'can_manage_users' => $role?->canManageUsers() ?? false,
@@ -503,6 +504,20 @@ class HandleInertiaRequests extends Middleware
         }
 
         return self::$permissionTablesReady = Schema::hasTable('user_permissions') && Schema::hasTable('activity_events');
+    }
+
+    /** @return array{species: string, species_label: string, accessory: string, pet_name: string}|null */
+    private function petBadgeFor(User $user): ?array
+    {
+        try {
+            if (! Schema::hasTable('attendance_pets') || ! Schema::hasColumn('attendance_pets', 'hatched_at')) {
+                return null;
+            }
+
+            return app(\App\Services\Attendance\AttendancePetService::class)->profileBadge($user);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function hasAppTables(): bool
