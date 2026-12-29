@@ -1599,7 +1599,7 @@ export default function TasksIndex() {
                                 {
                                     v: "week",
                                     l: "Not Timeline",
-                                    shortLabel: "Not Timeline",
+                                    shortLabel: "Timeline",
                                     icon: CalendarDays,
                                 },
                                 {
@@ -4201,9 +4201,9 @@ export default function TasksIndex() {
                                                         <div
                                                             className={`relative min-w-0 [overflow-wrap:anywhere] ${
                                                                 hasMediaFrame
-                                                                    ? "w-[272px] max-w-[84%] p-[5px] sm:w-[318px]"
+                                                                    ? "w-full max-w-[min(272px,calc(100%-4.5rem))] p-[5px] sm:w-[318px] sm:max-w-[84%]"
                                                                     : hasFileMedia
-                                                                      ? "w-[264px] max-w-[84%] p-[6px] sm:w-[306px]"
+                                                                      ? "w-full max-w-[min(264px,calc(100%-4.5rem))] p-[6px] sm:w-[306px] sm:max-w-[84%]"
                                                                       : "w-fit max-w-[84%] px-3 py-[7px] sm:max-w-[70%] lg:max-w-[62%]"
                                                             } ${
                                                                 msg.is_mine
@@ -5479,7 +5479,7 @@ export default function TasksIndex() {
                                                               ? "Tulis catatan penting, akan tersimpan di Note..."
                                                               : "Ketik pesan, tempel link video, atau seret file..."
                                                 }
-                                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-[20px] border border-border-subtle/80 bg-white px-4 py-[8px] text-[14px] leading-[20px] text-text-primary shadow-[0_1px_1px_rgba(15,23,42,0.04)] outline-none transition-colors duration-150 placeholder:text-text-muted/80 focus:border-navy/40 focus:ring-2 focus:ring-navy/10 sm:text-[13.5px]"
+                                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-[20px] border border-border-subtle/80 bg-white px-4 py-[8px] text-base leading-[20px] text-text-primary shadow-[0_1px_1px_rgba(15,23,42,0.04)] outline-none transition-colors duration-150 placeholder:text-text-muted/80 focus:border-navy/40 focus:ring-2 focus:ring-navy/10 sm:text-[13.5px]"
                                             />
 
                                             <button
@@ -5530,7 +5530,7 @@ export default function TasksIndex() {
                                 { v: "chat", l: "Chat", icon: MessagesSquare },
                                 {
                                     v: "week",
-                                    l: "Not Timeline",
+                                    l: "Timeline",
                                     icon: CalendarDays,
                                 },
                                 { v: "live", l: "Live", icon: Radio },

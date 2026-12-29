@@ -756,7 +756,7 @@ function Conversation({
                             key={m.id}
                             className={`rounded-xl px-3 py-2 text-[13px] ${SENDER_STYLE[m.sender_type]}`}
                         >
-                            <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] text-text-muted">
+                            <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
                                 <span className="font-semibold">
                                     {m.sender_type === "bot"
                                         ? "Bot JUNSO"
@@ -789,7 +789,7 @@ function Conversation({
                                 </span>
                                 <span>{formatDateTime(m.created_at)}</span>
                             </div>
-                            <p className="whitespace-pre-line">{m.body}</p>
+                            <p className="break-words [overflow-wrap:anywhere] whitespace-pre-line">{m.body}</p>
                             {m.skipped && SKIP_LABEL[m.skipped] && (
                                 <p
                                     className={`mt-1 text-[10px] font-medium ${m.link ? "text-rose-600" : "text-text-muted"}`}
@@ -817,7 +817,7 @@ function Conversation({
                     rows={2}
                     maxLength={2000}
                     placeholder="Tulis balasan Admin ke grup..."
-                    className="min-h-[2.5rem] flex-1 resize-none rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13px] focus:border-navy focus:outline-none"
+                    className="min-h-[2.5rem] min-w-0 flex-1 resize-none rounded-lg border border-border-subtle bg-surface px-3 py-2 text-base focus:border-navy focus:outline-none sm:text-[13px]"
                 />
                 <button
                     type="submit"
@@ -885,17 +885,17 @@ function NeedsAdminCard({
                                         </span>
                                     )}
                                 </p>
-                                <p className="mt-0.5 text-[13px] text-text-primary">{n.body}</p>
+                                <p className="mt-0.5 break-words [overflow-wrap:anywhere] text-[13px] text-text-primary">{n.body}</p>
                             </div>
-                            <div className="flex shrink-0 gap-1.5">
-                                <button type="button" onClick={() => onOpen(n.session_id)} className={btn.secondary}>
+                            <div className="flex w-full shrink-0 flex-wrap gap-1.5 sm:w-auto">
+                                <button type="button" onClick={() => onOpen(n.session_id)} className={`${btn.secondary} flex-1 sm:flex-none`}>
                                     Buka grup
                                 </button>
                                 <button
                                     type="button"
                                     disabled={busy === n.id}
                                     onClick={() => done(n.id)}
-                                    className={btn.primary}
+                                    className={`${btn.primary} flex-1 sm:flex-none`}
                                 >
                                     <CheckCircle2 className="h-4 w-4" />
                                     Tandai selesai

@@ -141,31 +141,34 @@ export default function CustomersIndex() {
                             <p className="text-[12px] font-medium text-text-muted">
                                 Total Pelanggan CRM
                             </p>
-                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
-                                {customerSummary.total_customers} akun
+                            <p className="tabular-nums mt-1 text-[18px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
+                                {customerSummary.total_customers}{" "}
+                                <span className="text-xs font-normal text-text-muted">akun</span>
                             </p>
                         </div>
                         <div className="bg-surface px-3.5 py-3.5 sm:px-4">
                             <p className="text-[12px] font-medium text-text-muted">
                                 Akun Website junso.id
                             </p>
-                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-navy sm:text-xl">
-                                {customerSummary.web_customers} tersinkron
+                            <p className="tabular-nums mt-1 text-[18px] font-semibold tracking-[-0.02em] text-navy sm:text-xl">
+                                {customerSummary.web_customers}{" "}
+                                <span className="text-xs font-normal text-text-muted">tersinkron</span>
                             </p>
                         </div>
                         <div className="bg-surface px-3.5 py-3.5 sm:px-4">
                             <p className="text-[12px] font-medium text-text-muted">
                                 Member Skin Club Aktif
                             </p>
-                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-emerald-700 sm:text-xl">
-                                {customerSummary.active_members} member
+                            <p className="tabular-nums mt-1 text-[18px] font-semibold tracking-[-0.02em] text-emerald-700 sm:text-xl">
+                                {customerSummary.active_members}{" "}
+                                <span className="text-xs font-normal text-text-muted">member</span>
                             </p>
                         </div>
                         <div className="bg-surface px-3.5 py-3.5 sm:px-4">
                             <p className="text-[12px] font-medium text-text-muted">
                                 Total Poin Pelanggan
                             </p>
-                            <p className="tabular-nums mt-1 text-[20px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
+                            <p className="tabular-nums mt-1 text-[18px] font-semibold tracking-[-0.02em] text-text-primary sm:text-xl">
                                 {customerSummary.points_total.toLocaleString(
                                     "id-ID",
                                 )}{" "}

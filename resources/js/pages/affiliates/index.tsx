@@ -922,15 +922,15 @@ export default function AffiliatesIndex() {
 
                 {/* Kartu KPI Live */}
                 <div
-                    className={`grid grid-cols-2 gap-2.5 ${canViewFinancials ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
+                    className={`junso-kpi-grid grid grid-cols-2 gap-2.5 ${canViewFinancials ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
                 >
-                    <div className="rounded-[10px] border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
+                    <div className="min-w-0 rounded-[10px] border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-teal-900">
                             Kreator Terdeteksi TikTok API
                         </p>
-                        <p className="mt-1 text-xl font-bold text-teal-700 tabular-nums">
+                        <p className="mt-1 text-[17px] font-bold text-teal-700 tabular-nums sm:text-xl">
                             {analyticsCreatorsCount.toLocaleString("id-ID")}{" "}
-                            kreator
+                            <span className="text-xs font-medium">kreator</span>
                         </p>
                         <p className="mt-0.5 text-[11px] text-teal-900/80">
                             {analyticsVideosCount.toLocaleString("id-ID")} video
@@ -939,13 +939,13 @@ export default function AffiliatesIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-text-muted">
                             Anggota Affiliate Terdaftar
                         </p>
-                        <p className="mt-1 text-xl font-bold text-navy tabular-nums">
+                        <p className="mt-1 text-[17px] font-bold text-navy tabular-nums sm:text-xl">
                             {summary.total_affiliates.toLocaleString("id-ID")}{" "}
-                            akun
+                            <span className="text-xs font-medium text-text-muted">akun</span>
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
                             {summary.verified_tiktok} valid TikTok ·{" "}
@@ -953,15 +953,15 @@ export default function AffiliatesIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-text-muted">
                             Order Affiliate TikTok
                         </p>
-                        <p className="mt-1 text-xl font-bold text-teal-700 tabular-nums">
+                        <p className="mt-1 text-[17px] font-bold text-teal-700 tabular-nums sm:text-xl">
                             {tiktokPerformance.totals.orders_count.toLocaleString(
                                 "id-ID",
                             )}{" "}
-                            order
+                            <span className="text-xs font-medium text-text-muted">order</span>
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
                             {tiktokPerformance.totals.units_sold.toLocaleString(
@@ -974,11 +974,11 @@ export default function AffiliatesIndex() {
 
                     {canViewFinancials ? (
                         <>
-                            <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
+                            <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                                 <p className="text-[11px] font-semibold text-text-muted">
                                     GMV Affiliate TikTok
                                 </p>
-                                <p className="mt-1 text-xl font-bold text-navy tabular-nums">
+                                <p className="mt-1 break-words text-[16px] font-bold text-navy tabular-nums sm:text-xl">
                                     {formatRupiah(
                                         tiktokPerformance.totals.gmv ?? 0,
                                     )}
@@ -987,11 +987,11 @@ export default function AffiliatesIndex() {
                                     Penjualan sah dari kreator
                                 </p>
                             </div>
-                            <div className="col-span-2 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs lg:col-span-1">
+                            <div className="col-span-2 min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs lg:col-span-1">
                                 <p className="text-[11px] font-semibold text-text-muted">
                                     Komisi Affiliate
                                 </p>
-                                <p className="mt-1 text-xl font-bold text-indigo-700 tabular-nums">
+                                <p className="mt-1 break-words text-[16px] font-bold text-indigo-700 tabular-nums sm:text-xl">
                                     {formatRupiah(
                                         (tiktokPerformance.totals
                                             .actual_commission ?? 0) > 0

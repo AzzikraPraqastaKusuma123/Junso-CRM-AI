@@ -77,6 +77,7 @@ export function MessageActionMenu({
         >
             <button
                 type="button"
+                data-compact="1"
                 onClick={onToggleOpen}
                 aria-label="Aksi pesan"
                 aria-expanded={isOpen}
@@ -93,9 +94,9 @@ export function MessageActionMenu({
             {isOpen && (
                 <div
                     role="menu"
-                    className={`absolute z-30 w-44 overflow-hidden rounded-xl border border-border-subtle bg-surface py-1 text-xs text-text-primary shadow-lg ${
+                    className={`absolute z-30 w-44 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface py-1 text-xs text-text-primary shadow-lg ${
                         openUpward ? "bottom-full mb-1" : "top-full mt-1"
-                    } ${msg.is_mine ? "right-0" : "left-0"}`}
+                    } ${msg.is_mine ? "left-0 sm:right-0 sm:left-auto" : "right-0 sm:right-auto sm:left-0"}`}
                 >
                     {showReply && onReply && (
                         <button

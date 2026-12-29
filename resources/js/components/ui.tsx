@@ -85,13 +85,13 @@ export function PageHeader({
                         {context}
                     </p>
                 )}
-                <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
+                <h1 className="break-words [overflow-wrap:anywhere] text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
                     {title}
                 </h1>
             </div>
             {actions && (
                 // HP: tombol tetap proporsional dan mudah disentuh; desktop: rata kanan dan turun rapi bila sempit.
-                <div className="junso-page-actions flex w-full flex-wrap items-stretch gap-2 [&>div]:contents max-sm:*:min-w-[calc(50%-0.25rem)] max-sm:*:flex-1 max-sm:*:justify-center max-sm:[&>div>*]:min-w-[calc(50%-0.25rem)] max-sm:[&>div>*]:flex-1 max-sm:[&>div>*]:justify-center sm:w-auto sm:max-w-full sm:items-center sm:*:shrink-0 sm:[&>div]:flex">
+                <div className="junso-page-actions flex w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-full sm:*:shrink-0">
                     {actions}
                 </div>
             )}
@@ -259,7 +259,7 @@ export function SectionCard({
  * radius 8px, tanpa dekorasi bayangan berlebih.
  */
 const btnBase =
-    "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[14.5px] font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 sm:min-h-0 sm:h-9 sm:py-0 sm:px-3.5 sm:text-[13.5px] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
+    "inline-flex min-h-[44px] max-w-full items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-center text-[14px] leading-tight font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 sm:min-h-0 sm:h-9 sm:py-0 sm:px-3.5 sm:text-[13.5px] sm:whitespace-nowrap [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
 
 export const btn = {
     primary: `${btnBase} bg-navy text-white hover:bg-navy-hover`,
@@ -286,14 +286,17 @@ export function Segmented<T extends string>({
     /** Penuh selebar layar di HP, tiap pilihan sama lebar. */
     stretch?: boolean;
 }) {
+    const dense = options.length >= 4;
     return (
         <div
             role="radiogroup"
             aria-label={label}
             className={`no-scrollbar h-10 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted p-0.5 sm:h-9 ${
-                stretch
+                stretch && !dense
                     ? "flex w-full *:flex-1 max-sm:*:px-1.5 max-sm:*:text-[13px] sm:inline-flex sm:w-auto sm:*:flex-none"
-                    : "inline-flex"
+                    : dense
+                      ? "flex w-full sm:inline-flex sm:w-auto"
+                      : "inline-flex"
             }`}
         >
             {options.map((opt) => {
@@ -305,7 +308,11 @@ export function Segmented<T extends string>({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onChange(opt.key)}
-                        className={`shrink-0 rounded-[6px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                        className={`shrink-0 rounded-[6px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                            dense
+                                ? "px-2.5 text-[12.5px] sm:px-3 sm:text-[13px]"
+                                : "px-3 text-[13px]"
+                        } ${
                             active
                                 ? "border border-border-subtle bg-surface text-text-primary"
                                 : "border border-transparent text-text-muted hover:text-text-primary"
@@ -337,7 +344,7 @@ export function Tabs<T extends string>({
         <div
             role="tablist"
             aria-label={label}
-            className={`no-scrollbar -mx-4 flex gap-6 overflow-x-auto border-b border-border-subtle px-4 sm:mx-0 sm:px-0 ${className}`}
+            className={`no-scrollbar -mx-3 flex gap-5 overflow-x-auto border-b border-border-subtle px-3 min-[360px]:-mx-4 min-[360px]:gap-6 min-[360px]:px-4 sm:mx-0 sm:px-0 ${className}`}
         >
             {tabs.map((tab) => {
                 const active = tab.key === value;

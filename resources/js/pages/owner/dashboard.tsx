@@ -1183,7 +1183,7 @@ export default function OwnerDashboard() {
                                 : `Dibuat dengan ${summary.provider}`
                         }
                         action={
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -1274,13 +1274,20 @@ function Segmented<T extends string>({
     /** Penuh selebar layar di HP, tiap pilihan sama lebar. */
     stretch?: boolean;
 }) {
+    const dense = options.length >= 4;
     return (
         <div
             role="radiogroup"
             aria-label={label}
             className={`no-scrollbar max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted p-0.5 ${
                 size === "sm" ? "h-9 sm:h-8" : "h-10 sm:h-9"
-            } ${stretch ? "flex w-full *:flex-1 *:shrink-0 sm:inline-flex sm:w-auto sm:*:flex-none" : "inline-flex *:shrink-0"}`}
+            } ${
+                stretch && !dense
+                    ? "flex w-full *:flex-1 *:shrink-0 sm:inline-flex sm:w-auto sm:*:flex-none"
+                    : dense
+                      ? "flex w-full *:shrink-0 sm:inline-flex sm:w-auto"
+                      : "inline-flex *:shrink-0"
+            }`}
         >
             {options.map((opt) => {
                 const active = opt.key === value;
@@ -1291,8 +1298,12 @@ function Segmented<T extends string>({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onChange(opt.key)}
-                        className={`rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150 ${
-                            size === "sm" ? "text-[12px]" : "text-[13px]"
+                        className={`rounded-[6px] font-medium whitespace-nowrap transition-colors duration-150 ${
+                            size === "sm"
+                                ? "px-2 text-[12px] sm:px-2.5"
+                                : dense
+                                  ? "px-2 text-[12px] sm:px-2.5 sm:text-[13px]"
+                                  : "px-2.5 text-[13px]"
                         } ${
                             active
                                 ? "border border-border-subtle bg-surface text-text-primary"
@@ -1337,7 +1348,7 @@ function Panel({
                         </p>
                     )}
                 </div>
-                {action && <div className="shrink-0">{action}</div>}
+                {action && <div className="min-w-0 max-w-full shrink-0">{action}</div>}
             </header>
             <div className={flush ? "pb-1" : "px-4 pb-4 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6"}>
                 {children}

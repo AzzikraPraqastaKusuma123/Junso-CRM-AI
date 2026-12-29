@@ -616,7 +616,7 @@ export default function WebChatIndex() {
                                                         : ""}
                                                 </span>
                                                 <div
-                                                    className={`max-w-[85%] rounded-[12px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                                                    className={`max-w-[85%] break-words [overflow-wrap:anywhere] rounded-[12px] px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-line sm:text-xs ${
                                                         isAdmin
                                                             ? "rounded-br-sm bg-navy text-white"
                                                             : isBot
@@ -683,7 +683,7 @@ export default function WebChatIndex() {
                                                 }
                                             }}
                                             placeholder="Ketik balasan untuk pengunjung junso.id (Asisten otomatis jeda saat Anda membalas)..."
-                                            className="flex-1 resize-none rounded-lg border border-border-subtle px-3 py-2 text-[14px] outline-none focus:border-navy sm:text-[13px]"
+                                            className="min-w-0 flex-1 resize-none rounded-lg border border-border-subtle px-3 py-2 text-base outline-none focus:border-navy sm:text-[13px]"
                                         />
                                         <button
                                             type="button"
@@ -704,10 +704,13 @@ export default function WebChatIndex() {
                                             disabled={
                                                 sending || !draft.trim()
                                             }
-                                            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-navy px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-50"
+                                            aria-label="Kirim balasan"
+                                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-navy px-0 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-50 sm:w-auto sm:px-4"
                                         >
                                             <Send className="h-3.5 w-3.5" />
-                                            Kirim
+                                            <span className="hidden sm:inline">
+                                                Kirim
+                                            </span>
                                         </button>
                                     </div>
                                 </form>

@@ -61,7 +61,7 @@ export function DashboardKpiStrip({
                             </div>
                             <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                                 <p
-                                    className={`break-words text-[22px] leading-[1.18] font-semibold tracking-[-0.025em] tabular-nums sm:text-[26px] xl:text-[28px] ${valueTone(item.tone)}`}
+                                    className={`break-words text-[17px] leading-[1.2] font-semibold tracking-[-0.025em] tabular-nums min-[400px]:text-[20px] sm:text-[26px] xl:text-[28px] ${valueTone(item.tone)}`}
                                 >
                                     {item.value}
                                 </p>

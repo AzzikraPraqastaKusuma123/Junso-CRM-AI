@@ -2118,12 +2118,12 @@ function SecretInput({
                     autoComplete="new-password"
                     placeholder={placeholder}
                     onChange={(e) => onChange(e.target.value)}
-                    className="w-full rounded-lg border border-border-subtle py-2 pr-9 pl-3.5 text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted"
+                    className="w-full rounded-lg border border-border-subtle py-2.5 pr-11 pl-3.5 text-base outline-none focus:border-navy disabled:bg-surface-muted sm:py-2 sm:text-[13px]"
                 />
                 <button
                     type="button"
                     onClick={() => setVisible((v) => !v)}
-                    className="absolute top-2 right-2.5 text-text-muted hover:text-navy"
+                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted hover:text-navy"
                     aria-label="Tampilkan atau sembunyikan kunci"
                 >
                     {visible ? (

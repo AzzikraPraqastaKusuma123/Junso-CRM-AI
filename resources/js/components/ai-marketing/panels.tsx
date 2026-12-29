@@ -1215,11 +1215,11 @@ export function BriefPanel({
                                 ? "Contoh, tidak memakai kuota"
                                 : `Hari ini ${usage.today} dari ${usage.limit} pekerjaan`}
                         </p>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="shrink-0 rounded-xl border border-border-subtle px-4 py-2.5 text-sm font-semibold text-text-muted hover:text-text-primary"
+                                className="shrink-0 rounded-xl border border-border-subtle px-3.5 py-2.5 text-sm font-semibold text-text-muted hover:text-text-primary sm:px-4"
                             >
                                 Tutup
                             </button>
@@ -1230,11 +1230,11 @@ export function BriefPanel({
                                     form.processing ||
                                     uploadPct !== null
                                 }
-                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-navy-hover disabled:opacity-60 sm:flex-none"
+                                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-navy-hover disabled:opacity-60 sm:flex-none sm:px-5 sm:whitespace-nowrap"
                             >
-                                <Sparkles className="h-4 w-4" />
+                                <Sparkles className="h-4 w-4 shrink-0" />
                                 {uploadPct !== null
-                                    ? `Mengunggah (${uploadPct}%)...`
+                                    ? `Upload ${uploadPct}%...`
                                     : form.processing
                                       ? "Memulai..."
                                       : !isVideoMode && demo

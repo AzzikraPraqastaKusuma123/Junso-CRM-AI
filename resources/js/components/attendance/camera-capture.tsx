@@ -301,7 +301,7 @@ export function CameraCapture({
             aria-label={title}
         >
             <div className="flex w-full max-w-md flex-col overflow-hidden bg-surface shadow-2xl sm:rounded-[12px]">
-                <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+                <div className="pt-safe flex items-center justify-between border-b border-border-subtle px-4 py-3">
                     <div className="min-w-0">
                         <p className="text-[14px] font-semibold text-text-primary">
                             {title}
@@ -321,7 +321,7 @@ export function CameraCapture({
                     </button>
                 </div>
 
-                <div className="relative flex-1 overflow-hidden bg-black sm:aspect-[3/4] sm:flex-none">
+                <div className="relative min-h-0 flex-1 overflow-hidden bg-black sm:aspect-[3/4] sm:flex-none">
                     {shot ? (
                         <img
                             src={shot.url}
@@ -339,7 +339,7 @@ export function CameraCapture({
                             {status === "live" && (
                                 <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3">
                                     {/* Instruksi singkat di bagian atas */}
-                                    <div className="mx-auto max-w-[94%] rounded-md bg-black/60 px-3 py-1.5 text-center text-[11.5px] leading-snug text-white backdrop-blur-[2px]">
+                                    <div className="mx-auto line-clamp-2 max-w-[94%] rounded-md bg-black/60 px-3 py-1.5 text-center text-[11.5px] leading-snug text-white backdrop-blur-[2px]">
                                         {hint}
                                     </div>
 

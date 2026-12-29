@@ -1685,7 +1685,7 @@ function ChannelCardBody({
 }) {
     return (
         <>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-text-primary">
                     <span
                         className="h-2 w-2 shrink-0 rounded-full"
@@ -1699,7 +1699,7 @@ function ChannelCardBody({
                     </span>
                 )}
             </div>
-            <p className="mt-2.5 text-xl font-semibold tracking-tight text-text-primary tabular-nums">
+            <p className="mt-2 text-[17px] font-semibold tracking-tight text-text-primary tabular-nums sm:mt-2.5 sm:text-xl">
                 {orders.toLocaleString("id-ID")}
                 <span className="ml-1 text-xs font-normal text-text-muted">
                     pesanan · {units.toLocaleString("id-ID")} pcs

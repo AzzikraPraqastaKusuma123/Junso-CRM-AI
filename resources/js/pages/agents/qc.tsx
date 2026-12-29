@@ -20,6 +20,7 @@ import {
     AgentMenu,
     Stat,
     field,
+    fileField,
     label,
     wib,
 } from "@/components/agents/agent-shell";
@@ -547,7 +548,7 @@ function CheckForm({ pkg, onDone }: { pkg: Pkg; onDone: () => void }) {
             <div>
                 <label className={label}>Scan resi paket</label>
                 <div className="flex gap-2">
-                    <input className={field} value={form.data.awb_scanned} onChange={(e) => form.setData("awb_scanned", e.target.value)} />
+                    <input className={`${field} min-w-0 flex-1`} value={form.data.awb_scanned} onChange={(e) => form.setData("awb_scanned", e.target.value)} />
                     <CameraScanButton onResult={(v) => form.setData("awb_scanned", v)} />
                 </div>
             </div>
@@ -561,7 +562,7 @@ function CheckForm({ pkg, onDone }: { pkg: Pkg; onDone: () => void }) {
             </div>
             <div>
                 <label className={label}>Foto bukti cek fisik</label>
-                <input type="file" accept="image/*" capture="environment" className={field} onChange={(e) => form.setData("proof", e.target.files?.[0] ?? null)} />
+                <input type="file" accept="image/*" capture="environment" className={fileField} onChange={(e) => form.setData("proof", e.target.files?.[0] ?? null)} />
                 {pkg.proof_viewable && (
                     <a className="mt-1 inline-block text-[11.5px] text-navy underline" href={`/agen/qc/packages/${pkg.id}/proof`} target="_blank" rel="noreferrer">
                         Lihat foto tersimpan

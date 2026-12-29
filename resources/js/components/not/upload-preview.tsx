@@ -171,7 +171,7 @@ function Slider({
 
 function Phone({ children }: { children: React.ReactNode }) {
     return (
-        <div className="relative mx-auto aspect-[9/16] w-[264px] overflow-hidden rounded-[30px] border-[7px] border-slate-900 bg-black shadow-[0_18px_40px_-18px_rgba(9,16,58,0.55)]">
+        <div className="relative mx-auto aspect-[9/16] w-full max-w-[264px] overflow-hidden rounded-[30px] border-[7px] border-slate-900 bg-black shadow-[0_18px_40px_-18px_rgba(9,16,58,0.55)]">
             {children}
         </div>
     );

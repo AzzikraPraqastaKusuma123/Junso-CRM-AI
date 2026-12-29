@@ -1455,7 +1455,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     alt="Junso"
                                     className="h-7 w-7 shrink-0 rounded-md"
                                 />
-                                <span className="hidden text-[13px] font-semibold tracking-[0.12em] text-navy min-[360px]:inline">
+                                <span className="hidden text-[13px] font-semibold tracking-[0.12em] text-navy min-[400px]:inline">
                                     JUNSO
                                 </span>
                             </Link>
@@ -1543,12 +1543,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     type="button"
                                     onClick={() => setQuickNoteModalOpen(true)}
                                     aria-label="Buat Note"
-                                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9 sm:px-3.5"
+                                    className="hidden h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:inline-flex"
                                 >
                                     <StickyNote className="h-4 w-4" />
-                                    <span className="hidden sm:inline">
-                                        Buat Note
-                                    </span>
+                                    <span>Buat Note</span>
                                 </button>
                             )}
 
@@ -1571,7 +1569,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
 
                             {notifOpen && (
-                                    <div className="fixed inset-x-3 top-[4.25rem] z-50 max-h-[calc(100dvh-6.25rem)] overflow-y-auto rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:max-h-[80vh] sm:w-80">
+                                    <div className="top-header-safe fixed inset-x-3 z-50 max-h-[calc(100dvh-6.5rem-env(safe-area-inset-top))] overflow-y-auto rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:max-h-[80vh] sm:w-80">
                                     <div className="mb-1 flex items-center justify-between px-2 py-1.5">
                                         <p className="text-[13px] font-semibold text-text-primary">
                                             Notifikasi
@@ -2017,7 +2015,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     }
 
                     return (
-                        <div className="pointer-events-none fixed inset-x-3 top-16 z-[65] flex flex-col gap-2 sm:inset-x-auto sm:top-[4.25rem] sm:right-5 sm:w-full sm:max-w-[390px]">
+                        <div className="top-header-safe pointer-events-none fixed inset-x-3 z-[65] flex flex-col gap-2 sm:inset-x-auto sm:top-[4.25rem] sm:right-5 sm:w-full sm:max-w-[390px]">
                             {notToast && (
                                 <div className="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-navy/20 bg-surface p-3 shadow-lg">
                                     <Bell className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
@@ -2085,7 +2083,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     className={
                         isNotWorkspace
                             ? "flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(4.15rem+env(safe-area-inset-bottom))] md:pb-0"
-                            : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-24 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
+                            : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-28 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
                     }
                 >
                     {!isOnline && (
@@ -2147,7 +2145,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             key={item.href}
                             href={item.href}
                             aria-current={active ? "page" : undefined}
-                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11.5px] transition-colors duration-150 ${
+                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10.5px] transition-colors duration-150 min-[360px]:text-[11.5px] ${
                                 active
                                     ? "font-semibold text-navy"
                                     : "font-medium text-text-muted hover:text-text-primary"
@@ -2164,7 +2162,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
                                         <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 text-[10px] font-semibold text-white">
-                                            {item.badge}
+                                            {item.badge > 99 ? "99+" : item.badge}
                                         </span>
                                     )}
                             </div>
@@ -2196,7 +2194,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             key={item.href}
                             href={item.href}
                             aria-current={active ? "page" : undefined}
-                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11.5px] transition-colors duration-150 ${
+                            className={`relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10.5px] transition-colors duration-150 min-[360px]:text-[11.5px] ${
                                 active
                                     ? "font-semibold text-navy"
                                     : "font-medium text-text-muted hover:text-text-primary"
@@ -2213,7 +2211,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
                                         <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 text-[10px] font-semibold text-white">
-                                            {item.badge}
+                                            {item.badge > 99 ? "99+" : item.badge}
                                         </span>
                                     )}
                             </div>

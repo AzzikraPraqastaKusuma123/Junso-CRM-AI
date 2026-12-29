@@ -198,7 +198,7 @@ export default function AdminBackupsPage() {
                                     key={b.filename}
                                     className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                                 >
-                                    <div className="flex min-w-0 items-center gap-3">
+                                    <div className="flex min-w-0 max-w-full flex-1 items-center gap-3">
                                         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted text-text-secondary">
                                             {b.type === "lengkap" ? (
                                                 <Archive className="h-4 w-4" />

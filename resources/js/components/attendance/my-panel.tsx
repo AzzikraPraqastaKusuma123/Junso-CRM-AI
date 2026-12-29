@@ -1277,15 +1277,15 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                             />
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
+                        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
+                            <div className="min-w-0">
                                 <label className={label} htmlFor="req-start">
                                     Mulai
                                 </label>
                                 <input
                                     id="req-start"
                                     type="date"
-                                    className={field}
+                                    className={`${field} min-w-0`}
                                     value={form.data.start_date}
                                     onChange={(e) => {
                                         const val = e.target.value;
@@ -1300,14 +1300,14 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                                     }}
                                 />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <label className={label} htmlFor="req-end">
                                     Sampai
                                 </label>
                                 <input
                                     id="req-end"
                                     type="date"
-                                    className={field}
+                                    className={`${field} min-w-0`}
                                     value={form.data.end_date}
                                     min={form.data.start_date}
                                     onChange={(e) =>

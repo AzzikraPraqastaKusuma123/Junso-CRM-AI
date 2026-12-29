@@ -38,7 +38,7 @@ export default function DeviceGuard({ home = "/" }: { home?: string }) {
             aria-labelledby="device-guard-title"
             className="fixed inset-0 z-[200] flex items-end justify-center bg-black/85 p-3 backdrop-blur-md sm:items-center sm:p-4"
         >
-            <div className="studio-pop w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-2xl">
+            <div className="studio-pop max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-panel shadow-2xl">
                 <div className="relative overflow-hidden px-6 pt-6 pb-5">
                     <span
                         aria-hidden

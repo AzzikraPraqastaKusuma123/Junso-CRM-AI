@@ -20,6 +20,7 @@ import {
     field,
     label,
     readXsrf,
+    textareaField,
     wib,
 } from "@/components/agents/agent-shell";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
@@ -435,7 +436,7 @@ function DraftForm({ items, briefs, platforms, today, connections, kinds }: Prop
                 </div>
                 <div className="md:col-span-2">
                     <label className={label} htmlFor="notes">Catatan untuk AI (opsional)</label>
-                    <textarea id="notes" rows={2} maxLength={500} className={field} value={form.data.notes} onChange={(e) => form.setData("notes", e.target.value)} placeholder="Misalnya: fokus promo 12.12, sebut gratis ongkir" />
+                    <textarea id="notes" rows={2} maxLength={500} className={textareaField} value={form.data.notes} onChange={(e) => form.setData("notes", e.target.value)} placeholder="Misalnya: fokus promo 12.12, sebut gratis ongkir" />
                 </div>
                 <div className="md:col-span-2">
                     <button
@@ -725,7 +726,7 @@ function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: nu
                         <label className={label}>
                             Caption ({form.data.caption.length}/{max})
                         </label>
-                        <textarea rows={5} maxLength={max} className={field} value={form.data.caption} onChange={(e) => form.setData("caption", e.target.value)} />
+                        <textarea rows={5} maxLength={max} className={textareaField} value={form.data.caption} onChange={(e) => form.setData("caption", e.target.value)} />
                     </div>
                     {slot.platform === "tiktok" && (
                         <div className="space-y-1.5 rounded-lg bg-slate-50 p-2.5 text-[12px]">
@@ -988,7 +989,7 @@ function LiveCard({ live, canEdit, stages, channels }: { live: LiveRow; canEdit:
                                                 <textarea
                                                     rows={3}
                                                     maxLength={c.key === "wa" || c.key === "facebook" ? 1000 : 480}
-                                                    className={field}
+                                                    className={textareaField}
                                                     value={drafts[st.key]?.[c.key] ?? ""}
                                                     onChange={(e) => setDrafts({ ...drafts, [st.key]: { ...drafts[st.key], [c.key]: e.target.value } })}
                                                 />

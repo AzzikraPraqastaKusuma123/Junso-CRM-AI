@@ -313,7 +313,7 @@ export function UserStoryDialog({
                                 {error}
                             </p>
                         ) : (
-                            <table className="w-full text-left">
+                            <table className="w-full min-w-[440px] text-left">
                                 <thead className="bg-surface-muted text-[11.5px] text-text-muted">
                                     <tr>
                                         <th className="py-2 pr-2 pl-3 font-semibold">

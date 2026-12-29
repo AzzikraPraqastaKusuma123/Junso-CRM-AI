@@ -745,16 +745,16 @@ export default function AdminDashboard() {
                                 recentAuditLogs.map((log) => (
                                     <div
                                         key={log.id}
-                                        className="flex items-center justify-between gap-2.5 py-3 text-[13px] first:pt-0 last:pb-0"
+                                        className="flex flex-wrap items-start justify-between gap-2 py-3 text-[13px] first:pt-0 last:pb-0 sm:flex-nowrap sm:items-center"
                                     >
-                                        <div className="min-w-0">
-                                            <p className="truncate font-medium text-text-primary">
-                                                {log.email}{" "}
-                                                <span className="font-mono text-[11.5px] font-normal text-text-muted">
-                                                    ({log.ip_address || "-"})
-                                                </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="break-all font-medium text-text-primary">
+                                                {log.email}
                                             </p>
-                                            <p className="mt-0.5 truncate text-[12px] text-text-muted">
+                                            <p className="mt-0.5 break-all font-mono text-[11px] text-text-muted">
+                                                {log.ip_address || "-"}
+                                            </p>
+                                            <p className="mt-0.5 break-words text-[12px] text-text-muted">
                                                 {log.note} ·{" "}
                                                 {formatDateTime(log.created_at)}
                                             </p>

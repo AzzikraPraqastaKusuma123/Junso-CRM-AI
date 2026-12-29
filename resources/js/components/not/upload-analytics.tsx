@@ -444,7 +444,7 @@ function HourChart({ hours, unit = "video" }: { hours: Analytics["tiktok"]["hour
                                                 />
                                             )}
                                             {hover === h.hour && (
-                                                <span style={{ bottom: `calc(${pct}% + 8px)` }} className={`pointer-events-none absolute z-10 w-max max-w-[220px] rounded-lg ${h.hour < 3 ? "left-0" : h.hour > 20 ? "right-0" : "left-1/2 -translate-x-1/2"} bg-navy px-2.5 py-1.5 text-[11.5px] leading-snug text-white shadow-lg`}>
+                                                <span style={{ bottom: `calc(${pct}% + 8px)` }} className={`pointer-events-none absolute z-10 w-max max-w-[220px] rounded-lg ${h.hour < 8 ? "left-0" : h.hour > 15 ? "right-0" : "left-1/2 -translate-x-1/2"} bg-navy px-2.5 py-1.5 text-[11.5px] leading-snug text-white shadow-lg`}>
                                                     <b>Pukul {pad(h.hour)}.00</b>
                                                     <br />
                                                     {h.posts > 0 ? `${nf.format(h.avg ?? 0)} views rata-rata, ${h.posts} ${unit}` : `Belum ada ${unit}`}

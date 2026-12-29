@@ -6,6 +6,7 @@ import {
     AgentMenu,
     NotAvailable,
     field,
+    fileField,
     label,
     postJson,
 } from "@/components/agents/agent-shell";
@@ -209,7 +210,58 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
                             Belum ada data untuk periode ini. Unggah ekspor Seller Center dulu.
                         </p>
                     ) : (
-                        <div className="-mx-4 overflow-x-auto sm:mx-0" data-tour="mp-table">
+                        <>
+                        {/* HP: daftar kartu per produk agar Hambatan dan Saran Uji terbaca tanpa geser jauh */}
+                        <ul className="space-y-2.5 md:hidden">
+                            {rows.map((r, i) => (
+                                <li
+                                    key={i}
+                                    className="rounded-[10px] border border-border-subtle p-3 text-[12.5px]"
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-text-primary">
+                                                {r.product}
+                                            </p>
+                                            <p className="mt-0.5 text-[11.5px] text-text-muted">
+                                                {r.channel_label}
+                                                {r.ctr !== null && ` · CTR ${r.ctr}%`}
+                                                {r.conversion !== null && ` · konversi ${r.conversion}%`}
+                                            </p>
+                                        </div>
+                                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${matchTone[r.match] ?? ""}`}>
+                                            {r.match}
+                                        </span>
+                                    </div>
+                                    <dl className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-surface-muted/60 p-2 text-[11.5px] tabular-nums">
+                                        <div>
+                                            <dt className="text-text-muted">Klik</dt>
+                                            <dd className="font-semibold text-text-primary">{num(r.clicks)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-text-muted">Dibayar / Selesai</dt>
+                                            <dd className="font-semibold text-text-primary">{num(r.orders_paid)} / {num(r.orders_completed)}</dd>
+                                        </div>
+                                        <div className="col-span-2">
+                                            <dt className="text-text-muted">CRM (Dibayar/Selesai)</dt>
+                                            <dd className="font-semibold text-text-primary">{r.crm_paid}/{r.crm_completed}</dd>
+                                        </div>
+                                    </dl>
+                                    {r.obstacle && (
+                                        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[12px] text-amber-900">
+                                            <span className="font-semibold">Hambatan:</span> {r.obstacle}
+                                        </p>
+                                    )}
+                                    {r.test && (
+                                        <p className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[12px] text-emerald-900">
+                                            <span className="font-semibold">Saran uji:</span> {r.test}
+                                        </p>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+
+                        <div className="-mx-4 hidden overflow-x-auto sm:mx-0 md:block" data-tour="mp-table">
                             <table className="w-full min-w-[960px] text-[12.5px]">
                                 <thead className="text-left text-[11.5px] text-text-muted">
                                     <tr className="border-b border-border-subtle">
@@ -252,6 +304,7 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     )}
                 </SectionCard>
             </div>
@@ -308,7 +361,7 @@ function ImportForm({ channels, onDone }: { channels: Record<string, string>; on
                     <input
                         type="file"
                         accept=".csv,.xlsx"
-                        className={field}
+                        className={fileField}
                         onChange={(e) => form.setData("file", e.target.files?.[0] ?? null)}
                     />
                     {form.errors.file && <p className="mt-1 text-xs text-red-600">{form.errors.file}</p>}

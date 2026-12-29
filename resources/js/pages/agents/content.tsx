@@ -7,6 +7,7 @@ import {
     field,
     label,
     postJson,
+    textareaField,
     wib,
 } from "@/components/agents/agent-shell";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
@@ -236,7 +237,7 @@ function Generator({ platforms, products, team }: { platforms: Record<string, st
                     </div>
                     <div>
                         <label className={label}>Isi</label>
-                        <textarea rows={10} className={field} value={form.data.body} onChange={(e) => form.setData("body", e.target.value)} />
+                        <textarea rows={10} className={textareaField} value={form.data.body} onChange={(e) => form.setData("body", e.target.value)} />
                     </div>
                     <button type="submit" className={btn.primary} disabled={form.processing}>
                         Simpan sebagai draf

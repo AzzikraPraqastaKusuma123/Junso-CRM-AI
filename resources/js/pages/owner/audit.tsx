@@ -44,7 +44,7 @@ export default function OwnerAudit() {
                 <PageHeader
                     title="Audit Login Tim"
                     actions={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Link
                                 href="/owner"
                                 className="inline-flex h-11 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
@@ -104,7 +104,7 @@ export default function OwnerAudit() {
                                     <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-semibold text-text-primary">
                                         {u.role_label}
                                     </span>
-                                    <span className="tabular-nums">
+                                    <span className="min-w-0 break-all tabular-nums">
                                         {formatDateTime(u.last_login_at)}
                                         {u.last_login_ip
                                             ? ` · IP ${u.last_login_ip}`

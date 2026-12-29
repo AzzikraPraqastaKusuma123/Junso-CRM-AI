@@ -344,7 +344,7 @@ export default function AccountSecurity() {
                                 <label className="mb-2 block text-xs font-semibold">
                                     Pilih Karakter Avatar
                                 </label>
-                                <div className="grid grid-cols-3 gap-2">
+                                <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">
                                     {AVATAR_PRESETS.map((opt) => {
                                         const selected =
                                             !photoPreview &&
@@ -408,7 +408,7 @@ export default function AccountSecurity() {
                                 <button
                                     type="submit"
                                     disabled={profileForm.processing}
-                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-navy px-4 text-[13.5px] font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:min-h-0 sm:h-9 sm:px-3.5 sm:text-[13px]"
                                 >
                                     <Save className="h-3.5 w-3.5" />
                                     {profileForm.processing

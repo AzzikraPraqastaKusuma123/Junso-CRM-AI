@@ -106,17 +106,17 @@ export function AccumulationPanel({
                             key={r.user_id}
                             className={`rounded-[10px] border p-3 ${r.over_limit && scope === "month" ? "border-rose-200 bg-rose-50/50" : "border-border-subtle"}`}
                         >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                 <button
                                     type="button"
                                     onClick={() => onOpenStory?.(r.user_id)}
-                                    className="truncate text-left text-[14px] font-semibold text-text-primary"
+                                    className="min-w-0 break-words text-left text-[14px] font-semibold text-text-primary hover:underline"
                                 >
                                     {r.name}
                                 </button>
                                 {scope === "month" && <LateBar row={r} />}
                             </div>
-                            <dl className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
+                            <dl className="mt-2 grid grid-cols-2 gap-2 text-[12px] min-[380px]:grid-cols-3">
                                 {[
                                     ["Telat", `${t.late}x`, t.late > 0],
                                     [

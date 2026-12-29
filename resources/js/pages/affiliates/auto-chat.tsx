@@ -749,8 +749,8 @@ export default function AffiliateAutoChatPage({
                 )}
 
                 {/* Primary KPI Strip (1 clean white surface with 4 metric columns) */}
-                <div className="grid grid-cols-2 divide-y divide-border-subtle rounded-[10px] border border-border-subtle bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                    <div className="p-4">
+                <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle sm:grid-cols-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:p-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Status Mesin
                         </p>
@@ -785,37 +785,37 @@ export default function AffiliateAutoChatPage({
                         </div>
                     </div>
 
-                    <div className="p-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:p-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Terkirim Hari Ini
                         </p>
-                        <p className="mt-1 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
                             {data.stats.sent_today}
-                            <span className="ml-1 text-xs font-normal text-text-muted">
+                            <span className="mt-0.5 block text-xs font-normal text-text-muted sm:mt-0 sm:ml-1 sm:inline">
                                 / {data.stats.daily_limit} batas harian
                             </span>
                         </p>
                     </div>
 
-                    <div className="p-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:p-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Antrean Menunggu
                         </p>
-                        <p className="mt-1 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
                             {data.stats.queued}
-                            <span className="ml-1.5 text-xs font-normal text-text-muted">
+                            <span className="mt-0.5 block text-xs font-normal text-text-muted sm:mt-0 sm:ml-1.5 sm:inline">
                                 ({data.stats.replied_total} dibalas)
                             </span>
                         </p>
                     </div>
 
-                    <div className="p-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:p-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Draf AI dan Eskalasi
                         </p>
-                        <p className="mt-1 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
                             {data.stats.draft_ready}
-                            <span className="ml-1.5 text-xs font-normal text-[#B42318]">
+                            <span className="mt-0.5 block text-xs font-normal text-[#B42318] sm:mt-0 sm:ml-1.5 sm:inline">
                                 · {data.stats.needs_admin} perlu admin
                             </span>
                         </p>

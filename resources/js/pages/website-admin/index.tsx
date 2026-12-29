@@ -141,9 +141,9 @@ const BASE = "/website-admin";
 const card =
     "min-w-0 rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6";
 const input =
-    "h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9";
+    "h-11 w-full min-w-0 rounded-lg border border-border-subtle bg-surface px-3 text-base text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13.5px]";
 const textarea =
-    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10";
+    "w-full min-w-0 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-base text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:text-[13.5px]";
 const label = "mb-1.5 block text-[13px] font-medium text-text-primary";
 
 const ORDER_BADGE: Record<string, string> = {
@@ -229,12 +229,12 @@ function postAction(
 function Pager({ meta, onPage }: { meta?: Meta; onPage: (p: number) => void }) {
     if (!meta || meta.last_page <= 1) return null;
     return (
-        <div className="flex items-center justify-between pt-3 text-xs text-text-muted">
+        <div className="flex flex-col gap-2.5 pt-3 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
             <span>
                 Halaman {meta.current_page} dari {meta.last_page} · {meta.total}{" "}
                 data
             </span>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex">
                 <button
                     type="button"
                     className={btn.secondary}
@@ -1557,7 +1557,7 @@ function ProductForm({
                             type="file"
                             multiple
                             accept="image/png,image/jpeg,image/webp"
-                            className="mt-2 text-[14px] sm:text-[13px]"
+                            className="mt-2 block w-full max-w-full text-[13.5px]"
                             onChange={(e) => {
                                 const picked = Array.from(e.target.files ?? []);
                                 form.setData("images", [...form.data.images, ...picked].slice(0, MAX_PRODUCT_IMAGES));

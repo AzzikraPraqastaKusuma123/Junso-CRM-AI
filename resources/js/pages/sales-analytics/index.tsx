@@ -1253,11 +1253,26 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
                     </div>
                 ))}
             </div>
-            <div className="mt-1.5 flex gap-[3px]">
+            <div className="mt-1.5 flex items-center justify-between gap-2 overflow-hidden text-[10px] text-text-muted sm:hidden">
+                {data
+                    .filter(
+                        (_, i) =>
+                            i === 0 ||
+                            i === data.length - 1 ||
+                            i % Math.max(1, Math.ceil(data.length / 4)) === 0,
+                    )
+                    .slice(0, 5)
+                    .map((r) => (
+                        <span key={r.date} className="truncate whitespace-nowrap">
+                            {r.label}
+                        </span>
+                    ))}
+            </div>
+            <div className="mt-1.5 hidden gap-[3px] sm:flex">
                 {data.map((r, i) => (
                     <div
                         key={r.date}
-                        className="min-w-0 flex-1 text-center text-[10px] whitespace-nowrap text-text-muted sm:text-[11px]"
+                        className="min-w-0 flex-1 text-center text-[11px] whitespace-nowrap text-text-muted"
                     >
                         {i % labelEvery === 0 ? r.label : ""}
                     </div>

@@ -172,8 +172,8 @@ export default function AppDownloadPage({
                             </div>
                         ) : (
                             <>
-                                <dl className="mt-6 grid grid-cols-3 divide-x divide-border-subtle rounded-lg border border-border-subtle text-center">
-                                    <div className="px-2 py-3">
+                                <dl className="mt-6 grid grid-cols-2 divide-y divide-border-subtle rounded-lg border border-border-subtle text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                                    <div className="px-2 py-3 max-sm:border-r max-sm:border-border-subtle">
                                         <dt className="text-[12px] text-text-muted">
                                             Versi
                                         </dt>
@@ -189,7 +189,7 @@ export default function AppDownloadPage({
                                             {formatSize(release.size)}
                                         </dd>
                                     </div>
-                                    <div className="px-2 py-3">
+                                    <div className="col-span-2 px-2 py-3 sm:col-span-1">
                                         <dt className="text-[12px] text-text-muted">
                                             Diperbarui
                                         </dt>

@@ -1466,7 +1466,7 @@ function ContentPreviewDrawer({
                                 href={content.url}
                                 target="_blank"
                                 rel="noreferrer noopener"
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover"
+                                className="hidden h-8 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover sm:inline-flex"
                             >
                                 <ExternalLink className="h-3.5 w-3.5" />
                                 Buka di TikTok
@@ -1476,14 +1476,25 @@ function ContentPreviewDrawer({
                             type="button"
                             onClick={onClose}
                             aria-label="Tutup"
-                            className="rounded-lg p-1.5 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted hover:text-text-primary sm:h-auto sm:w-auto sm:p-1.5"
                         >
                             <X className="h-4 w-4" />
                         </button>
                     </div>
                 </div>
 
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+                <div className="pb-safe min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+                    {content.url && (
+                        <a
+                            href={content.url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover sm:hidden"
+                        >
+                            <ExternalLink className="h-4 w-4" />
+                            Buka di TikTok
+                        </a>
+                    )}
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {metrics.map(([l, v]) => (
                             <div
@@ -1517,11 +1528,11 @@ function ContentPreviewDrawer({
                                 <span>Pratinjau Video TikTok Asli</span>
                                 <span className="font-mono">ID {videoId}</span>
                             </div>
-                            <div className="flex justify-center bg-black/5 p-2">
+                            <div className="flex justify-center overflow-x-auto bg-black/5 p-2">
                                 <iframe
                                     src={`https://www.tiktok.com/embed/v2/${videoId}`}
                                     title={content.title}
-                                    className="h-[520px] w-full max-w-[340px] rounded-lg border-0 bg-white"
+                                    className="h-[min(60dvh,460px)] w-full max-w-[340px] rounded-lg border-0 bg-white sm:h-[520px]"
                                     allow="encrypted-media;"
                                     allowFullScreen
                                 />

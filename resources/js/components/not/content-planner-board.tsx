@@ -1491,7 +1491,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_month: val });
                         }}
                         aria-label="Filter bulan"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : "min-w-[130px] flex-1 sm:flex-none"}`}
+                        className="h-9 min-w-0 basis-[calc(50%-0.25rem)] grow rounded-lg border border-border-subtle bg-surface px-2 text-base font-medium text-text-primary outline-none focus:border-navy sm:h-8 sm:basis-auto sm:grow-0 sm:text-[13px]"
                     >
                         <option value="all">
                             Semua Bulan ({data.summary.total})
@@ -1508,7 +1508,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_creator: e.target.value })
                         }
                         aria-label="Filter creator"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className="h-9 min-w-0 basis-[calc(50%-0.25rem)] grow rounded-lg border border-border-subtle bg-surface px-2 text-base font-medium text-text-primary outline-none focus:border-navy sm:h-8 sm:basis-auto sm:grow-0 sm:text-[13px]"
                     >
                         <option value="all">Semua Creator</option>
                         {data.options.creators.map((c) => (
@@ -1523,7 +1523,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_status: e.target.value })
                         }
                         aria-label="Filter status"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className="h-9 min-w-0 basis-[calc(50%-0.25rem)] grow rounded-lg border border-border-subtle bg-surface px-2 text-base font-medium text-text-primary outline-none focus:border-navy sm:h-8 sm:basis-auto sm:grow-0 sm:text-[13px]"
                     >
                         <option value="all">Semua Status</option>
                         {data.options.statuses.map((s) => (
@@ -1538,7 +1538,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_approval: e.target.value })
                         }
                         aria-label="Filter approval"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className="h-9 min-w-0 basis-[calc(50%-0.25rem)] grow rounded-lg border border-border-subtle bg-surface px-2 text-base font-medium text-text-primary outline-none focus:border-navy sm:h-8 sm:basis-auto sm:grow-0 sm:text-[13px]"
                     >
                         <option value="all">Semua Approval</option>
                         <option value="PENDING">Menunggu Approval</option>

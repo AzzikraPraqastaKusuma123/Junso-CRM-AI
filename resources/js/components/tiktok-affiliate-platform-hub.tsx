@@ -2277,7 +2277,7 @@ export function TikTokAffiliatePlatformHub({
                                             <label className="mb-1 block text-[11px] font-semibold text-text-primary">
                                                 Komisi Affiliate (%)
                                             </label>
-                                            <div className="flex items-center gap-1.5">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                                 <input
                                                     type="number"
                                                     min={1}
@@ -2289,9 +2289,9 @@ export function TikTokAffiliatePlatformHub({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    className="h-9 w-24 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] font-semibold outline-none focus:border-navy"
+                                                    className="h-10 w-24 rounded-lg border border-border-subtle bg-surface px-3 text-base font-semibold outline-none focus:border-navy sm:h-9 sm:text-[13px]"
                                                 />
-                                                <div className="flex gap-1">
+                                                <div className="flex flex-wrap gap-1">
                                                     {["5", "10", "15", "20"].map(
                                                         (pct) => (
                                                             <button
@@ -3800,7 +3800,7 @@ export function TikTokAffiliatePlatformHub({
                                                         </p>
                                                     )}
 
-                                                    <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-lg bg-surface-muted/50 p-2 text-center tabular-nums">
+                                                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-surface-muted/50 p-2 text-center tabular-nums min-[380px]:grid-cols-3">
                                                         <div>
                                                             <p className="text-[10px] text-text-muted">
                                                                 Followers

@@ -924,7 +924,7 @@ export function AssistantWidget({
                     }`}
                 >
                     {/* Header Executive Navy */}
-                    <div className="flex shrink-0 items-center justify-between gap-2 bg-navy px-3.5 py-3 text-white sm:px-5">
+                    <div className="pt-safe flex shrink-0 items-center justify-between gap-2 bg-navy px-3.5 py-3 text-white sm:px-5">
                         <div className="flex min-w-0 items-center gap-3">
                             <div className="relative shrink-0">
                                 <AssistantAvatar
@@ -1103,7 +1103,7 @@ export function AssistantWidget({
                                         </div>
                                     </div>
                                     <div
-                                        className={`mt-4 grid grid-cols-2 gap-2 ${expanded ? "lg:grid-cols-4" : ""}`}
+                                        className={`mt-4 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 ${expanded ? "lg:grid-cols-4" : ""}`}
                                     >
                                         {capabilities.map((c) => (
                                             <button
@@ -2084,10 +2084,10 @@ function ActionCard({
                 {action.fields.map((f) => (
                     <div
                         key={f.label}
-                        className="grid grid-cols-[88px_1fr] gap-2"
+                        className="grid grid-cols-[88px_minmax(0,1fr)] gap-2"
                     >
                         <dt className="text-text-muted">{f.label}</dt>
-                        <dd className="whitespace-pre-line font-medium text-text-primary">
+                        <dd className="min-w-0 break-words [overflow-wrap:anywhere] whitespace-pre-line font-medium text-text-primary">
                             {f.value}
                         </dd>
                     </div>

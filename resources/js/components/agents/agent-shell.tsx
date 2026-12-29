@@ -10,7 +10,11 @@ import {
 
 export const label = "mb-1.5 block text-[13px] font-medium text-text-primary";
 export const field =
-    "h-11 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10 sm:text-[13.5px]";
+    "h-11 w-full min-w-0 rounded-lg border border-border-subtle bg-surface px-3 text-base text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10 sm:text-[13.5px]";
+export const textareaField =
+    "min-h-[5.5rem] w-full min-w-0 rounded-lg border border-border-subtle bg-surface px-3 py-2.5 text-base leading-relaxed text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:text-[13.5px]";
+export const fileField =
+    "block w-full min-w-0 max-w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 file:mr-2.5 file:rounded-md file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1 file:text-[12px] file:font-medium file:text-navy";
 
 const MENUS = [
     { href: "/agen/marketplace", text: "Analisis Marketplace", icon: BarChart3 },
@@ -86,12 +90,12 @@ export function Stat({
         good: "text-success",
     }[tone];
     return (
-        <div className="rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5">
+        <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-3 sm:px-4 sm:py-3.5">
             <p className="text-[12px] font-medium text-text-muted">{title}</p>
-            <p className={`mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums ${toneClass}`}>
+            <p className={`mt-1.5 text-[20px] leading-tight font-semibold tracking-[-0.02em] tabular-nums sm:text-[24px] sm:leading-none ${toneClass}`}>
                 {value === null ? <NotAvailable /> : value}
             </p>
-            {hint && <p className="mt-1.5 text-[12px] text-text-muted">{hint}</p>}
+            {hint && <p className="mt-1.5 text-[12px] leading-snug text-text-muted">{hint}</p>}
         </div>
     );
 }

@@ -200,7 +200,7 @@ export default function AccurateIndex() {
                     ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
+                <div className="junso-kpi-grid grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
                     <Kpi label="Faktur" value={num(facts.jumlah_faktur)} />
                     <Kpi
                         label="Omzet faktur"
@@ -484,9 +484,9 @@ function Kpi({
     hint?: string;
 }) {
     return (
-        <div className="rounded-xl border border-border-subtle bg-surface p-3 shadow-xs">
+        <div className="min-w-0 rounded-xl border border-border-subtle bg-surface p-3 shadow-xs">
             <p className="text-[11px] font-semibold text-text-muted">{label}</p>
-            <p className="mt-1 text-base font-bold text-text-primary tabular-nums">
+            <p className="mt-1 break-words text-[15px] font-bold text-text-primary tabular-nums sm:text-base">
                 {value}
             </p>
             {hint ? (

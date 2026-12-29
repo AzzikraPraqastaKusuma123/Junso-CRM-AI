@@ -331,7 +331,7 @@ function GpsDialog({
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby="gps-prompt-title"
-                className="w-full max-w-md rounded-2xl bg-surface p-5 shadow-xl"
+                className="pb-safe max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-start gap-3">

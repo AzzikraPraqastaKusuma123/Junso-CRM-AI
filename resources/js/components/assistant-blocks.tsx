@@ -306,7 +306,7 @@ export function AssistantRichText({
                     className={`font-semibold tracking-[-0.012em] text-text-primary ${
                         level === 1
                             ? "pt-1 text-[16px]"
-                            : "pt-2 text-[14px]"
+                            : "pt-2 text-[14.5px]"
                     }`}
                 >
                     {renderInline(stripLeadingEmojis(headingMatch[2]))}
@@ -329,7 +329,7 @@ export function AssistantRichText({
                         className={`mt-1 h-4 w-4 shrink-0 ${callout.badgeCls}`}
                     />
                     <p
-                        className={`junso-prose min-w-0 flex-1 ${compact ? "text-[14px] sm:text-[13px]" : "text-[15.5px] sm:text-[14px]"} leading-[1.6] text-text-primary`}
+                        className={`junso-prose min-w-0 flex-1 ${compact ? "text-[13.5px] sm:text-[13px]" : "text-[14px]"} leading-[1.6] text-text-primary`}
                     >
                         {renderInline(callout.text)}
                     </p>
@@ -352,7 +352,7 @@ export function AssistantRichText({
             nodes.push(
                 <ul
                     key={`ul-${i}`}
-                    className="junso-prose space-y-1.5 pl-0.5 text-[15.5px] leading-[1.6] text-text-secondary sm:text-[14px]"
+                    className="junso-prose space-y-1.5 pl-0.5 text-[14px] leading-[1.6] text-text-secondary"
                 >
                     {items.map((item, idx) => (
                         <li
@@ -383,7 +383,7 @@ export function AssistantRichText({
             nodes.push(
                 <ol
                     key={`ol-${i}`}
-                    className="junso-prose space-y-2 text-[15.5px] leading-[1.6] text-text-secondary sm:text-[14px]"
+                    className="junso-prose space-y-2 text-[14px] leading-[1.6] text-text-secondary"
                 >
                     {items.map((item, idx) => (
                         <li key={idx} className="flex items-baseline gap-2.5">
@@ -417,7 +417,7 @@ export function AssistantRichText({
         nodes.push(
             <p
                 key={`p-${i}`}
-                className={`junso-prose ${compact ? "text-[14px] sm:text-[13px]" : "text-[15.5px] sm:text-[14px]"} leading-[1.6] text-text-secondary`}
+                className={`junso-prose ${compact ? "text-[13.5px] sm:text-[13px]" : "text-[14px]"} leading-[1.6] text-text-secondary`}
             >
                 {paraLines.map((line, idx) => (
                     <Fragment key={idx}>
@@ -547,7 +547,7 @@ export function AssistantBlockView({
                       : "grid-cols-2";
             return (
                 <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface">
-                    <div className={`grid gap-px bg-border-subtle ${cols}`}>
+                    <div className={`junso-kpi-grid grid gap-px bg-border-subtle ${cols}`}>
                         {block.items.map((s, i) => {
                             const style = s.tone ? toneCardStyle[s.tone] : null;
                             const isLastOdd =
@@ -563,13 +563,13 @@ export function AssistantBlockView({
                             return (
                                 <div
                                     key={`${s.label}-${i}`}
-                                    className={`min-w-0 bg-surface px-4 py-3 ${spanClass}`}
+                                    className={`min-w-0 bg-surface px-3 py-2.5 sm:px-4 sm:py-3 ${spanClass}`}
                                 >
                                     <p className="truncate text-[12px] font-medium text-text-muted">
                                         {s.label}
                                     </p>
                                     <p
-                                        className={`mt-1 break-words text-[18px] leading-snug font-semibold tracking-[-0.02em] tabular-nums sm:text-[20px] ${
+                                        className={`mt-1 break-words text-[16px] leading-snug font-semibold tracking-[-0.02em] tabular-nums sm:text-[20px] ${
                                             style
                                                 ? style.text
                                                 : "text-text-primary"
@@ -1143,7 +1143,7 @@ function AssistantLineChart({
                                         p.value > 0 &&
                                         !isActive && (
                                             <span
-                                                className={`pointer-events-none absolute -translate-x-1/2 text-[10px] font-semibold whitespace-nowrap tabular-nums ${
+                                                className={`pointer-events-none absolute hidden -translate-x-1/2 text-[10px] font-semibold whitespace-nowrap tabular-nums sm:inline ${
                                                     isPeak
                                                         ? "text-[#c8102e]"
                                                         : "text-text-primary"
@@ -1180,8 +1180,11 @@ function AssistantLineChart({
                             <div
                                 className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg bg-navy px-2.5 py-1.5 text-[11px] whitespace-nowrap text-white shadow-lg"
                                 style={{
-                                    left: `${Math.min(88, Math.max(12, xPct(activeIdx)))}%`,
-                                    top: `calc(${yPct(active.value)}% - 46px)`,
+                                    left: `${Math.min(82, Math.max(18, xPct(activeIdx)))}%`,
+                                    top:
+                                        yPct(active.value) < 28
+                                            ? `calc(${yPct(active.value)}% + 14px)`
+                                            : `calc(${yPct(active.value)}% - 46px)`,
                                 }}
                             >
                                 <p className="text-white/70">{active.label}</p>

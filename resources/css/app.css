@@ -993,9 +993,17 @@
             padding-bottom: 0 !important;
         }
 
-        .not-app :where(button) {
+        .not-app :where(button):not([data-compact="1"]):not(.h-6):not(.h-7):not(.h-8):not(.h-9) {
             min-width: 44px;
             min-height: 44px;
+        }
+
+        .top-header-safe {
+            top: calc(4.25rem + env(safe-area-inset-top));
+        }
+
+        body[data-android-app="1"] .top-header-safe {
+            top: 4.25rem;
         }
 
         .not-app :where(a[aria-label="Buka PDF"], a[aria-label="Unduh file"]) {
@@ -1017,11 +1025,8 @@
             padding-inline: 0.75rem !important;
         }
 
-        .junso-page-actions > * {
-            min-width: 100% !important;
-        }
-
-        .junso-kpi-grid {
+        .junso-kpi-grid,
+        .junso-channel-grid {
             grid-template-columns: minmax(0, 1fr) !important;
         }
     }

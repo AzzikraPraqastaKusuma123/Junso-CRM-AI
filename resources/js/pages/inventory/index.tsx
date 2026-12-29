@@ -1963,7 +1963,7 @@ function AccurateSkuFormModal({
                                                     next,
                                                 );
                                             }}
-                                            className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                            className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-base sm:py-1.5 sm:text-xs"
                                         >
                                             {componentOptions
                                                 .filter(
@@ -1995,7 +1995,7 @@ function AccurateSkuFormModal({
                                                     next,
                                                 );
                                             }}
-                                            className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                            className="w-16 shrink-0 rounded-lg border border-border-subtle bg-surface px-2 py-2 text-base sm:py-1.5 sm:text-xs"
                                         />
                                         <button
                                             type="button"
@@ -2007,7 +2007,7 @@ function AccurateSkuFormModal({
                                                     ),
                                                 )
                                             }
-                                            className="rounded-lg border border-rose-200 px-2 text-xs text-rose-600"
+                                            className="shrink-0 rounded-lg border border-rose-200 px-2.5 text-xs text-rose-600"
                                         >
                                             ×
                                         </button>

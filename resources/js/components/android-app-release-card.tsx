@@ -169,8 +169,8 @@ export function AndroidAppReleaseCard() {
                     <AppDownloadPageLink />
                 </div>
 
-                <form onSubmit={submit} className="space-y-2.5">
-                    <label className="block text-[13px] font-medium text-text-primary">
+                <form onSubmit={submit} className="min-w-0 space-y-2.5">
+                    <label className="block min-w-0 text-[13px] font-medium text-text-primary">
                         File APK
                         <input
                             ref={inputRef}
@@ -179,7 +179,7 @@ export function AndroidAppReleaseCard() {
                             onChange={(e) =>
                                 setFile(e.target.files?.[0] ?? null)
                             }
-                            className="mt-1 block w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-navy"
+                            className="mt-1 block w-full min-w-0 max-w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-[13px] file:mr-2.5 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1.5 file:text-[12px] file:font-medium file:text-navy"
                         />
                     </label>
                     <label className="block text-[13px] font-medium text-text-primary">

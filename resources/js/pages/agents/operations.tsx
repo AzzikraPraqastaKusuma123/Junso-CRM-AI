@@ -165,7 +165,7 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
                     </div>
                 </SectionCard>
 
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-tour="ops-stats">
+                <div className="junso-kpi-grid grid grid-cols-2 gap-3 md:grid-cols-4" data-tour="ops-stats">
                     <Stat title="Kontak pertama unik" value={report.first_contacts} />
                     <Stat
                         title="Respons"

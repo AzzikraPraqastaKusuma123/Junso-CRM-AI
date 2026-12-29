@@ -357,12 +357,12 @@ export default function FinanceErpIndex() {
                 )}
 
                 {/* 5 Kartu KPI Utama */}
-                <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
+                <div className="junso-kpi-grid grid grid-cols-2 gap-3 xl:grid-cols-5">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Omzet Bruto ({kpis.orders_count} order)
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-semibold text-text-primary sm:text-xl">
+                        <p className="tabular-nums mt-1 break-words text-[16px] font-semibold text-text-primary sm:text-xl">
                             {formatRupiah(kpis.gross_revenue)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -370,12 +370,12 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Net Payout Kanal
                             <InfoTip text="Dana bersih yang cair ke rekening toko setelah dipotong komisi dan biaya admin marketplace. Klik Rekonsiliasi TikTok untuk angka asli dari statement TikTok." />
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-semibold text-navy sm:text-xl">
+                        <p className="tabular-nums mt-1 break-words text-[16px] font-semibold text-navy sm:text-xl">
                             {formatRupiah(kpis.net_payout)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -383,12 +383,12 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             HPP Modal + Kemasan
                             <InfoTip text="Harga Pokok Penjualan, yaitu modal maklon atau produk, ditambah biaya box, bubble wrap, dan kartu packing per unit terjual." />
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-semibold text-rose-700 sm:text-xl">
+                        <p className="tabular-nums mt-1 break-words text-[16px] font-semibold text-rose-700 sm:text-xl">
                             {formatRupiah(
                                 kpis.cogs_total + kpis.packaging_total,
                             )}
@@ -398,11 +398,11 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
+                    <div className="min-w-0 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:p-4">
                         <p className="text-xs font-medium text-text-muted">
                             Biaya Operasional
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-semibold text-amber-700 sm:text-xl">
+                        <p className="tabular-nums mt-1 break-words text-[16px] font-semibold text-amber-700 sm:text-xl">
                             {formatRupiah(kpis.expenses_total)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">

@@ -58,7 +58,7 @@ const KIND_BADGE: Record<ActivityLogKind, { label: string; className: string }> 
     };
 
 const selectClass =
-    "h-10 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9";
+    "h-11 w-full min-w-0 rounded-lg border border-border-subtle bg-surface px-3 text-base text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:w-auto sm:text-[13px]";
 
 const cardClass =
     "min-w-0 rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6";
@@ -147,13 +147,13 @@ export default function ActivityLogPage() {
                 </div>
 
                 <section className={cardClass}>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 navigate({ q: term });
                             }}
-                            className="relative min-w-[180px] flex-1"
+                            className="relative col-span-full min-w-0 sm:min-w-[180px] sm:flex-1"
                         >
                             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-text-muted" />
                             <input
@@ -164,7 +164,7 @@ export default function ActivityLogPage() {
                                         ? "Cari nama data atau nama orang"
                                         : "Cari nama orang, modul, atau uraian"
                                 }
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
+                                className="h-11 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-base text-text-primary outline-none focus:border-navy sm:h-9 sm:text-[13px]"
                             />
                         </form>
 
@@ -310,14 +310,19 @@ function EventList({ events }: { events: Paginated<ActivityLogItem> | null }) {
             {events.data.map((e) => {
                 const badge = KIND_BADGE[e.kind];
                 const row = (
-                    <div className="flex items-start gap-3 py-2.5">
-                        <span
-                            className={`mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                        >
-                            {badge.label}
-                        </span>
+                    <div className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-3 sm:py-2.5">
+                        <div className="flex items-center justify-between gap-2 sm:block">
+                            <span
+                                className={`inline-block shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                            >
+                                {badge.label}
+                            </span>
+                            <span className="shrink-0 text-[11px] tabular-nums text-text-muted sm:hidden">
+                                {formatDateTime(e.created_at)}
+                            </span>
+                        </div>
                         <div className="min-w-0 flex-1">
-                            <p className="text-[13px] text-text-primary">
+                            <p className="break-words text-[13px] text-text-primary">
                                 {e.message}
                             </p>
                             <p className="mt-0.5 text-[11px] text-text-muted">
@@ -329,7 +334,7 @@ function EventList({ events }: { events: Paginated<ActivityLogItem> | null }) {
                                 {e.module}
                             </p>
                         </div>
-                        <span className="shrink-0 text-[11px] tabular-nums text-text-muted">
+                        <span className="hidden shrink-0 text-[11px] tabular-nums text-text-muted sm:inline">
                             {formatDateTime(e.created_at)}
                         </span>
                     </div>

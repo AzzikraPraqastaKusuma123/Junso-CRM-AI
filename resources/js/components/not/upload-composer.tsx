@@ -315,25 +315,25 @@ function CaptionEditor({
                 </span>
 
                 {pop === "emoji" && (
-                    <div className="absolute bottom-full left-1 z-20 mb-1.5 grid w-[272px] grid-cols-8 gap-0.5 rounded-xl border border-border-subtle bg-surface p-2 shadow-lg">
+                    <div className="absolute inset-x-1 bottom-full z-20 mb-1.5 grid max-w-[272px] grid-cols-8 gap-0.5 rounded-xl border border-border-subtle bg-surface p-2 shadow-lg sm:inset-x-auto sm:left-1 sm:w-[272px]">
                         {EMOJI.map((e) => (
-                            <button key={e} type="button" className="h-8 rounded-md text-[18px] hover:bg-surface-muted" onClick={() => insert(e)}>
+                            <button key={e} type="button" data-compact="1" className="h-8 min-w-0 rounded-md text-[18px] hover:bg-surface-muted" onClick={() => insert(e)}>
                                 {e}
                             </button>
                         ))}
                     </div>
                 )}
                 {pop === "hashtag" && (
-                    <div className="absolute bottom-full left-9 z-20 mb-1.5 w-[260px] rounded-xl border border-border-subtle bg-surface p-2 shadow-lg">
+                    <div className="absolute inset-x-1 bottom-full z-20 mb-1.5 max-w-[260px] rounded-xl border border-border-subtle bg-surface p-2 shadow-lg sm:inset-x-auto sm:left-9 sm:w-[260px]">
                         <p className="px-1 pb-1.5 text-[11.5px] font-medium text-text-muted">Hashtag Junso</p>
                         <div className="flex flex-wrap gap-1">
                             {hashtags.map((h) => (
-                                <button key={h} type="button" className="rounded-full bg-surface-muted px-2.5 py-1 text-[12px] text-text-primary hover:bg-[#E9EDF7]" onClick={() => insert(`${h} `)}>
+                                <button key={h} type="button" data-compact="1" className="rounded-full bg-surface-muted px-2.5 py-1 text-[12px] text-text-primary hover:bg-[#E9EDF7]" onClick={() => insert(`${h} `)}>
                                     {h}
                                 </button>
                             ))}
                         </div>
-                        <button type="button" className="mt-2 w-full rounded-lg px-2 py-1.5 text-left text-[12px] text-navy hover:bg-surface-muted" onClick={() => insert("#")}>
+                        <button type="button" data-compact="1" className="mt-2 w-full rounded-lg px-2 py-1.5 text-left text-[12px] text-navy hover:bg-surface-muted" onClick={() => insert("#")}>
                             Ketik hashtag sendiri
                         </button>
                     </div>

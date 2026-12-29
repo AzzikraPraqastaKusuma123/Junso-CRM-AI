@@ -368,7 +368,7 @@ export function HostLiveBoard({ data }: { data: HostLivePayload }) {
         <div className="flex h-full min-h-0 flex-col">
             {/* Bar atas: tanggal dan pilihan tampilan */}
             <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2.5 sm:px-4">
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                     <IconButton
                         label={
                             tab === "day"
@@ -388,7 +388,7 @@ export function HostLiveBoard({ data }: { data: HostLivePayload }) {
                         value={data.date}
                         onChange={(e) => e.target.value && goto(e.target.value)}
                         aria-label="Pilih tanggal"
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-semibold text-text-primary outline-none focus:border-navy"
+                        className="h-9 min-w-0 rounded-lg border border-border-subtle bg-surface px-2 text-base font-semibold text-text-primary outline-none focus:border-navy sm:h-8 sm:text-[13px]"
                     />
                     <IconButton
                         label={
@@ -1456,7 +1456,7 @@ function ShiftView({
                         <table className="w-max min-w-full border-collapse text-[11px]">
                             <thead>
                                 <tr className="bg-surface-muted text-text-muted">
-                                    <th className="sticky left-0 z-10 min-w-[120px] border-r border-border-subtle bg-surface-muted px-2 py-1.5 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                                    <th className="sticky left-0 z-10 min-w-[92px] border-r border-border-subtle bg-surface-muted px-2 py-1.5 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] sm:min-w-[120px]">
                                         Nama
                                     </th>
                                     {days.map((d) => {
@@ -1897,7 +1897,7 @@ function RecapCards({
                             style={{ width: `${(value(r) / max) * 100}%` }}
                         />
                     </div>
-                    <dl className="mt-2.5 grid grid-cols-3 gap-x-3 gap-y-2">
+                    <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 min-[380px]:grid-cols-3">
                         {stats.map(([label, f]) => {
                             const v = f(r);
                             return (

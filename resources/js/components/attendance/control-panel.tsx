@@ -682,7 +682,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                         Belum ada foto patokan
                                     </div>
                                 )}
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-[12rem] flex-1">
                                     <p className="text-[14px] font-semibold text-text-primary">
                                         {l.name}{" "}
                                         {!l.is_active && (
@@ -691,7 +691,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                             </span>
                                         )}
                                     </p>
-                                    <p className="text-[12.5px] text-text-muted">
+                                    <p className="break-words text-[12.5px] text-text-muted">
                                         Radius {l.radius} m · Penanda {l.marker}
                                         {l.text ? ` · Tulisan "${l.text}"` : ""}
                                         {l.alt_texts && l.alt_texts.length > 0
@@ -706,7 +706,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                         className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-navy underline"
                                     >
                                         Cek titik di Google Maps{" "}
-                                        <ExternalLink className="h-3 w-3" />
+                                        <ExternalLink className="h-3 w-3 shrink-0" />
                                     </a>
                                 </div>
                                 <div className="order-last w-full">
@@ -1408,12 +1408,12 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                 <input
                                     id="admin-xlsx-to"
                                     type="date"
-                                    className={`${field} w-auto`}
+                                    className={`${field} w-full sm:w-auto`}
                                     value={excelTo}
                                     onChange={(e) => setExcelTo(e.target.value)}
                                 />
                             </div>
-                            <div>
+                            <div className="w-full sm:w-auto">
                                 <label
                                     className={label}
                                     htmlFor="admin-xlsx-user"
@@ -1422,7 +1422,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                 </label>
                                 <select
                                     id="admin-xlsx-user"
-                                    className={`${field} w-auto`}
+                                    className={`${field} w-full sm:w-auto`}
                                     value={excelUserId}
                                     onChange={(e) =>
                                         setExcelUserId(e.target.value)
@@ -1450,7 +1450,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                             : {}),
                                     },
                                 ).toString()}`}
-                                className={btn.secondary}
+                                className={`${btn.secondary} w-full sm:w-auto`}
                             >
                                 <Download className="h-4 w-4" /> Unduh Excel
                                 (.xlsx)
@@ -1459,7 +1459,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     </div>
                 </SectionCard>
 
-                <div className="sticky bottom-3 z-10 flex justify-end">
+                <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex justify-start sm:justify-end md:bottom-3">
                     <button
                         type="submit"
                         className={`${btn.primary} shadow-lg`}
@@ -1765,7 +1765,7 @@ function OverrideRow({ person }: { person: ControlData["people"][number] }) {
             >
                 <select
                     aria-label={`Wajib absen ${person.name}`}
-                    className={`${field} w-auto`}
+                    className={`${field} w-full sm:w-auto`}
                     value={form.data.required}
                     onChange={(e) =>
                         form.setData(
@@ -1778,45 +1778,49 @@ function OverrideRow({ person }: { person: ControlData["people"][number] }) {
                     <option value="yes">Wajib absen</option>
                     <option value="no">Tidak wajib absen</option>
                 </select>
-                <input
-                    type="time"
-                    aria-label={`Jam masuk khusus ${person.name}`}
-                    className={`${field} w-auto`}
-                    value={form.data.start}
-                    onChange={(e) => form.setData("start", e.target.value)}
-                />
-                <span className="text-[12px] text-text-muted">sampai</span>
-                <input
-                    type="time"
-                    aria-label={`Jam pulang khusus ${person.name}`}
-                    className={`${field} w-auto`}
-                    value={form.data.end}
-                    onChange={(e) => form.setData("end", e.target.value)}
-                />
-                <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="Denda/jam (Rp)"
-                    aria-label={`Denda telat per jam khusus ${person.name}`}
-                    className={`${field} w-36`}
-                    value={form.data.fine_late_per_hour}
-                    onChange={(e) =>
-                        form.setData("fine_late_per_hour", e.target.value)
-                    }
-                />
-                <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="Denda alpha (Rp)"
-                    aria-label={`Denda tidak absen khusus ${person.name}`}
-                    className={`${field} w-36`}
-                    value={form.data.fine_absent_per_day}
-                    onChange={(e) =>
-                        form.setData("fine_absent_per_day", e.target.value)
-                    }
-                />
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                    <input
+                        type="time"
+                        aria-label={`Jam masuk khusus ${person.name}`}
+                        className={`${field} min-w-0 flex-1 sm:w-auto sm:flex-none`}
+                        value={form.data.start}
+                        onChange={(e) => form.setData("start", e.target.value)}
+                    />
+                    <span className="shrink-0 text-[12px] text-text-muted">sampai</span>
+                    <input
+                        type="time"
+                        aria-label={`Jam pulang khusus ${person.name}`}
+                        className={`${field} min-w-0 flex-1 sm:w-auto sm:flex-none`}
+                        value={form.data.end}
+                        onChange={(e) => form.setData("end", e.target.value)}
+                    />
+                </div>
+                <div className="grid w-full grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:w-auto">
+                    <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        placeholder="Denda/jam (Rp)"
+                        aria-label={`Denda telat per jam khusus ${person.name}`}
+                        className={`${field} w-full sm:w-36`}
+                        value={form.data.fine_late_per_hour}
+                        onChange={(e) =>
+                            form.setData("fine_late_per_hour", e.target.value)
+                        }
+                    />
+                    <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        placeholder="Denda alpha (Rp)"
+                        aria-label={`Denda tidak absen khusus ${person.name}`}
+                        className={`${field} w-full sm:w-36`}
+                        value={form.data.fine_absent_per_day}
+                        onChange={(e) =>
+                            form.setData("fine_absent_per_day", e.target.value)
+                        }
+                    />
+                </div>
                 <button
                     type="submit"
                     className={btn.secondary}

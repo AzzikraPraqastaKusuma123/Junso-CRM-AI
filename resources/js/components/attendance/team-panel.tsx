@@ -743,7 +743,73 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         (berisi sheet ABSEN, REKAP ABSEN, dan MASTER DATA).
                     </p>
                 )}
-                <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                {/* HP: daftar kartu rekap per karyawan */}
+                <ul className="space-y-2.5 md:hidden">
+                    {team.stats.map((s) => (
+                        <li
+                            key={s.user_id}
+                            className="rounded-[10px] border border-border-subtle p-3"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-semibold text-[14px] text-text-primary">
+                                    {s.name}
+                                </p>
+                                <span
+                                    className={`text-[13px] font-semibold tabular-nums ${s.score === null ? "text-text-muted" : s.score >= 85 ? "text-success" : s.score >= 65 ? "text-amber-700" : "text-danger"}`}
+                                >
+                                    Skor {s.score ?? "-"}
+                                </span>
+                            </div>
+                            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] min-[380px]:grid-cols-3">
+                                <div>
+                                    <dt className="text-text-muted">Tepat waktu</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">{s.on_time + s.field}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-text-muted">Terlambat</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">
+                                        {s.late}
+                                        {s.late > 0 ? ` (${s.avg_late_minutes}m)` : ""}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-text-muted">Alpha</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">{s.absent}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-text-muted">Izin/sakit/cuti</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">{s.off}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-text-muted">Lupa pulang</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">{s.missing_checkout}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-text-muted">Beruntun</dt>
+                                    <dd className="font-semibold tabular-nums text-text-primary">{s.streak} hari</dd>
+                                </div>
+                            </dl>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-border-subtle pt-2">
+                                {team.excel_export?.enabled && (
+                                    <a
+                                        href={`/absensi/ekspor-excel?bulan=${month}&user=${s.user_id}`}
+                                        className="text-[12.5px] font-semibold text-navy underline"
+                                    >
+                                        Unduh Excel
+                                    </a>
+                                )}
+                                <a
+                                    href={`/absensi/ekspor?bulan=${month}&user=${s.user_id}`}
+                                    className="text-[12.5px] font-medium text-text-secondary underline"
+                                >
+                                    Unduh CSV
+                                </a>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+
+                <div className="-mx-4 hidden overflow-x-auto px-4 sm:mx-0 sm:px-0 md:block">
                     <table className="w-full min-w-[720px] text-left text-[13px]">
                         <thead className="text-[12px] text-text-muted">
                             <tr className="border-b border-border-subtle">
@@ -983,7 +1049,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                     />
                     <button
                         type="button"
-                        className="absolute top-4 right-4 rounded-full bg-black/60 p-2 text-white"
+                        className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 rounded-full bg-black/60 p-2 text-white"
                         aria-label="Tutup foto"
                         onClick={() => setPhoto(null)}
                     >

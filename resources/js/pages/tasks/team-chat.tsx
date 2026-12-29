@@ -1155,9 +1155,9 @@ export default function TeamUpdateChatPage({
                                             <div
                                                 className={`relative min-w-0 [overflow-wrap:anywhere] ${
                                                     hasMediaFrame
-                                                        ? "w-[272px] max-w-[84%] p-[5px] sm:w-[318px]"
+                                                        ? "w-full max-w-[min(272px,calc(100%-4.5rem))] p-[5px] sm:w-[318px] sm:max-w-[84%]"
                                                         : hasFileMedia
-                                                          ? "w-[264px] max-w-[84%] p-[6px] sm:w-[306px]"
+                                                          ? "w-full max-w-[min(264px,calc(100%-4.5rem))] p-[6px] sm:w-[306px] sm:max-w-[84%]"
                                                           : "w-fit max-w-[84%] px-3 py-[7px] sm:max-w-[70%] lg:max-w-[62%]"
                                                 } ${
                                                     msg.is_mine

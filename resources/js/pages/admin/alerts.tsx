@@ -106,11 +106,11 @@ export default function AdminAlertsPage() {
                 />
 
                 {/* 4 Ringkasan Alert */}
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
-                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:px-5 sm:py-4">
                         <p className="text-[12px] font-medium text-text-muted">Alert Aktif</p>
                         <p
-                            className={`mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px] ${stats.open > 0 ? "text-danger" : "text-success"}`}
+                            className={`mt-1.5 text-[20px] leading-none font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px] ${stats.open > 0 ? "text-danger" : "text-success"}`}
                         >
                             {stats.open}
                         </p>
@@ -120,31 +120,31 @@ export default function AdminAlertsPage() {
                                 : "Perlu dicek Administrator"}
                         </p>
                     </div>
-                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:px-5 sm:py-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Tingkat Kritis
                         </p>
-                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-danger tabular-nums sm:text-[28px]">
+                        <p className="mt-1.5 text-[20px] leading-none font-semibold tracking-[-0.02em] text-danger tabular-nums sm:text-[28px]">
                             {stats.critical}
                         </p>
                         <p className="mt-1.5 text-[12px] text-text-muted">
                             Token mati / sinkron gagal / webhook ditolak
                         </p>
                     </div>
-                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:px-5 sm:py-4">
                         <p className="text-[12px] font-medium text-text-muted">Peringatan</p>
-                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-amber-700 tabular-nums sm:text-[28px]">
+                        <p className="mt-1.5 text-[20px] leading-none font-semibold tracking-[-0.02em] text-amber-700 tabular-nums sm:text-[28px]">
                             {stats.warning}
                         </p>
                         <p className="mt-1.5 text-[12px] text-text-muted">
                             Token segera habis / scope analitik
                         </p>
                     </div>
-                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                    <div className="min-w-0 bg-surface p-3.5 sm:px-5 sm:py-4">
                         <p className="text-[12px] font-medium text-text-muted">
                             Selesai (7 hari)
                         </p>
-                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-success tabular-nums sm:text-[28px]">
+                        <p className="mt-1.5 text-[20px] leading-none font-semibold tracking-[-0.02em] text-success tabular-nums sm:text-[28px]">
                             {stats.resolved_7d}
                         </p>
                         <p className="mt-1.5 text-[12px] text-text-muted">
