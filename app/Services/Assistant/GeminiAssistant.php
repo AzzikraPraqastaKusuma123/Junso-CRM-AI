@@ -35,6 +35,9 @@ class GeminiAssistant
 {
     private const MAX_ROUNDS = 6;
 
+    /** Batas panjang jawaban chat, cukup untuk strategi marketing lengkap dan skrip panjang. */
+    private const CHAT_MAX_OUTPUT = 4096;
+
     private const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
     private const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
@@ -559,14 +562,23 @@ class GeminiAssistant
                 'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
                 'contents' => $contents,
                 'tools' => [['functionDeclarations' => $toolDefs]],
-                'generationConfig' => $this->geminiGenerationConfig(0.25, 1900, 512),
+                'generationConfig' => $this->geminiGenerationConfig(0.3, self::CHAT_MAX_OUTPUT, 1024),
             ], 'assistant.chat', $user->id);
 
             $content = $res['candidates'][0]['content'] ?? null;
             if (! is_array($content) || empty($content['parts'])) {
                 throw new RuntimeException('Gemini tidak mengembalikan jawaban ('.($res['candidates'][0]['finishReason'] ?? 'kosong').').');
             }
-            $contents[] = ['role' => 'model', 'parts' => $content['parts']];
+            // Isian alat yang kosong terbaca PHP sebagai daftar [], padahal Gemini wajib menerima objek {}.
+            $modelParts = array_map(function ($p) {
+                if (is_array($p) && isset($p['functionCall']) && is_array($p['functionCall'])
+                    && (! isset($p['functionCall']['args']) || $p['functionCall']['args'] === [])) {
+                    $p['functionCall']['args'] = new \stdClass;
+                }
+
+                return $p;
+            }, $content['parts']);
+            $contents[] = ['role' => 'model', 'parts' => $modelParts];
 
             $calls = array_values(array_filter($content['parts'], fn ($p): bool => isset($p['functionCall'])));
             if ($calls === []) {
@@ -583,7 +595,7 @@ class GeminiAssistant
                 $name = (string) ($part['functionCall']['name'] ?? '');
                 $args = (array) ($part['functionCall']['args'] ?? []);
                 $output = $this->executeToolSafely($user, $name, $args, $page, $blocks, $rulesResult);
-                $fnResp = ['name' => $name, 'response' => $output];
+                $fnResp = ['name' => $name, 'response' => $output === [] ? new \stdClass : $output];
                 if (isset($part['functionCall']['id']) && (string) $part['functionCall']['id'] !== '') {
                     $fnResp['id'] = (string) $part['functionCall']['id'];
                 }
@@ -644,8 +656,8 @@ class GeminiAssistant
                 'messages' => $messages,
                 'tools' => $openAiTools,
                 'tool_choice' => 'auto',
-                'temperature' => 0.25,
-                'max_tokens' => 1900,
+                'temperature' => 0.3,
+                'max_tokens' => self::CHAT_MAX_OUTPUT,
             ], 'assistant.chat', $user->id);
 
             $choiceMsg = $res['choices'][0]['message'] ?? null;
@@ -1417,6 +1429,7 @@ FMT,
         };
 
         $storeGuide = $this->storeGuide($user);
+        $knowledge = $role === UserRole::Administrator ? '' : JunsoMarketingBrain::marketingKnowledge();
 
         return <<<PROMPT
 Kamu adalah "{$name}", penasihat analisis data, proyeksi, dan strategi senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
@@ -1448,6 +1461,7 @@ Aturan Keamanan dan Aksi:
 - Aksi yang boleh disiapkan (SEMUANYA butuh tombol ACC pengguna): `usulkan_not` (khusus Owner, panggil `cari_karyawan` dulu), `usulkan_acc_tugas` (khusus Owner), `laporkan_ke_admin`, dan `minta_akses`. Jangan pernah mengklaim sudah terkirim; katakan "silakan tekan ACC".
 - DILARANG mengarang angka. Jika data kosong atau kanal belum terhubung, sebutkan jujur apa adanya.
 {$storeGuide}
+{$knowledge}
 {$formatGuide}
 PROMPT;
     }

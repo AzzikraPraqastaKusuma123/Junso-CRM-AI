@@ -387,7 +387,7 @@ export default function OwnerDashboard() {
                 {/* Header */}
                 <div className="junso-page-header flex flex-col gap-3 pb-1 xl:flex-row xl:items-end xl:justify-between">
                     <div>
-                        <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
+                        <h1 className="text-[18px] leading-[1.25] font-semibold tracking-[-0.02em] text-text-primary sm:text-[21px]">
                             Ringkasan
                         </h1>
                     </div>

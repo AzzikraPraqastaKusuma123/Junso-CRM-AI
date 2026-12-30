@@ -21,7 +21,7 @@ export default function AttendanceIndex(props: PageProps) {
                 {tab === "saya" && props.me ? (
                     <header className="space-y-2">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                            <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
+                            <h1 className="text-[18px] leading-tight font-semibold tracking-[-0.02em] text-text-primary sm:text-[21px]">
                                 Absensi
                             </h1>
                             <p className="text-[13.5px] font-medium text-text-secondary sm:text-[14px]">

@@ -389,7 +389,7 @@ export default function UsersIndex() {
             <div className="space-y-4 sm:space-y-6">
                 <div className="junso-page-header flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-1">
                     <div>
-                        <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
+                        <h1 className="text-[18px] leading-[1.25] font-semibold tracking-[-0.02em] text-text-primary sm:text-[21px]">
                             Akun Tim
                         </h1>
                     </div>

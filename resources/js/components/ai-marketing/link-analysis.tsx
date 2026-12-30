@@ -973,7 +973,7 @@ export function LinkAnalysisPanel({
         <div className="space-y-3.5">
             <SectionCard
                 title="Analisis link konten"
-                subtitle="Tempel link video akun mana pun dari TikTok, Instagram, Facebook, YouTube, Shopee Video, atau Threads. AI membedah hook, alur, CTA, angka, komentar penonton, dan alasan performanya, lalu memberi saran dan ide versi baru untuk Junso."
+                subtitle="Tempel link video TikTok, IG, FB, YouTube, Shopee Video, atau Threads untuk dibedah hook, alur, CTA, dan ide versi Junso."
             >
                 {data.installed === false ? (
                     <Callout
@@ -1004,15 +1004,8 @@ export function LinkAnalysisPanel({
                             onChange={setFile}
                             disabled={busy || linkCount > 1}
                         />
-                        <p className="text-[11.5px] leading-relaxed text-text-muted">
-                            Untuk konten akun lain, AI membaca angka, caption,
-                            sampul, dan komentar yang terbuka untuk umum, lalu
-                            menonton videonya bila bisa diambil. YouTube memakai
-                            API resmi, Instagram akun bisnis atau kreator
-                            memakai koneksi Instagram Junso, dan TikTok,
-                            Facebook, Threads, serta Shopee dibaca dari halaman
-                            publiknya. Bila halaman menolak, pasang rekaman
-                            layar. Rekaman hanya bisa untuk satu link.
+                        <p className="text-[11.5px] leading-snug text-text-muted">
+                            AI membaca metrik, caption, sampul, komentar publik, dan video (jika dapat diakses). Bila halaman dibatasi, unggah rekaman layar (maksimal 1 link).
                         </p>
                         {pct !== null ? (
                             <p className="text-xs text-text-muted">
@@ -1054,7 +1047,7 @@ export function LinkAnalysisPanel({
                         ? "Konten Junso minggu ini"
                         : "Konten Junso 30 hari terakhir"
                 }
-                subtitle="Diurutkan dari views. Tekan Analisis untuk tahu kenapa konten ini naik atau turun. AI hanya berjalan saat tombol ditekan."
+                subtitle="Urut dari views tertinggi. Klik Analisis untuk membedah performa konten."
             >
                 <div className="grid grid-cols-1 gap-3.5 @3xl:grid-cols-2">
                     <WeeklyList

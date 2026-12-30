@@ -80,7 +80,7 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
                 <PageHeader
                     context="Agen AI SOP"
                     title="Analisis Marketplace"
-                    description="Untuk Neneng dan Owner. Data Seller Center per produk dan periode dicocokkan dengan pesanan di CRM, lalu agen memberi satu hambatan dan satu saran uji per produk."
+                    description="Cocokkan data Seller Center dengan pesanan CRM untuk melihat hambatan dan saran uji per produk."
                     actions={
                         <>
                             <button
@@ -122,7 +122,7 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
 
                 <SectionCard
                     title="Periode dan toko"
-                    subtitle="Angka yang tidak ada di ekspor ditandai belum tersedia, tidak pernah dianggap nol."
+                    subtitle="Data yang tidak ada di ekspor ditandai belum tersedia."
                 >
                     <div className="flex flex-wrap items-end gap-3" data-tour="mp-filters">
                         <div>
@@ -203,7 +203,7 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
 
                 <SectionCard
                     title={`Per produk (${rows.length})`}
-                    subtitle="Klik, pesanan dibayar, dan pesanan selesai dari Seller Center. Kolom CRM untuk pencocokan."
+                    subtitle="Data performa Seller Center disandingkan dengan pencocokan CRM."
                 >
                     {rows.length === 0 ? (
                         <p className="py-6 text-center text-[13px] text-text-muted">
@@ -339,7 +339,7 @@ function ImportForm({ channels, onDone }: { channels: Record<string, string>; on
     return (
         <SectionCard
             title="Unggah ekspor Seller Center"
-            subtitle="CSV atau Excel dari halaman Analisis Produk. Kolom yang dikenali: Nama Produk, ID Produk, Impresi, Klik, Pesanan Dibayar, Pesanan Selesai, Unit Terjual, GMV."
+            subtitle="Unggah CSV atau Excel ekspor Analisis Produk dari Seller Center."
             action={
                 <a className={btn.ghost} href="/agen/marketplace/template">
                     <Download /> Contoh format

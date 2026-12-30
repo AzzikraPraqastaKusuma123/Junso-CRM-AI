@@ -29,6 +29,31 @@ export type Release = {
 
 export const RELEASES: Release[] = [
     {
+        version: "2026.12.30",
+        date: "30 Desember 2026",
+        title: "Asisten Junso lebih pintar soal marketing",
+        summary:
+            "Pesan ke Asisten Junso sekarang bisa sampai 8.000 huruf, jawabannya lebih panjang dan lebih dalam, dan Asisten bisa menjelaskan ilmu marketing umum walau tidak ada di dasbor.",
+        items: [
+            {
+                tag: "Lebih baik",
+                title: "Pesan panjang sampai 8.000 huruf",
+                body: "Tempel brand guideline, brand values, brief, skrip, atau hasil riset sekaligus. Asisten membaca semuanya, merangkum intinya, lalu mengerjakan permintaan Anda. Penghitung huruf muncul di bawah kolom ketik saat pesan sudah panjang.",
+            },
+            {
+                tag: "Baru",
+                title: "Ilmu marketing di luar dasbor",
+                body: "Tanyakan teori dan strategi marketing, branding, copywriting, psikologi konsumen, riset kompetitor, tren media sosial, iklan digital, atau LIVE selling. Asisten menjawab sebagai pakar dengan kerangka yang jelas lalu menghubungkannya ke Junso. Angka Junso tetap diambil dari data asli.",
+                roles: ["owner", "karyawan"],
+            },
+            {
+                tag: "Perbaikan",
+                title: "Asisten tidak gagal lagi saat membaca data",
+                body: "Kadang Asisten gagal menjawab saat memakai alat data tanpa isian. Sekarang sudah diperbaiki.",
+            },
+        ],
+    },
+    {
         version: "2026.12.29",
         date: "29 Desember 2026",
         title: "Analisis Link konten video di AI Marketing",

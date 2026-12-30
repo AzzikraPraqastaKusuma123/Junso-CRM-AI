@@ -207,7 +207,7 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
                     </p>
                     <p className="text-[11px] text-text-muted">{k === "facebook" ? "Reels, 24 jam" : "24 jam terakhir"}</p>
                 </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted" role="meter" aria-valuenow={q.used} aria-valuemin={0} aria-valuemax={q.limit} aria-label={`Kuota ${label(k)}`}>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted" role="meter" aria-valuenow={q.used} aria-valuemin={0} aria-valuemax={q.limit} aria-label={`Batas posting ${label(k)}`}>
                     <div className={`h-full rounded-full ${bar} transition-all`} style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-2 text-[11.5px] leading-relaxed text-text-muted" title={q.note}>
@@ -236,9 +236,12 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
     };
 
     return (
-        <section aria-label="Kuota posting" className="space-y-2">
+        <section aria-label="Batas posting per hari" className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[13px] font-semibold text-text-primary">Sambungan dan sisa kuota hari ini</h2>
+                <div>
+                    <h2 className="text-[13px] font-semibold text-text-primary">Sambungan dan batas posting per hari</h2>
+                    <p className="text-[11.5px] text-text-muted">Posting gratis. Angkanya batas jumlah posting dari Meta dan TikTok supaya tidak dianggap spam.</p>
+                </div>
                 <button
                     type="button"
                     className={btn.ghost}
@@ -285,7 +288,7 @@ function UploadList({ plans, canEdit }: Props) {
     return (
         <SectionCard
             title="Daftar upload"
-            subtitle="Setiap platform disetujui sendiri. Setelah disetujui, sistem memposting tepat pada tanggal dan jam yang tertulis."
+            subtitle="Disetujui per platform; tayang otomatis tepat pada tanggal dan jam terpilih."
             action={
                 <Segmented
                     label="Saring daftar upload"
@@ -619,7 +622,7 @@ export function SpreadsheetCard({ sheet, canEdit }: Props) {
     return (
         <SectionCard
             title="Spreadsheet jadwal konten"
-            subtitle="Berisi data jadwal saja, tanpa file video. Tab Meta dibagi Facebook, Instagram, dan Threads. Tab TikTok terpisah."
+            subtitle="Berisi data jadwal (tanpa file video), terpisah untuk tab Meta dan TikTok."
         >
             <div className="grid items-start gap-4 lg:grid-cols-2">
                 <div className="rounded-xl border border-border-subtle p-4">

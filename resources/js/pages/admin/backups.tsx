@@ -196,9 +196,9 @@ export default function AdminBackupsPage() {
                             {backups.map((b) => (
                                 <li
                                     key={b.filename}
-                                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                                    className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                                 >
-                                    <div className="flex min-w-0 max-w-full flex-1 items-center gap-3">
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
                                         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted text-text-secondary">
                                             {b.type === "lengkap" ? (
                                                 <Archive className="h-4 w-4" />
@@ -208,11 +208,11 @@ export default function AdminBackupsPage() {
                                                 <Database className="h-4 w-4" />
                                             )}
                                         </span>
-                                        <div className="min-w-0">
+                                        <div className="min-w-0 flex-1">
                                             <p className="truncate font-mono text-[12.5px] font-semibold text-text-primary">
                                                 {b.filename}
                                             </p>
-                                            <p className="text-[11.5px] text-text-muted">
+                                            <p className="mt-0.5 text-[11.5px] text-text-muted">
                                                 {b.type === "lengkap"
                                                     ? "Backup lengkap"
                                                     : b.type === "sql"
@@ -223,7 +223,7 @@ export default function AdminBackupsPage() {
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
                                         <a
                                             href={`/admin/backups/${encodeURIComponent(b.filename)}`}
                                             className={btn.secondary}

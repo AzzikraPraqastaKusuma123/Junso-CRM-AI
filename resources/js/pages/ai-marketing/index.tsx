@@ -782,7 +782,7 @@ export default function AiMarketingIndex() {
 
                 <SectionCard
                     title="Anggota tim"
-                    subtitle="Lima agent AI bekerja berurutan, hasilnya dikirim ke NOT. Pilih sampai agent mana tim bekerja."
+                    subtitle="Lima agent AI bekerja berurutan lalu hasilnya dikirim ke NOT."
                 >
                     <ol className="grid grid-cols-1 gap-2 @xl:grid-cols-2 @4xl:grid-cols-3">
                         {agents.map((a, i) => (

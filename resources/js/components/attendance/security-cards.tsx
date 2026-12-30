@@ -26,7 +26,7 @@ export function CheckoutFixCard({ items }: { items: CheckoutFixCandidate[] }) {
     return (
         <SectionCard
             title="Lupa absen pulang"
-            subtitle="Ajukan jam pulang yang sebenarnya beserta alasannya. Owner akan menyetujui atau menolak."
+            subtitle="Ajukan jam pulang sebenarnya beserta alasan untuk ditinjau Owner."
         >
             <ul className="space-y-3">
                 {items.map((item) => (
@@ -211,7 +211,7 @@ export function CheckoutFixQueue({
     return (
         <SectionCard
             title={`Pengajuan jam pulang (${items.length})`}
-            subtitle="Karyawan lupa absen pulang dan mengajukan jam pulangnya. Bila disetujui, jam pulang langsung tersimpan."
+            subtitle="Pengajuan lupa absen pulang; jam pulang otomatis tersimpan setelah disetujui."
         >
             <ul className="space-y-4">
                 {items.map((r) => (
@@ -375,7 +375,7 @@ export function SecurityPeopleCard({ people }: { people: SecurityPerson[] }) {
     return (
         <SectionCard
             title="HP absen dan foto acuan wajah"
-            subtitle="HP pertama yang dipakai absen otomatis terdaftar. Absen kantor pertama yang sah menjadi foto acuan wajah. Reset bila karyawan ganti HP atau fotonya salah."
+            subtitle="Perangkat dan foto wajah acuan terdaftar otomatis. Reset bila karyawan ganti HP atau foto tidak sesuai."
         >
             {people.length === 0 ? (
                 <p className="text-[13px] text-text-muted">
@@ -552,7 +552,7 @@ export function AntiFraudSettings({
     return (
         <SectionCard
             title="Anti titip absen dan lokasi palsu"
-            subtitle="Menutup celah titip absen, foto dari layar, lokasi palsu, dan keluar kantor saat jam kerja. Notifikasi masuk ke Owner di web dan aplikasi HP."
+            subtitle="Aturan anti titip absen, foto layar, lokasi palsu, dan keluar zona kerja."
         >
             <div className="grid gap-3 lg:grid-cols-2">
                 <Switch

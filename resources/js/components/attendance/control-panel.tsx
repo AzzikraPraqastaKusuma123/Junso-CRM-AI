@@ -604,7 +604,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
         <div className="space-y-5">
             <SectionCard
                 title="Lokasi kantor dan zona GPS"
-                subtitle="Karyawan hanya bisa absen dari dalam radius lokasi aktif terdekat. Ambil titik saat berdiri di depan plang kantor."
+                subtitle="Absen hanya sah di dalam radius lokasi aktif. Ambil titik di depan plang kantor."
                 action={
                     editing === null && (
                         <button
@@ -929,7 +929,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
 
                 <SectionCard
                     title="Peringatan telat dan lokasi langsung"
-                    subtitle="Tanda merah menyala untuk karyawan yang belum absen, peringatan bila telat terlalu sering, dan titik karyawan di peta Owner."
+                    subtitle="Pengingat belum absen, batas keterlambatan, dan titik posisi di peta Owner."
                 >
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="rounded-lg border border-border-subtle px-3 py-2.5">
@@ -1270,7 +1270,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
 
                 <SectionCard
                     title="Ekspor Excel Absensi (Format Payroll)"
-                    subtitle="Menghasilkan file Excel (.xlsx) 3 sheet: ABSEN (rekap denda keterlambatan dan rekap izin/sakit/alpha), REKAP ABSEN (per karyawan dengan subtotal), dan MASTER DATA (log C/In dan C/Out). Bawaan tersembunyi di Owner dan Karyawan sampai dimunculkan dari sini."
+                    subtitle="Ekspor Excel (.xlsx) 3 sheet: ABSEN, REKAP ABSEN, dan MASTER DATA. Atur visibilitas untuk Owner dan Karyawan."
                 >
                     <div className="space-y-3">
                         <Toggle
@@ -1552,7 +1552,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
 
             <SectionCard
                 title="Siapa wajib absen, jadwal, dan denda khusus"
-                subtitle="Bawaan: semua Karyawan wajib absen, Owner tidak. Jam khusus untuk shift dan tarif denda khusus per karyawan bila berbeda dari tarif bawaan."
+                subtitle="Atur kewajiban absen, jam shift, dan tarif denda khusus per karyawan."
             >
                 <ul className="divide-y divide-border-subtle">
                     {control.people.map((p) => (
@@ -1565,7 +1565,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
 
             <SectionCard
                 title="Koreksi manual"
-                subtitle="Untuk HP rusak atau sinyal mati. Alasan wajib dan setiap koreksi tercatat di Riwayat Aktivitas."
+                subtitle="Koreksi manual bila HP atau sinyal bermasalah; alasan tercatat di Riwayat Aktivitas."
             >
                 <form
                     className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"

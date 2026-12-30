@@ -1,7 +1,13 @@
 import { createInertiaApp } from "@inertiajs/react";
+import { installDropGuard } from "@/lib/drop-guard";
 
 // Studio Editor AI di dalam CRM, dengan aplikasi terpisah dari menu CRM.
 // Hanya halaman Studio yang dimuat di sini, jadi dasbor CRM tidak ikut berat.
+if (typeof window !== "undefined") {
+    // File atau tautan file:/// yang dijatuhkan di luar area unggah tidak dibuka browser.
+    installDropGuard();
+}
+
 createInertiaApp({
     pages: "./studio/pages",
     title: (title) =>

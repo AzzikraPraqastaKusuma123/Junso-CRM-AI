@@ -236,7 +236,7 @@ export function WarehouseStockPanel({
                             <WarehouseIcon code={w.code} />
                             <p className="text-[14px] font-semibold">{w.name}</p>
                         </div>
-                        <p className="mt-2 text-[24px] leading-none font-semibold tracking-[-0.02em] text-text-primary tabular-nums sm:text-[28px]">
+                        <p className="mt-1.5 text-[19px] leading-none font-semibold tracking-[-0.02em] text-text-primary tabular-nums sm:text-[21px]">
                             {qtyFmt(w.total_qty)}{" "}
                             <span className="text-[13px] font-medium text-text-muted">
                                 pcs

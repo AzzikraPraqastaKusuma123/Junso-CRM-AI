@@ -145,7 +145,7 @@ function ProjectHistoryModal({
                             <History className="h-3.5 w-3.5" />
                             Riwayat Proyek
                         </p>
-                        <h3 className="mt-0.5 truncate text-sm font-semibold">
+                        <h3 className="mt-0.5 line-clamp-2 text-[13.5px] leading-snug font-semibold">
                             {project.title}
                         </h3>
                     </div>
@@ -286,7 +286,7 @@ export default function ProjectCard({
                     <Cover project={project} />
                     <div className="border-t border-white/[0.05] p-3.5 pb-2.5">
                         <h3
-                            className="truncate text-[13px] font-semibold"
+                            className="line-clamp-2 text-[13px] leading-snug font-semibold"
                             title={project.title}
                         >
                             {project.title}

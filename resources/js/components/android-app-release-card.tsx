@@ -104,7 +104,7 @@ export function AndroidAppReleaseCard() {
     return (
         <SectionCard
             title="Pembaruan Web CRM dan Aplikasi Android"
-            subtitle="Pantau versi CRM aktif dan unggah APK versi baru agar aplikasi di HP tim otomatis menawarkan pembaruan."
+            subtitle="Kelola versi APK Android agar aplikasi tim otomatis menawarkan pembaruan."
         >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[13px]">
                 <div className="flex min-w-0 items-center gap-2.5">

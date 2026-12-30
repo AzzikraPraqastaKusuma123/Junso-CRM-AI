@@ -857,7 +857,7 @@ function NeedsAdminCard({
     return (
         <SectionCard
             title={`Butuh Admin (${items.length})`}
-            subtitle="Pertanyaan anggota yang belum bisa dijawab bot. Tim diingatkan lagi setelah 10 dan 30 menit. Membalas di grup otomatis menandainya selesai."
+            subtitle="Pertanyaan yang belum terjawab bot; otomatis selesai saat tim membalas di grup."
         >
             {items.length === 0 ? (
                 <p className="flex items-center gap-1.5 py-2 text-[13px] text-text-muted">

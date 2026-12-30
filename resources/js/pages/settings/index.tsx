@@ -1594,15 +1594,8 @@ export default function SettingsIndex() {
                                     </div>
                                 </div>
 
-                                <p className="text-[11px] leading-relaxed text-text-muted">
-                                    Dengan Gemini, asisten bisa menjawab
-                                    pertanyaan bebas dan membaca semua data
-                                    bisnis sesuai peran pengguna. Karyawan tidak
-                                    pernah melihat rupiah, dan kata sandi,
-                                    token, serta kunci API tidak pernah bisa
-                                    dibaca. Tanpa kunci API, asisten tetap
-                                    menjawab memakai mesin data bawaan. Kunci
-                                    API bisa dibuat di Google AI Studio.
+                                <p className="text-[11.5px] leading-snug text-text-muted">
+                                    Asisten membaca data sesuai peran (Karyawan tanpa akses rupiah; sandi, token, dan kunci API selalu terlindungi). Tanpa kunci AI, mesin data bawaan tetap aktif.
                                 </p>
 
                                 <AssistantActions />
@@ -1631,13 +1624,7 @@ export default function SettingsIndex() {
                                         server ini
                                     </b>
                                     <span className="mt-0.5 block text-[11px] text-text-muted">
-                                        Jadwal posting Instagram, Facebook,
-                                        Threads, dan TikTok dikirim otomatis
-                                        tepat jam. Hanya bisa dinyalakan di
-                                        server hosting, lalu terkunci ke
-                                        alamat server itu. CRM di laptop
-                                        tidak ikut memposting walau datanya
-                                        disalin dari hosting.
+                                        Kirim jadwal posting IG, FB, Threads, dan TikTok otomatis tepat jam. Khusus server hosting (terkunci ke domain server).
                                     </span>
                                     {form.errors.social_publish_enabled && (
                                         <span className="mt-1 block text-[11px] font-semibold text-danger">
@@ -1674,11 +1661,7 @@ export default function SettingsIndex() {
                                     error={form.errors.public_form_host}
                                 />
                                 <p className="mt-1 text-[11px] text-text-muted">
-                                    Di domain ini hanya formulir affiliate
-                                    yang bisa dibuka; login dan halaman CRM
-                                    ditutup. Arahkan dulu domainnya ke
-                                    hosting di hPanel. Alamat CRM sendiri
-                                    ditolak supaya CRM tidak terkunci.
+                                    Domain khusus ini hanya membuka formulir affiliate (halaman login dan CRM diblokir). Arahkan domain ke hosting terlebih dahulu.
                                 </p>
                             </div>
                         </div>
@@ -1777,7 +1760,7 @@ export default function SettingsIndex() {
 
                     <SectionCard
                         title="TikTok Ads API (GMV Max dan Blended ROAS)"
-                        subtitle="Isi Advertiser ID dan Access Token TikTok Business API v1.3 agar biaya iklan dan ROAS tersinkron ke laporan Keuangan Owner."
+                        subtitle="Hubungkan Advertiser ID dan Access Token TikTok Ads untuk sinkron biaya iklan dan ROAS."
                     >
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             <Field

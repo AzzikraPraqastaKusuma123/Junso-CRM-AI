@@ -119,7 +119,7 @@ export function CheckoutPanel({
     return (
         <SectionCard
             title="Checkout barang"
-            subtitle="Checkout COD di acara. Stok acara ditahan saat checkout dibuat. Setelah barang diserahkan dan uang diterima, bagian gudang menekan Konfirmasi COD sehingga pesanan Selesai dan masuk omzet."
+            subtitle="Transaksi COD acara: stok ditahan sampai gudang menekan Konfirmasi COD."
             action={
                 canCheckout ? (
                     <button

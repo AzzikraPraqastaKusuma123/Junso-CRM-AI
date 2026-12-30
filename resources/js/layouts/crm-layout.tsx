@@ -255,6 +255,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     );
     const [mobileImeOpen, setMobileImeOpen] = useState(false);
 
+    // Tinggi jendela asli untuk layar komputer. Firefox kadang tidak menghitung ulang 100dvh
+    // setelah zoom diubah, sehingga halaman terpotong dan bagian bawah kosong.
+    useEffect(() => {
+        if (typeof window === "undefined") {
+            return;
+        }
+        const root = document.documentElement;
+        const sync = () =>
+            root.style.setProperty("--app-h", `${window.innerHeight}px`);
+        sync();
+        window.addEventListener("resize", sync);
+        return () => {
+            window.removeEventListener("resize", sync);
+            root.style.removeProperty("--app-h");
+        };
+    }, []);
+
     // Deteksi virtual keyboard pada Android WebView (junso:android-ime) dan browser HP (visualViewport)
     // agar bottom navigation tidak naik menutupi input atau tombol simpan.
     useEffect(() => {
@@ -1353,7 +1370,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         <div
             data-ime-open={mobileImeOpen ? "1" : "0"}
             className={`flex overflow-x-clip bg-surface-muted text-text-primary ${
-                isNotWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"
+                isNotWorkspace
+                    ? "h-dvh overflow-hidden md:h-[var(--app-h,100dvh)]"
+                    : "min-h-dvh md:min-h-[var(--app-h,100dvh)]"
             }`}
         >
             <AttendanceLiveTracker status={attendanceStatus} />
@@ -1373,7 +1392,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                           : "relative md:w-[68px] lg:w-[240px]"
                 }`}
             >
-                <div className="sticky top-0 h-dvh">
+                <div className="sticky top-0 h-dvh md:h-[var(--app-h,100dvh)]">
                     {renderSidebar(
                         tabletExpanded ? "full" : collapsed ? "rail" : "auto",
                         true,
@@ -1425,7 +1444,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             <div
                 className={`flex min-w-0 flex-1 flex-col ${
-                    isNotWorkspace ? "h-dvh overflow-hidden" : ""
+                    isNotWorkspace
+                        ? "h-dvh overflow-hidden md:h-[var(--app-h,100dvh)]"
+                        : ""
                 }`}
             >
                 <header className="pt-safe sticky top-0 z-40 border-b border-border-subtle bg-surface">
@@ -2083,7 +2104,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     className={
                         isNotWorkspace
                             ? "flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(4.15rem+env(safe-area-inset-bottom))] md:pb-0"
-                            : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-28 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
+                            : "mx-auto w-full max-w-[1480px] flex-1 px-3.5 pt-3.5 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-4 md:pb-10 lg:px-6 xl:px-7"
                     }
                 >
                     {!isOnline && (

@@ -220,7 +220,7 @@ export function ScheduleAuditTab({
                 <div
                     role="tablist"
                     aria-label="Pilih daftar jadwal"
-                    className="inline-flex w-full rounded-lg border border-border-subtle bg-surface-muted p-0.5 sm:w-auto"
+                    className="flex w-full flex-wrap gap-0.5 rounded-lg border border-border-subtle bg-surface-muted p-0.5 sm:inline-flex sm:w-auto sm:flex-nowrap"
                 >
                     {(
                         [
@@ -238,7 +238,7 @@ export function ScheduleAuditTab({
                             role="tab"
                             aria-selected={subTab === key}
                             onClick={() => setSubTab(key)}
-                            className={`h-8 flex-1 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap sm:h-7 sm:flex-none ${
+                            className={`h-8 flex-1 rounded-md px-2 text-[11.5px] font-semibold whitespace-nowrap sm:h-7 sm:flex-none sm:px-2.5 sm:text-xs ${
                                 subTab === key
                                     ? "bg-surface text-text-primary shadow-xs"
                                     : "text-text-muted hover:text-text-primary"

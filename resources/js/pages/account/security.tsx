@@ -211,7 +211,7 @@ export default function AccountSecurity() {
 
             <div className="space-y-4 sm:space-y-6">
                 <div className="junso-page-header pb-1">
-                    <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
+                    <h1 className="text-[18px] leading-[1.25] font-semibold tracking-[-0.02em] text-text-primary sm:text-[21px]">
                         Profil Akun
                     </h1>
                 </div>

@@ -5,6 +5,7 @@ import {
     installAutoUpdateHooks,
     scheduleAutoUpdate,
 } from "@/lib/auto-updater";
+import { installDropGuard } from "@/lib/drop-guard";
 import { installEditorDeviceGuard } from "@/lib/editor-device-guard";
 import { isNotAppMode } from "@/lib/not-app-mode";
 
@@ -48,19 +49,9 @@ if (typeof window !== "undefined") {
         }, 200);
     });
 
-    // File yang dijatuhkan di luar area unggah diabaikan, supaya browser tidak
-    // mencoba membuka file lokal (file:///) dan memunculkan Security Error.
-    // Area unggah (tugas, avatar) menangani drop-nya sendiri lebih dulu.
-    const ignoreStrayFileDrop = (e: DragEvent) => {
-        if (
-            e.dataTransfer &&
-            Array.from(e.dataTransfer.types).includes("Files")
-        ) {
-            e.preventDefault();
-        }
-    };
-    window.addEventListener("dragover", ignoreStrayFileDrop);
-    window.addEventListener("drop", ignoreStrayFileDrop);
+    // File, gambar, atau tautan file:/// yang dijatuhkan di luar area unggah diabaikan,
+    // supaya browser tidak mencoba membukanya dan memunculkan Security Error.
+    installDropGuard();
 
     router.on("finish", () => {
         window.clearTimeout(timer);

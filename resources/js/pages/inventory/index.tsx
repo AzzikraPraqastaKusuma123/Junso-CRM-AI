@@ -1446,7 +1446,7 @@ function ImportAccurateCsvModal({
     return (
         <SidePanel
             title="Impor Excel Barang"
-            description="Unggah file Excel Daftar Barang, Faktur Penjualan, Penjualan Pelanggan per Barang, atau Histori Bank. Sistem otomatis memperbarui SKU dan stok gudang tanpa pemotongan ganda."
+            description="Unggah Excel Accurate (Daftar Barang, Faktur, Penjualan, atau Bank) untuk sinkron SKU dan stok."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
@@ -2230,7 +2230,7 @@ function LinkListingModal({
     return (
         <SidePanel
             title={`Tautkan ${sku.sku} ke Toko / Marketplace`}
-            description="Petakan ID produk dan varian Shopee atau TikTok Shop agar stok otomatis diperbarui ke semua toko."
+            description="Petakan ID produk dan varian marketplace agar stok otomatis tersinkron."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
@@ -2446,7 +2446,7 @@ function RemapListingModal({
     return (
         <SidePanel
             title="Pindahkan / Gabungkan SKU Toko Online"
-            description="Petakan listing marketplace ini ke Master SKU gudang yang benar agar stok dan laporan terhubung otomatis."
+            description="Petakan listing marketplace ke Master SKU gudang agar stok dan laporan tersinkron."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">

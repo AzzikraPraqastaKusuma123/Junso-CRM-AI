@@ -238,7 +238,7 @@ export function AffiliateTrackingLinksSection({
         <div id="tracking-links-section">
             <SectionCard
                 title="Kelola Tracking Link Affiliate"
-                subtitle="Buat link pelacak khusus untuk tiap anggota affiliate dan produk. Setiap klik, total maupun unik, langsung tercatat dan bisa dipakai bersama TikTok Affiliate Tracking Link."
+                subtitle="Buat link pelacak per kreator dan produk untuk mencatat klik total serta klik unik."
                 action={
                     canManage ? (
                         <button

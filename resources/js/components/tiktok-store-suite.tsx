@@ -1631,7 +1631,7 @@ export function TikTokStoreSuite({
                                     {returns.map((item) => (
                                         <div
                                             key={`${item.kind}-${item.external_id}`}
-                                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-3.5"
+                                            className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                                         >
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1943,7 +1943,7 @@ export function TikTokStoreSuite({
                                             {contentData.items.map((row) => (
                                                 <div
                                                     key={row.application_id}
-                                                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-3.5"
+                                                    className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                                                 >
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-1.5">

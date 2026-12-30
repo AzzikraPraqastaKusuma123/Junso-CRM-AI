@@ -50,18 +50,18 @@ export function DashboardKpiStrip({
             <div className={`junso-kpi-grid grid gap-px bg-border-subtle ${colsClass}`}>
                 {items.map((item) => {
                     const inner = (
-                        <div className="flex h-full min-w-0 flex-col justify-between bg-surface px-3.5 py-3.5 transition-colors duration-150 group-hover:bg-surface-muted/50 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
+                        <div className="flex h-full min-w-0 flex-col justify-between bg-surface px-3.5 py-3 transition-colors duration-150 group-hover:bg-surface-muted/50 sm:px-4 sm:py-3.5">
                             <div className="flex items-start justify-between gap-2">
-                                <p className="line-clamp-2 text-[13px] leading-snug font-medium text-text-muted sm:truncate sm:text-[13px]">
+                                <p className="line-clamp-2 text-[12px] leading-snug font-medium text-text-muted sm:truncate">
                                     {item.label}
                                 </p>
                                 {item.href && (
-                                    <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
+                                    <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
                                 )}
                             </div>
-                            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                 <p
-                                    className={`break-words text-[17px] leading-[1.2] font-semibold tracking-[-0.025em] tabular-nums min-[400px]:text-[20px] sm:text-[26px] xl:text-[28px] ${valueTone(item.tone)}`}
+                                    className={`break-words text-[16px] leading-[1.2] font-semibold tracking-[-0.02em] tabular-nums min-[400px]:text-[18px] sm:text-[20px] xl:text-[22px] ${valueTone(item.tone)}`}
                                 >
                                     {item.value}
                                 </p>
@@ -71,7 +71,7 @@ export function DashboardKpiStrip({
                                     )}
                             </div>
                             {item.hint && (
-                                <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-text-muted tabular-nums sm:truncate">
+                                <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-text-muted tabular-nums sm:truncate">
                                     {item.hint}
                                 </p>
                             )}
@@ -157,10 +157,10 @@ export function DashboardActionStrip({
                         <Link
                             key={item.label}
                             href={item.href}
-                            className="group flex items-center justify-between gap-3 bg-surface px-4 py-3 transition-colors duration-150 hover:bg-surface-muted/60 sm:px-5 sm:py-3.5"
+                            className="group flex items-center justify-between gap-2.5 bg-surface px-3.5 py-2.5 transition-colors duration-150 hover:bg-surface-muted/60 sm:px-4 sm:py-3"
                         >
                             <div className="min-w-0">
-                                <p className="flex items-center gap-2 truncate text-[12.5px] font-medium text-text-muted">
+                                <p className="flex items-center gap-1.5 truncate text-[12px] font-medium text-text-muted">
                                     <span
                                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotCls}`}
                                     />
@@ -168,9 +168,9 @@ export function DashboardActionStrip({
                                         {item.label}
                                     </span>
                                 </p>
-                                <p className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+                                <p className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
                                     <span
-                                        className={`text-[16px] font-semibold ${
+                                        className={`text-[15px] font-semibold ${
                                             isDanger
                                                 ? "text-danger"
                                                 : "text-text-primary"
@@ -178,12 +178,12 @@ export function DashboardActionStrip({
                                     >
                                         {item.value.toLocaleString("id-ID")}
                                     </span>
-                                    <span className="text-[12px] text-text-muted">
+                                    <span className="text-[11.5px] text-text-muted">
                                         {item.unit}
                                     </span>
                                 </p>
                             </div>
-                            <ChevronRight className="h-4 w-4 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted/60 transition-colors duration-150 group-hover:text-navy" />
                         </Link>
                     );
                 })}
@@ -231,7 +231,7 @@ export function DashboardWorkspaceTabs<T extends string>({
                             role="tab"
                             aria-selected={active}
                             onClick={() => onChange(tab.key)}
-                            className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 border-b-2 text-[14.5px] whitespace-nowrap transition-colors duration-150 sm:min-h-0 sm:h-10 sm:text-[14px] ${
+                            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 border-b-2 text-[13px] whitespace-nowrap transition-colors duration-150 sm:min-h-0 sm:h-9 sm:text-[13px] ${
                                 active
                                     ? "border-navy font-semibold text-navy"
                                     : "border-transparent font-medium text-text-muted hover:border-border-subtle hover:text-text-primary"
@@ -245,7 +245,7 @@ export function DashboardWorkspaceTabs<T extends string>({
                                 tab.badge !== null &&
                                 tab.badge !== "" && (
                                     <span
-                                        className={`rounded px-1.5 py-px text-[12px] font-medium tabular-nums ${
+                                        className={`rounded px-1.5 py-px text-[11px] font-medium tabular-nums ${
                                             active
                                                 ? "bg-navy/[0.08] text-navy"
                                                 : "bg-surface-muted text-text-muted"

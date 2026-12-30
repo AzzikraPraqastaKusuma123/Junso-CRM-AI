@@ -1035,7 +1035,7 @@ export default function AffiliatesIndex() {
                 {analyticsCreators.length > 0 && (
                     <SectionCard
                         title="Kreator Affiliate Terdeteksi dari TikTok Shop API"
-                        subtitle="Kreator non-toko resmi yang aktif membuat video produk JUNSO, dari TikTok Shop Analytics."
+                        subtitle="Kreator aktif yang membuat video produk JUNSO (dari TikTok Shop Analytics)."
                         action={
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -2036,7 +2036,7 @@ export default function AffiliatesIndex() {
                 {tiktokPerformance.unregistered_creators.length > 0 && (
                     <SectionCard
                         title="Kreator TikTok Aktif yang Belum Daftar"
-                        subtitle="Sudah menghasilkan penjualan di TikTok Shop tetapi belum terdaftar di formulir JUNSO. Ajak isi form."
+                        subtitle="Kreator dengan penjualan TikTok Shop yang belum mengisi formulir JUNSO."
                     >
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                             {tiktokPerformance.unregistered_creators.map(

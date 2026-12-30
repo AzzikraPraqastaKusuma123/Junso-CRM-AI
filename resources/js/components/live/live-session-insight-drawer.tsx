@@ -734,7 +734,7 @@ export function LiveSessionInsightDrawer({
                                         <p className="text-[11.5px] font-medium text-white/75">
                                             {financial ? "Sales (Rp)" : "Total Pesanan dan Terjual"}
                                         </p>
-                                        <p className="mt-0.5 text-[28px] leading-tight font-semibold tracking-tight tabular-nums">
+                                        <p className="mt-0.5 text-[20px] leading-tight font-semibold tracking-tight tabular-nums sm:text-[22px]">
                                             {financial && data.gmv !== null
                                                 ? rupiah(data.gmv)
                                                 : `${fmt(data.orders)} pesanan · ${fmt(data.units)} pcs`}
@@ -779,7 +779,7 @@ export function LiveSessionInsightDrawer({
                                             <p className="text-[11.5px] font-medium text-white/75">
                                                 {financial ? "Direct GMV (Rp)" : "Pesanan LIVE"}
                                             </p>
-                                            <p className="mt-0.5 text-[28px] leading-tight font-semibold tracking-tight tabular-nums">
+                                            <p className="mt-0.5 text-[20px] leading-tight font-semibold tracking-tight tabular-nums sm:text-[22px]">
                                                 {financial && data.gmv !== null
                                                     ? rupiah(data.gmv)
                                                     : `${fmt(data.orders)} pesanan`}

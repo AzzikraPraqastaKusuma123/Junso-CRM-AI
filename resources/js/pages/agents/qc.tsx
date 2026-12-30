@@ -163,7 +163,7 @@ export default function QcAgent(props: Props) {
                 <PageHeader
                     context="Operasional dan Affiliate"
                     title="QC Pesanan dan Komplain"
-                    description="Paket wajib lolos QC sebelum diserahkan. Resi tidak cocok, bukti fisik kurang, atau produk gagal cek berarti Tahan QC. Hanya checker yang ditunjuk boleh meloloskan. Resi tercetak bukan bukti paket diserahkan."
+                    description="Verifikasi QC paket sebelum serah terima kurir dan pemantauan komplain batch."
                     actions={
                         <>
                             <button type="button" className={btn.primary} onClick={() => setShowForm((v) => !v)} data-tour="qc-add">
@@ -263,7 +263,7 @@ export default function QcAgent(props: Props) {
                 </div>
 
                 {testReport.length > 0 && (
-                    <SectionCard title="Hasil uji skenario SOP" subtitle="Dari data dummy. Cocokkan dengan sumbernya lalu demokan ke Neneng dan Owner.">
+                    <SectionCard title="Hasil uji skenario SOP" subtitle="Data simulasi SOP untuk verifikasi alur bersama tim.">
                         <div className="overflow-x-auto" data-tour="qc-test">
                             <table className="w-full min-w-[640px] text-[12.5px]">
                                 <thead className="text-left text-[11.5px] text-text-muted">
@@ -753,7 +753,7 @@ function Complaints({ complaints, categories, team, products }: Props) {
     return (
         <SectionCard
             title={`Komplain per SKU dan batch (${complaints.length})`}
-            subtitle="Dua komplain atau lebih pada SKU dan batch sama dalam 30 hari memicu peringatan. Jangan tulis nama atau nomor pembeli."
+            subtitle="Peringatan otomatis bila ada 2+ komplain pada SKU dan batch sama dalam 30 hari. Tanpa data pribadi pembeli."
             action={
                 <button type="button" className={btn.secondary} onClick={() => setOpen((v) => !v)} data-tour="qc-complaint-add">
                     <Plus /> Catat komplain
@@ -884,7 +884,7 @@ function Settings({ team, recipients, leadMinutes, cutoffTime, defaultCheckerId 
         form.setData("recipient_ids", form.data.recipient_ids.includes(id) ? form.data.recipient_ids.filter((x) => x !== id) : [...form.data.recipient_ids, id]);
 
     return (
-        <SectionCard title="Setelan peringatan" subtitle="Penerima bawaan SOP: Elisya dan Neneng. Pesanan TikTok yang ditarik otomatis memakai jam cutoff dan checker bawaan di sini. Khusus Owner dan Administrator.">
+        <SectionCard title="Setelan peringatan" subtitle="Atur penerima peringatan SOP, jam cutoff, dan checker bawaan (khusus Owner dan Admin).">
             <form
                 className="space-y-3"
                 data-tour="qc-settings"

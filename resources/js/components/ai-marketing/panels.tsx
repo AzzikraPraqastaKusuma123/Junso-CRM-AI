@@ -1201,7 +1201,7 @@ export function BriefPanel({
                         onChange={setDemo}
                         icon={<Presentation className="h-3.5 w-3.5" />}
                         label="Mode Presentasi"
-                        description="Menampilkan contoh hasil tanpa memanggil AI. Tidak disimpan dan tidak memakai kuota. Cocok untuk presentasi atau pelatihan."
+                        description="Contoh hasil tanpa memanggil AI dan tanpa memotong kuota."
                     />
                 ) : null}
 
@@ -1798,7 +1798,7 @@ export function SettingsPanel({
                     checked={form.data.cleo_search}
                     onChange={(v) => form.setData("cleo_search", v)}
                     label="Cleo boleh mencari di Google"
-                    description="Untuk klaim yang belum ada di data resmi. Menambah satu panggilan AI per pekerjaan."
+                    description="Aktifkan riset klaim tambahan bila belum ada di data resmi (+1 panggilan AI)."
                 />
 
                 <div>

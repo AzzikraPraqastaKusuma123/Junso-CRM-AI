@@ -573,7 +573,7 @@ export default function StudioShell({
                             {heading ? (
                                 <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
                                     <div className="min-w-0">
-                                        <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.02em]">
+                                        <h1 className="text-[19px] leading-tight font-semibold tracking-[-0.02em] sm:text-[21px]">
                                             {title}
                                         </h1>
                                         {subtitle ? (

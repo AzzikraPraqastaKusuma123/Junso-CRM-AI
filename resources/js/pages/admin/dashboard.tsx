@@ -367,7 +367,7 @@ export default function AdminDashboard() {
                                     {systemAlerts.alerts.map((item) => (
                                         <div
                                             key={item.id}
-                                            className={`flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-[13px] ${
+                                            className={`flex flex-col gap-2.5 px-3.5 py-3 text-[12.5px] sm:flex-row sm:items-start sm:justify-between sm:gap-3 sm:px-4 ${
                                                 item.severity === "critical"
                                                     ? "bg-rose-50/70 text-rose-950"
                                                     : "bg-[#FFFBEB] text-amber-950"
@@ -397,11 +397,11 @@ export default function AdminDashboard() {
                                                     </p>
                                                 )}
                                             </div>
-                                            <div className="flex shrink-0 items-center gap-1.5">
+                                            <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
                                                 {item.action_url && (
                                                     <Link
                                                         href={item.action_url}
-                                                        className="inline-flex h-8 items-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted"
+                                                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:flex-none"
                                                     >
                                                         Buka
                                                     </Link>
@@ -417,7 +417,7 @@ export default function AdminDashboard() {
                                                             },
                                                         )
                                                     }
-                                                    className="inline-flex h-8 items-center rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90"
+                                                    className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90 sm:flex-none"
                                                 >
                                                     Selesai
                                                 </button>
@@ -745,7 +745,7 @@ export default function AdminDashboard() {
                                 recentAuditLogs.map((log) => (
                                     <div
                                         key={log.id}
-                                        className="flex flex-wrap items-start justify-between gap-2 py-3 text-[13px] first:pt-0 last:pb-0 sm:flex-nowrap sm:items-center"
+                                        className="flex flex-col gap-1.5 py-2.5 text-[12.5px] first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
                                     >
                                         <div className="min-w-0 flex-1">
                                             <p className="break-all font-medium text-text-primary">

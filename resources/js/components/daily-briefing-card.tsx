@@ -178,10 +178,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     const meta = ROLE_META[role];
     const updatedWib = formatTimeWib(active.updated_at);
     const previewLine = stripLeadingEmojis(
-        active.reply.replace(/[#*`]/g, "").split("\n")[0] ?? "",
+        (active.reply ?? "").replace(/[#*`]/g, "").split("\n")[0] ?? "",
     );
 
-    const visualBlocks = active.blocks.filter(
+    const visualBlocks = (active.blocks ?? []).filter(
         (b): b is Exclude<Block, { type: "file" } | { type: "action" }> =>
             b.type !== "file" && b.type !== "action",
     );
@@ -198,7 +198,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
             className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
         >
             {/* Bar ringkas profesional: tenang saat tertutup, informatif saat dibuka */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div className="flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-5 sm:py-3.5">
                 <button
                     type="button"
                     onClick={toggleCollapse}
@@ -223,7 +223,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                     </div>
                 </button>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex w-full items-center justify-end gap-1.5 border-t border-border-subtle/70 pt-2 sm:w-auto sm:shrink-0 sm:border-t-0 sm:pt-0">
                     <button
                         type="button"
                         disabled={refreshing}

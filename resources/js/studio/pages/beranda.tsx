@@ -124,16 +124,14 @@ function Hero({ greet, first }: { greet: string; first: string }) {
                         {greet}
                         {first ? `, ${first}` : ""}
                     </span>
-                    <h1 className="mt-4 text-[30px] leading-[1.15] font-semibold tracking-[-0.025em] lg:text-[34px]">
+                    <h1 className="mt-3 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] lg:text-[25px]">
                         Mau buat apa{" "}
                         <span className="bg-linear-to-r from-[#ffd27a] to-brand bg-clip-text text-transparent">
                             hari ini?
                         </span>
                     </h1>
-                    <p className="mt-2.5 text-sm leading-relaxed text-white/60">
-                        Pilih format, kanvas dan timeline langsung siap. Atau
-                        mulai dari skrip Tim AI supaya animasinya tersusun
-                        sendiri.
+                    <p className="mt-2 text-[13px] leading-relaxed text-white/60">
+                        Pilih format untuk langsung edit, atau mulai dari skrip Tim AI.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

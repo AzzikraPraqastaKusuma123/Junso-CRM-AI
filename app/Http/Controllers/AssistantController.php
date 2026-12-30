@@ -14,6 +14,7 @@ use App\Services\Assistant\GeminiAssistant;
 use App\Services\Assistant\TopicGuard;
 use App\Services\AssistantService;
 use App\Services\CrmSettingsService;
+use App\Services\Not\NotReportService;
 use App\Support\CleanText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,9 @@ use Throwable;
 
 class AssistantController extends Controller
 {
+    /** Batas panjang pesan ke asisten, cukup untuk menempel brief, brand guideline, atau skrip panjang. */
+    public const MAX_MESSAGE = 8000;
+
     /**
      * Satu pertanyaan → satu jawaban terstruktur. Bila Gemini diatur di
      * Setelan API, jawaban disusun model AI lewat alat data yang dibatasi
@@ -36,14 +40,14 @@ class AssistantController extends Controller
     public function ask(Request $request, AssistantService $rules, GeminiAssistant $ai): JsonResponse
     {
         $validated = $request->validate([
-            'message' => ['required', 'string', 'max:500'],
+            'message' => ['required', 'string', 'max:'.self::MAX_MESSAGE],
             'page' => ['nullable', 'string', 'max:300'],
             'context' => ['nullable', 'array'],
             'context.intent' => ['nullable', 'string', 'max:40'],
             'context.product_id' => ['nullable', 'integer'],
             'history' => ['nullable', 'array', 'max:12'],
             'history.*.role' => ['required', 'in:user,assistant'],
-            'history.*.text' => ['required', 'string', 'max:4000'],
+            'history.*.text' => ['required', 'string', 'max:'.self::MAX_MESSAGE],
             'context.file_ids' => ['nullable', 'array', 'max:5'],
             'context.file_ids.*' => ['uuid'],
             'attachments' => ['nullable', 'array', 'max:5'],
@@ -185,7 +189,7 @@ class AssistantController extends Controller
         AssistantReport::query()->whereIn('id', $replies->pluck('id'))->update(['user_seen_at' => now()]);
 
         $liveContentFeed = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
-            ? app(\App\Services\Not\NotReportService::class)->recentLiveContentFeed(6)
+            ? app(NotReportService::class)->recentLiveContentFeed(6)
             : [];
 
         return response()->json([

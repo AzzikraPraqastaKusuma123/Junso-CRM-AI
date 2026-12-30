@@ -236,8 +236,8 @@ class AiAssistantUpgradeTest extends TestCase
         Http::assertSent(function (Request $req): bool {
             $gen = $req['generationConfig'] ?? [];
 
-            return ($gen['thinkingConfig']['thinkingBudget'] ?? null) === 512
-                && ($gen['maxOutputTokens'] ?? null) === 1900;
+            return ($gen['thinkingConfig']['thinkingBudget'] ?? null) === 1024
+                && ($gen['maxOutputTokens'] ?? null) === 4096;
         });
     }
 
@@ -269,7 +269,7 @@ class AiAssistantUpgradeTest extends TestCase
             $gen = $req['generationConfig'] ?? [];
             $lastParts = $req['contents'][count($req['contents']) - 1]['parts'] ?? [];
 
-            return ($gen['thinkingConfig']['thinkingLevel'] ?? null) === 'low'
+            return ($gen['thinkingConfig']['thinkingLevel'] ?? null) === 'medium'
                 && ! isset($gen['thinkingConfig']['thinkingBudget'])
                 && ($lastParts[0]['functionResponse']['id'] ?? null) === 'call_99';
         });

@@ -38,6 +38,34 @@ class AssistantUpgradeTest extends TestCase
         }
     }
 
+    public function test_guard_lets_general_marketing_questions_through(): void
+    {
+        foreach (['Jelaskan teori STP dan positioning', 'Contoh copywriting AIDA yang bagus', 'Bagaimana strategi branding brand lokal agar dikenal?', 'Apa itu funnel TOFU MOFU BOFU?', 'Analisis kompetitor skincare pria di Indonesia', 'Brand values: Precision dan Simplicity, buatkan pilar konten'] as $q) {
+            $this->assertFalse(TopicGuard::isOffTopic($q), $q);
+        }
+    }
+
+    public function test_long_message_up_to_limit_is_accepted(): void
+    {
+        $user = $this->user(UserRole::Karyawan);
+        $long = 'Brand values Junso: Precision, Simplicity, dan Confidence untuk pria modern. '.str_repeat('Rutinitas skincare harus singkat dan jelas. ', 150);
+        $this->assertGreaterThan(5000, mb_strlen($long));
+
+        $this->actingAs($user)->postJson('/assistant/ask', ['message' => mb_substr($long, 0, 8000)])->assertOk();
+        $this->actingAs($user)->postJson('/assistant/ask', ['message' => str_repeat('a', 8001)])->assertUnprocessable();
+    }
+
+    public function test_marketing_knowledge_is_in_prompt_for_business_roles_only(): void
+    {
+        $prompt = new ReflectionMethod(GeminiAssistant::class, 'systemPrompt');
+        foreach ([UserRole::Owner, UserRole::Karyawan] as $role) {
+            $text = $prompt->invoke(app(GeminiAssistant::class), $this->user($role), '/', 'tes');
+            $this->assertStringContainsString('PENGETAHUAN MARKETING UMUM', $text, $role->value);
+        }
+        $admin = $prompt->invoke(app(GeminiAssistant::class), $this->user(UserRole::Administrator), '/', 'tes');
+        $this->assertStringNotContainsString('PENGETAHUAN MARKETING UMUM', $admin);
+    }
+
     public function test_off_topic_chat_is_refused_without_calling_ai(): void
     {
         $res = $this->actingAs($this->user(UserRole::Karyawan))

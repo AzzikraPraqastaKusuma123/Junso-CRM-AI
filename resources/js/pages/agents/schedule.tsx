@@ -178,7 +178,7 @@ export default function ScheduleAgent(props: Props) {
                 <PageHeader
                     context="Agen AI SOP"
                     title="Jadwal AI"
-                    description="Video, foto, carousel, atau teks. AI menonton video atau melihat foto, menulis caption khusus tiap platform, dan memilih tanggal serta jam tayang WIB dari data views Junso. Tim memeriksa dan menyetujui per platform, lalu mesin posting yang memposting. Pengumuman LIVE ke pengikut juga diatur di sini."
+                    description="Draf caption AI, jam tayang WIB, dan pengumuman LIVE per platform."
                 />
                 <AgentMenu active="/agen/jadwal" />
                 <AccessNotice />
@@ -195,7 +195,7 @@ export default function ScheduleAgent(props: Props) {
 
                 <SectionCard
                     title={`Rencana Jadwal AI (${plans.length})`}
-                    subtitle="Setiap platform disetujui sendiri. Video mengikuti aturan Content Planner: konten APPROVED, video ada, batas harian dan jarak antar jadwal. Foto, carousel, dan teks minimal 5 menit dari sekarang."
+                    subtitle="Persetujuan dilakukan per platform sesuai aturan jadwal dan jarak tayang."
                 >
                     {plans.length === 0 ? (
                         <p className="py-6 text-center text-[13px] text-text-muted">
@@ -842,7 +842,7 @@ function LiveSection({ lives, canEdit, liveStages, liveChannels }: Props) {
         <section id="live" className="scroll-mt-20" data-tour="schedule-live">
             <SectionCard
                 title={`Pengumuman LIVE (${lives.length})`}
-                subtitle="AI menulis draf untuk tiap tahap dan kanal begitu jadwal LIVE dibuat. Tim menyetujui sekali, lalu dikirim otomatis 3 jam sebelum, 30 menit sebelum, dan saat LIVE dimulai. Notifikasi push ke HP pengikut dikirim TikTok sendiri, tidak bisa lewat API."
+                subtitle="Draf pengumuman LIVE otomatis (3 jam, 30 menit, dan saat mulai) setelah disetujui tim."
             >
                 {lives.length === 0 ? (
                     <p className="py-6 text-center text-[13px] text-text-muted">Belum ada jadwal LIVE dalam 14 hari ke depan. Buat jadwal di menu LIVE.</p>

@@ -127,7 +127,7 @@ class AssistantTest extends TestCase
         $owner = $this->user(UserRole::Owner, 'owner@example.test');
 
         $this->actingAs($owner)->postJson('/assistant/ask', ['message' => ''])->assertUnprocessable();
-        $this->actingAs($owner)->postJson('/assistant/ask', ['message' => str_repeat('a', 501)])->assertUnprocessable();
+        $this->actingAs($owner)->postJson('/assistant/ask', ['message' => str_repeat('a', 8001)])->assertUnprocessable();
     }
 
     // ---- Katalog data -------------------------------------------------------
@@ -196,6 +196,32 @@ class AssistantTest extends TestCase
     private function geminiText(string $text): array
     {
         return ['candidates' => [['content' => ['role' => 'model', 'parts' => [['text' => $text]]], 'finishReason' => 'STOP']]];
+    }
+
+    public function test_gemini_tool_call_without_args_is_sent_back_as_object(): void
+    {
+        $this->seedData();
+        $this->enableGemini();
+
+        // Gemini mengirim "args": {} yang terbaca PHP sebagai [], dan wajib dikirim balik sebagai objek.
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push('{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"alat_tidak_ada","args":{}}}]}}]}')
+            ->push($this->geminiText('Selesai.')),
+        ]);
+
+        $res = $this->ask($this->user(UserRole::Owner, 'owner@example.test'), 'cek data');
+
+        $this->assertSame('Selesai.', $res['reply']);
+        $bodies = [];
+        Http::assertSent(function ($request) use (&$bodies): bool {
+            $bodies[] = $request->body();
+
+            return true;
+        });
+        $this->assertCount(2, $bodies);
+        $this->assertStringContainsString('"args":{}', $bodies[1]);
+        $this->assertStringNotContainsString('"args":[]', $bodies[1]);
+        $this->assertStringNotContainsString('"response":[]', $bodies[1]);
     }
 
     public function test_gemini_reads_data_through_tools_and_draws_chart(): void

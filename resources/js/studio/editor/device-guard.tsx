@@ -42,7 +42,7 @@ export default function DeviceGuard({ home = "/" }: { home?: string }) {
                 <div className="relative overflow-hidden px-6 pt-6 pb-5">
                     <span
                         aria-hidden
-                        className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-brand/15 blur-3xl"
+                        className="pointer-events-none absolute -top-12 right-0 h-40 w-40 rounded-full bg-brand/15 blur-3xl"
                     />
                     <div className="relative flex items-center gap-3">
                         <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.05] text-muted ring-1 ring-white/10">
@@ -59,10 +59,8 @@ export default function DeviceGuard({ home = "/" }: { home?: string }) {
                     >
                         Studio Editor AI hanya bisa di komputer
                     </h2>
-                    <p className="relative mt-1.5 text-sm leading-relaxed text-muted">
-                        Mengedit video butuh layar lebar, mouse, dan keyboard
-                        supaya timeline, potong klip, dan ekspor video berjalan
-                        lancar. Fitur ini tidak tersedia di HP.
+                    <p className="relative mt-1.5 text-[13px] leading-relaxed text-muted">
+                        Editing timeline dan ekspor video membutuhkan layar komputer serta mouse. Fitur ini hanya tersedia di desktop.
                     </p>
                 </div>
                 <div className="border-t border-white/[0.06] px-6 py-5">

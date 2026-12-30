@@ -680,7 +680,7 @@ export default function AdminTokensPage() {
                                 Token AI Hari Ini
                                 <InfoTip text="Jumlah token input + output asli yang dilaporkan langsung oleh API Gemini / OpenAI setiap kali fitur AI dipanggil. Ini angka asli, bukan perkiraan." />
                             </p>
-                            <p className="mt-1 text-2xl font-bold text-navy tabular-nums">
+                            <p className="mt-1 text-[19px] font-semibold text-navy tabular-nums sm:text-[20px]">
                                 {fmtNum(aiUsage.today.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
@@ -694,7 +694,7 @@ export default function AdminTokensPage() {
                             <p className="text-[11px] font-medium text-text-muted">
                                 Token AI ({data.period_days} Hari Terakhir)
                             </p>
-                            <p className="mt-1 text-2xl font-bold text-navy tabular-nums">
+                            <p className="mt-1 text-[19px] font-semibold text-navy tabular-nums sm:text-[20px]">
                                 {fmtNum(aiUsage.period.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
@@ -710,7 +710,7 @@ export default function AdminTokensPage() {
                             <p className="text-[11px] font-medium text-text-muted">
                                 Total Token Sepanjang Waktu
                             </p>
-                            <p className="mt-1 text-2xl font-bold text-text-primary tabular-nums">
+                            <p className="mt-1 text-[19px] font-semibold text-text-primary tabular-nums sm:text-[20px]">
                                 {fmtNum(aiUsage.all_time.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
@@ -723,7 +723,7 @@ export default function AdminTokensPage() {
                             <p className="text-[11px] font-medium text-text-muted">
                                 Rata-Rata Respon API ({data.period_days} Hari)
                             </p>
-                            <p className="mt-1 text-2xl font-bold text-text-primary tabular-nums">
+                            <p className="mt-1 text-[19px] font-semibold text-text-primary tabular-nums sm:text-[20px]">
                                 {aiUsage.period.avg_latency_ms > 0
                                     ? `${fmtNum(aiUsage.period.avg_latency_ms)} ms`
                                     : "–"}

@@ -244,7 +244,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
             >
                 <div className="px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Tepat Waktu</p>
-                    <p className="mt-1 text-[22px] leading-tight font-semibold text-emerald-700 tabular-nums">
+                    <p className="mt-1 text-[18px] leading-tight font-semibold text-emerald-700 tabular-nums sm:text-[19px]">
                         {onTimeCount}
                     </p>
                     <p className="mt-0.5 text-[11.5px] text-text-muted">
@@ -254,7 +254,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
                     <p className="text-[12px] text-text-muted">Terlambat</p>
                     <p
-                        className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${lateCount > 0 ? "text-rose-700" : "text-text-primary"}`}
+                        className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${lateCount > 0 ? "text-rose-700" : "text-text-primary"}`}
                     >
                         {lateCount}
                     </p>
@@ -265,7 +265,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 <div className="px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Perlu Review</p>
                     <p
-                        className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${team.pending.length > 0 ? "text-amber-700" : "text-text-primary"}`}
+                        className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${team.pending.length > 0 ? "text-amber-700" : "text-text-primary"}`}
                     >
                         {team.pending.length}
                     </p>
@@ -276,7 +276,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
                     <p className="text-[12px] text-text-muted">Pengajuan</p>
                     <p
-                        className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${team.requests.length > 0 ? "text-sky-700" : "text-text-primary"}`}
+                        className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${team.requests.length > 0 ? "text-sky-700" : "text-text-primary"}`}
                     >
                         {team.requests.length}
                     </p>
@@ -287,7 +287,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 <div className="col-span-2 px-4 py-3.5 sm:col-span-1">
                     <p className="text-[12px] text-text-muted">Belum Absen</p>
                     <p
-                        className={`mt-1 text-[22px] leading-tight font-semibold tabular-nums ${missingCount > 0 ? "text-amber-800" : "text-text-primary"}`}
+                        className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${missingCount > 0 ? "text-amber-800" : "text-text-primary"}`}
                     >
                         {missingCount}
                     </p>
@@ -475,7 +475,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
             <div className="grid items-start gap-4 lg:grid-cols-2">
                 <SectionCard
                     title={`Perlu review (${team.pending.length})`}
-                    subtitle="Foto yang perlu dicek, absen di tepi zona, lokasi palsu, dan Dinas Luar atau WFH. Jam absen sudah terkunci saat karyawan absen."
+                    subtitle="Tinjau foto, absen di tepi zona, lokasi palsu, serta Dinas Luar atau WFH."
                 >
                 {team.pending.length === 0 ? (
                     <p className="text-[13px] text-text-muted">
@@ -905,7 +905,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
 
             <SectionCard
                 title="Pola dan Analisis AI"
-                subtitle="Angka dihitung otomatis. AI hanya dipakai saat tombol ditekan, dan hanya menerima nama serta angka, tanpa foto dan lokasi."
+                subtitle="Dihitung otomatis; analisis AI hanya memproses nama dan angka saat tombol ditekan."
             >
                 <div className="grid gap-5 lg:grid-cols-2">
                     <div>

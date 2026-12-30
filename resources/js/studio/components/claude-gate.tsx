@@ -49,7 +49,7 @@ export default function ClaudeGate() {
                     />
                     <span
                         aria-hidden
-                        className="pointer-events-none absolute -top-24 -left-10 h-60 w-80 rounded-full bg-violet-500/20 blur-3xl"
+                        className="pointer-events-none absolute -top-12 left-0 h-44 w-56 rounded-full bg-violet-500/20 blur-3xl"
                     />
                     <div className="relative flex items-start justify-between gap-4">
                         <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-linear-to-br from-violet-400/30 to-violet-600/20 text-violet-200 shadow-[0_10px_30px_-10px_rgba(139,92,246,0.8)] ring-1 ring-violet-300/30">
@@ -65,10 +65,8 @@ export default function ClaudeGate() {
                     >
                         Sambungkan Claude dulu
                     </h2>
-                    <p className="relative mt-1.5 text-sm leading-relaxed text-white/65">
-                        Studio Editor AI bekerja bersama Claude untuk ide,
-                        skrip, dan menyusun video. Akun Anda belum tersambung,
-                        jadi Studio belum bisa dipakai.
+                    <p className="relative mt-1.5 text-[13px] leading-relaxed text-white/65">
+                        Sambungkan akun Claude Anda terlebih dahulu untuk membuka Studio Editor AI.
                     </p>
                     <div
                         className={`relative mt-4 flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] ${waiting ? "border-amber-400/25 bg-amber-400/[0.07] text-amber-100" : "border-white/10 bg-white/[0.03] text-white/75"}`}

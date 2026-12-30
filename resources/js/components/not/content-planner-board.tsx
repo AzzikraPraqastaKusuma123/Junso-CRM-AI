@@ -397,7 +397,7 @@ function ItemEditorModal({
                     ? "Ubah Jadwal & Brief Konten"
                     : "Buat Jadwal Konten Baru"
             }
-            subtitle="Kolom diselaraskan persis dengan Kalender Posting & Content Planner Excel."
+            subtitle="Selaras dengan struktur Kalender Posting dan Content Planner Excel."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
@@ -846,7 +846,7 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
     return (
         <ModalShell
             title="Impor Jadwal Konten dari Excel (.xlsx)"
-            subtitle="Langsung membaca sheet Kalender Posting & Content Planner seperti CALENDAR PLANNER FAHMI.xlsx."
+            subtitle="Membaca langsung sheet Kalender Posting dari file Excel (contoh: CALENDAR PLANNER FAHMI.xlsx)."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">

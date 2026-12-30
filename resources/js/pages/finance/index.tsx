@@ -415,7 +415,7 @@ export default function FinanceErpIndex() {
                             <span>Laba Bersih Riil</span>
                             <TrendingUp className="h-3.5 w-3.5" />
                         </div>
-                        <p className="tabular-nums mt-1 text-xl font-semibold sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-[18px] font-semibold sm:text-[20px]">
                             {formatRupiah(kpis.net_profit)}
                         </p>
                         <p className="mt-0.5 text-[11px] font-semibold text-white/90">

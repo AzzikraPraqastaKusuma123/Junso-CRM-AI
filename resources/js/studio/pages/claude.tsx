@@ -138,12 +138,8 @@ export default function ClaudePage({
         >
             <Head title="Sambungkan Claude" />
             <div className="max-w-3xl">
-                <p className="text-sm leading-relaxed text-muted">
-                    Claude Desktop atau claude.ai tersambung langsung ke Studio
-                    Editor. Anda cukup mengobrol dengan Claude untuk mencari ide
-                    dan menulis skrip, lalu Claude membuat proyek video di sini.
-                    Memakai langganan Claude Anda sendiri, tanpa API key dan
-                    tanpa biaya token di CRM.
+                <p className="text-[13px] leading-relaxed text-muted">
+                    Hubungkan Claude Desktop atau claude.ai ke Studio Editor memakai langganan Claude Anda sendiri (tanpa API key dan tanpa biaya token CRM).
                 </p>
 
                 {!publicReady ? (
@@ -330,10 +326,7 @@ export default function ClaudePage({
                         ))}
                     </ul>
                     <p className="mt-4 text-xs text-muted">
-                        Claude tidak bisa menayangkan atau mengunggah video,
-                        tidak bisa melihat HPP, dan tidak bisa membaca data
-                        pelanggan. Video tetap tayang lewat persetujuan di
-                        Upload Konten.
+                        Claude tidak bisa menayangkan video, melihat HPP, atau membaca data pelanggan. Penayangan tetap lewat persetujuan di Upload Konten.
                     </p>
                 </section>
             </div>

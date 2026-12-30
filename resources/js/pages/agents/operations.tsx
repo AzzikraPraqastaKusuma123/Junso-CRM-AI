@@ -116,7 +116,7 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
                 <PageHeader
                     context="Agen AI SOP"
                     title="Operasional dan Affiliate"
-                    description="Untuk Fikri, Elisya, dan Neneng. Satu akun kreator hanya dihitung sekali sebagai kontak pertama. Respons, form, dan follow-up dihitung terpisah."
+                    description="Pantau kontak kreator, respons, formulir affiliate, dan jadwal follow-up tim."
                     actions={
                         <>
                             <button type="button" className={btn.primary} onClick={() => setShowForm((v) => !v)} data-tour="ops-add">
@@ -218,7 +218,7 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
 
                 <SectionCard
                     title={`Kontak kreator (${contacts.length})`}
-                    subtitle="Form affiliate otomatis tersambung bila akun TikTok atau nomor WA-nya sama."
+                    subtitle="Otomatis terhubung ke form affiliate bila username TikTok atau WA sama."
                 >
                     {contacts.length === 0 ? (
                         <p className="py-6 text-center text-[13px] text-text-muted">Belum ada kontak tercatat.</p>
@@ -354,7 +354,7 @@ function ContactForm({ team, onDone }: { team: { id: number; name: string }[]; o
     });
 
     return (
-        <SectionCard title="Catat kontak pertama" subtitle="Bila akun ini sudah pernah dikontak, sistem menolak supaya tidak terhitung dua kali." >
+        <SectionCard title="Catat kontak pertama" subtitle="Akun yang sudah pernah dikontak otomatis ditolak agar tidak dobel." >
             <form
                 className="grid gap-3 sm:grid-cols-3"
                 data-tour="ops-form"

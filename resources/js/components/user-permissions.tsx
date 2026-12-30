@@ -65,7 +65,7 @@ export function AccessRequestsCard({
         <div id="akses" className="scroll-mt-20">
             <SectionCard
                 title="Permintaan Akses"
-                subtitle="Owner/Karyawan meminta izin ubah data. Setujui untuk langsung memberi izin, atau tolak dengan catatan."
+                subtitle="Tinjau permintaan akses ubah data dari Owner atau Karyawan."
                 action={
                     pending > 0 ? (
                         <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -183,7 +183,7 @@ export function PermissionMatrixCard({
     return (
         <SectionCard
             title="Izin Ubah Data"
-            subtitle="Semua peran bisa melihat data, tapi hanya akun yang dicentang yang boleh mengubah. Tanpa izin, pengguna akan diminta mengajukan akses."
+            subtitle="Atur akun yang diizinkan mengubah data; akun tanpa izin hanya bisa melihat."
         >
             <div className="overflow-x-auto">
                 <table className="w-full min-w-[680px] text-left text-xs">
@@ -303,7 +303,7 @@ export function PasswordHelpCard({
         <div id="lupa-sandi" className="scroll-mt-20">
             <SectionCard
                 title="Permintaan Lupa Kata Sandi"
-                subtitle="Dikirim dari halaman login. Klik Reset Sandi untuk membuat sandi baru, lalu beri tahu pengguna lewat WhatsApp/langsung."
+                subtitle="Permintaan dari halaman login. Klik Reset Sandi lalu sampaikan sandi baru ke pengguna."
                 action={
                     pending > 0 ? (
                         <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">

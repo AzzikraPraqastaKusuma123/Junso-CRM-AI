@@ -358,7 +358,7 @@ export function BlendedRoasPanel() {
                             <p className="text-[12px] font-medium text-text-muted">
                                 Total Belanja Iklan Gabungan
                             </p>
-                            <p className="mt-1.5 text-[20px] font-semibold text-text-primary tabular-nums sm:text-[22px]">
+                            <p className="mt-1 text-[18px] font-semibold text-text-primary tabular-nums sm:text-[19px]">
                                 {formatRupiah(summary.total_ad_spend)}
                             </p>
                             <p className="mt-1 text-[12px] text-text-muted tabular-nums">
@@ -370,7 +370,7 @@ export function BlendedRoasPanel() {
                             <p className="text-[12px] font-medium text-text-muted">
                                 Blended ROAS (MER)
                             </p>
-                            <p className="mt-1.5 text-[20px] font-semibold text-navy tabular-nums sm:text-[22px]">
+                            <p className="mt-1 text-[18px] font-semibold text-navy tabular-nums sm:text-[19px]">
                                 {summary.blended_roas.toFixed(2)}x
                             </p>
                             <p className="mt-1 text-[12px] text-text-muted tabular-nums">
@@ -395,7 +395,7 @@ export function BlendedRoasPanel() {
                                 Dana Cair Setelah Iklan
                             </p>
                             <p
-                                className={`mt-1.5 text-[20px] font-semibold tabular-nums sm:text-[22px] ${
+                                className={`mt-1 text-[18px] font-semibold tabular-nums sm:text-[19px] ${
                                     summary.net_after_ads >= 0
                                         ? "text-success"
                                         : "text-danger"

@@ -314,7 +314,7 @@ function Tile({ icon: Icon, tone, label, value, className = "" }: { icon: typeof
                 <Icon className={`h-4 w-4 ${tone}`} />
                 {label}
             </p>
-            <p className="mt-1 text-[24px] font-semibold tabular-nums text-text-primary">{nf.format(value)}</p>
+            <p className="mt-1 text-[19px] font-semibold tabular-nums text-text-primary sm:text-[20px]">{nf.format(value)}</p>
         </div>
     );
 }

@@ -854,7 +854,7 @@ export default function AiMarketingShow() {
 
                 <SectionCard
                     title="Alur tim"
-                    subtitle="Lima agent AI bekerja berurutan, lalu hasilnya masuk NOT. Klik agent yang sudah selesai untuk membaca hasilnya."
+                    subtitle="Klik tiap agent yang sudah selesai untuk melihat hasilnya."
                 >
                     <TeamTimeline
                         nodes={timeline}

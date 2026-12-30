@@ -58,6 +58,9 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
+            // Sesi database selalu UTC, sama dengan zona waktu aplikasi, supaya jam tidak bergeser
+            // bila server MySQL memakai zona waktu lain, misalnya WIB di komputer lokal.
+            'timezone' => env('DB_TIMEZONE', '+00:00'),
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
@@ -78,6 +81,9 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
+            // Sesi database selalu UTC, sama dengan zona waktu aplikasi, supaya jam tidak bergeser
+            // bila server MySQL memakai zona waktu lain, misalnya WIB di komputer lokal.
+            'timezone' => env('DB_TIMEZONE', '+00:00'),
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),

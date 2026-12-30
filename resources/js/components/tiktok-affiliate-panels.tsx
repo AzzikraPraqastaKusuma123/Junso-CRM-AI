@@ -1005,7 +1005,7 @@ export function SampleFulfillmentsPanel({
                     {items.map((item, idx) => (
                         <div
                             key={item.content_id || String(idx)}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle px-3 py-2.5 text-xs"
+                            className="flex flex-col gap-2 rounded-lg border border-border-subtle px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
                         >
                             <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">

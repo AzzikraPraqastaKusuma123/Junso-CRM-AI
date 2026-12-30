@@ -97,16 +97,17 @@
         background-color: var(--color-surface-muted);
         color: var(--color-text-primary);
         font-family: var(--font-sans);
+        font-size: 0.84375rem;
         line-height: 1.5;
         /* cv11: huruf "a" satu tingkat, ss03: angka lebih presisi untuk tabel dan KPI */
         font-feature-settings: "cv11", "ss03";
-        letter-spacing: -0.004em;
+        letter-spacing: -0.005em;
     }
 
     h1,
     h2,
     h3 {
-        letter-spacing: -0.018em;
+        letter-spacing: -0.02em;
     }
 
     :focus-visible {

@@ -306,7 +306,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
             {/* Ringkasan Tanggal Persis LIVE Terakhir dan Konten Terakhir */}
             {(data.latest_live || data.latest_content) && (
                 <div className="grid grid-cols-1 gap-px border-b border-border-subtle bg-border-subtle sm:grid-cols-2">
-                    <div className="bg-surface/90 px-4 py-2.5 text-xs">
+                    <div className="min-w-0 bg-surface/90 px-4 py-2.5 text-xs">
                         <p className="text-[10px] font-semibold tracking-wide text-text-muted uppercase">
                             LIVE Terakhir (TikTok)
                         </p>
@@ -344,7 +344,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                             </p>
                         )}
                     </div>
-                    <div className="bg-surface/90 px-4 py-2.5 text-xs">
+                    <div className="min-w-0 bg-surface/90 px-4 py-2.5 text-xs">
                         <p className="text-[10px] font-semibold tracking-wide text-text-muted uppercase">
                             Konten Terakhir Diunggah (TikTok)
                         </p>
@@ -550,7 +550,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
 
             <div className="grid gap-px border-t border-border-subtle bg-border-subtle md:grid-cols-2">
                 {/* Riwayat LIVE terbaru → story di halaman LIVE */}
-                <div className="bg-surface px-4 py-3">
+                <div className="min-w-0 bg-surface px-4 py-3">
                     <h3 className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-text-primary">
                         <Video className="h-3.5 w-3.5 text-rose-600" />
                         Riwayat LIVE terbaru
@@ -571,7 +571,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                 <li key={s.id}>
                                     <Link
                                         href={`/live?tab=history&session=${s.id}`}
-                                        className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-surface-muted"
+                                        className="flex flex-col gap-0.5 rounded-md px-1.5 py-1.5 text-xs hover:bg-surface-muted sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:py-1"
                                     >
                                         <span className="min-w-0 truncate">
                                             <b className="text-text-primary">
@@ -583,7 +583,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                                 {duration(s.minutes)}
                                             </span>
                                         </span>
-                                        <span className="shrink-0 text-text-secondary tabular-nums">
+                                        <span className="shrink-0 text-[11px] text-text-secondary tabular-nums sm:text-xs">
                                             {compact(s.views)} view ·{" "}
                                             {fmt(s.orders)} pesanan
                                         </span>
@@ -595,7 +595,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                 </div>
 
                 {/* Konten aktif ditonton 7 hari terakhir (menampilkan tanggal unggah asli) */}
-                <div className="bg-surface px-4 py-3">
+                <div className="min-w-0 bg-surface px-4 py-3">
                     <h3 className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-text-primary">
                         <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
                         Konten aktif ditonton 7 hari
@@ -681,18 +681,23 @@ const TONE: Record<string, string> = {
     info: "border-sky-100 bg-sky-50/60 text-sky-800",
 };
 
-export function BoldText({ text }: { text: string }) {
+export function BoldText({ text }: { text?: string | null }) {
     return (
         <>
-            {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-                part.startsWith("**") && part.endsWith("**") ? (
-                    <strong key={i} className="font-semibold text-text-primary">
-                        {part.slice(2, -2)}
-                    </strong>
-                ) : (
-                    <span key={i}>{part}</span>
-                ),
-            )}
+            {String(text ?? "")
+                .split(/(\*\*[^*]+\*\*)/g)
+                .map((part, i) =>
+                    part.startsWith("**") && part.endsWith("**") ? (
+                        <strong
+                            key={i}
+                            className="font-semibold text-text-primary"
+                        >
+                            {part.slice(2, -2)}
+                        </strong>
+                    ) : (
+                        <span key={i}>{part}</span>
+                    ),
+                )}
         </>
     );
 }
@@ -720,7 +725,18 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
             if (!res.ok) {
                 throw new Error(String(res.status));
             }
-            setData((await res.json()) as InsightData);
+            const payload = (await res.json()) as Partial<InsightData> | null;
+            if (!payload || typeof payload.summary !== "string") {
+                throw new Error("invalid-insight-payload");
+            }
+            setData({
+                summary: payload.summary,
+                highlights: Array.isArray(payload.highlights)
+                    ? payload.highlights
+                    : [],
+                engine: payload.engine === "gemini" ? "gemini" : "rules",
+                generated_at: payload.generated_at ?? "",
+            });
         } catch {
             setFailed(true);
         } finally {
@@ -777,7 +793,7 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
                     <div
                         className={`max-w-[72ch] space-y-2 text-[13px] leading-relaxed text-text-secondary ${compact ? "line-clamp-4 sm:line-clamp-none" : ""}`}
                     >
-                        {data.summary
+                        {(data.summary ?? "")
                             .split(/\n{2,}/)
                             .map((p) => p.trim())
                             .filter(Boolean)
@@ -787,7 +803,8 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
                                 </p>
                             ))}
                     </div>
-                    {data.highlights.length > 0 && (
+                    {Array.isArray(data.highlights) &&
+                        data.highlights.length > 0 && (
                         <div
                             className={`mt-3 grid gap-2 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4"}`}
                         >

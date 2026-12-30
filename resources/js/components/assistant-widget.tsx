@@ -95,6 +95,8 @@ type Message =
     | { id: string; role: "error"; text: string };
 
 const MAX_ATTACHMENTS = 5;
+/** Batas panjang pesan, sama dengan batas di server. */
+const MAX_MESSAGE = 8000;
 const ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt";
 
 type Stored = { messages: Message[]; context: Record<string, unknown> };
@@ -450,7 +452,7 @@ export function AssistantWidget({
                         (m.role === "user"
                             ? m.text
                             : (m as AssistantReply).reply) || "(kosong)"
-                    ).slice(0, 4000),
+                    ).slice(0, MAX_MESSAGE),
                 })),
         [messages],
     );
@@ -1575,7 +1577,7 @@ export function AssistantWidget({
                                 <VoiceInputButton
                                     disabled={busy}
                                     onText={(text) => {
-                                        setInput(text.slice(0, 500));
+                                        setInput(text.slice(0, MAX_MESSAGE));
                                         inputRef.current?.focus();
                                     }}
                                 />
@@ -1583,11 +1585,11 @@ export function AssistantWidget({
                                     ref={inputRef}
                                     value={input}
                                     rows={1}
-                                    maxLength={500}
+                                    maxLength={MAX_MESSAGE}
                                     onChange={(e) => {
                                         setInput(e.target.value);
                                         e.target.style.height = "auto";
-                                        e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+                                        e.target.style.height = `${Math.min(e.target.scrollHeight, 240)}px`;
                                     }}
                                     onKeyDown={(e) => {
                                         if (
@@ -1621,6 +1623,14 @@ export function AssistantWidget({
                                 Enter kirim · Shift + Enter baris baru · Ctrl +
                                 J buka/tutup
                             </p>
+                            {input.length > 1000 && (
+                                <p
+                                    className={`mt-1 text-center text-[11px] ${input.length >= MAX_MESSAGE ? "font-semibold text-red-600" : "text-text-muted"}`}
+                                >
+                                    {input.length.toLocaleString("id-ID")} dari{" "}
+                                    {MAX_MESSAGE.toLocaleString("id-ID")} huruf
+                                </p>
+                            )}
                         </div>
                     </form>
                 </div>

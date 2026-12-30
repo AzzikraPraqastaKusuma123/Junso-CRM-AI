@@ -49,7 +49,7 @@ export default function KnowledgeIndex({ entries, categories }: Props) {
                 <PageHeader
                     context="AI dan Bot"
                     title="Pusat Pengetahuan"
-                    description="Tulis info toko sekali, lalu Chat Website, bot grup WA, dan AI asisten memakainya. Isi publik boleh dibaca pelanggan, isi internal hanya untuk tim."
+                    description="Sumber pengetahuan bersama untuk Chat Website, Bot Grup WA, dan Asisten AI."
                     actions={
                         <button
                             type="button"
@@ -76,7 +76,7 @@ export default function KnowledgeIndex({ entries, categories }: Props) {
 
                 <SectionCard
                     title={`Daftar pengetahuan (${entries.length})`}
-                    subtitle="Contoh isi: jam operasional, ongkir dan lama kirim, cara retur, cara daftar Skin Club, SOP balas komplain."
+                    subtitle="Misalnya jam operasional, ongkir, retur, Skin Club, atau SOP komplain."
                     action={
                         <label className="relative block w-full sm:w-auto" data-tour="knowledge-search">
                             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-text-muted" />

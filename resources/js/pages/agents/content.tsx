@@ -57,7 +57,7 @@ export default function ContentAgent({ filters, platforms, canApprove, team, pro
                 <PageHeader
                     context="Agen AI SOP"
                     title="Asisten Konten"
-                    description="Untuk Fahmi, Fikri, Carlos, dan Neneng. Agen membuat draf brief, ide, dan rundown. Draf disetujui, dijadwalkan, lalu ditandai tayang oleh tim. Konten Wave selalu tanpa produk."
+                    description="Buat draf brief, ide, dan rundown konten; disetujui dan dijadwalkan oleh tim."
                 />
                 <AgentMenu active="/agen/konten" />
                 <AccessNotice />
@@ -71,7 +71,7 @@ export default function ContentAgent({ filters, platforms, canApprove, team, pro
                     ))}
                 </div>
 
-                <SectionCard title={`Daftar konten (${briefs.length})`} subtitle="Status hanya maju satu langkah. Draf yang sudah disetujui tidak bisa diubah diam-diam.">
+                <SectionCard title={`Daftar konten (${briefs.length})`} subtitle="Status maju satu langkah; draf yang sudah disetujui terkunci.">
                     {briefs.length === 0 ? (
                         <p className="py-6 text-center text-[13px] text-text-muted">Belum ada draf. Buat dari kotak di atas.</p>
                     ) : (
@@ -140,7 +140,7 @@ function Generator({ platforms, products, team }: { platforms: Record<string, st
         form.setData("sku_ids", form.data.sku_ids.includes(id) ? form.data.sku_ids.filter((x) => x !== id) : [...form.data.sku_ids, id].slice(0, 5));
 
     return (
-        <SectionCard title="Buat draf baru" subtitle="Isi topik, pilih jenis, lalu minta agen. Hasilnya bisa diedit sebelum disimpan sebagai draf.">
+        <SectionCard title="Buat draf baru" subtitle="Isi topik dan jenis konten untuk membuat draf yang bisa diedit sebelum disimpan.">
             <div className="grid gap-3 sm:grid-cols-4" data-tour="content-form">
                 <div>
                     <label className={label}>Jenis</label>

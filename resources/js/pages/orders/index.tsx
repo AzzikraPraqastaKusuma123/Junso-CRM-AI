@@ -1137,7 +1137,7 @@ function ManualOrderModal({
     return (
         <SidePanel
             title="Catat Pesanan Toko / Event Acara"
-            description="Catat penjualan offline di Event/Acara, Shopee, TikTok Shop, atau Website agar stok gudang dan omzet langsung terhitung otomatis."
+            description="Catat pesanan Event/Acara, Shopee, TikTok Shop, atau Website agar stok dan omzet otomatis terhitung."
             onClose={onClose}
         >
             <div className="space-y-4">
@@ -1592,7 +1592,7 @@ function ImportMarketplaceCsvModal({
     return (
         <SidePanel
             title="Impor Pesanan Shopee, TikTok, atau Excel"
-            description="Mendukung file Excel/CSV ekspor Shopee Seller Centre, TikTok Shop Seller Center, dan Faktur Penjualan Excel (.xlsx multi-sheet)."
+            description="Mendukung ekspor Excel/CSV dari Shopee, TikTok Shop, dan Faktur Penjualan (.xlsx)."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">

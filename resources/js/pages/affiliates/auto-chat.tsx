@@ -663,7 +663,7 @@ export default function AffiliateAutoChatPage({
                 {/* Page Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <h1 className="text-[22px] font-semibold tracking-tight text-text-primary sm:text-[26px]">
+                        <h1 className="text-[18px] font-semibold tracking-tight text-text-primary sm:text-[21px]">
                             Auto-Chat dan AI Inbox Kreator
                         </h1>
                     </div>
@@ -789,7 +789,7 @@ export default function AffiliateAutoChatPage({
                         <p className="text-[12px] font-medium text-text-muted">
                             Terkirim Hari Ini
                         </p>
-                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
+                        <p className="mt-1 text-[18px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[20px]">
                             {data.stats.sent_today}
                             <span className="mt-0.5 block text-xs font-normal text-text-muted sm:mt-0 sm:ml-1 sm:inline">
                                 / {data.stats.daily_limit} batas harian
@@ -801,7 +801,7 @@ export default function AffiliateAutoChatPage({
                         <p className="text-[12px] font-medium text-text-muted">
                             Antrean Menunggu
                         </p>
-                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
+                        <p className="mt-1 text-[18px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[20px]">
                             {data.stats.queued}
                             <span className="mt-0.5 block text-xs font-normal text-text-muted sm:mt-0 sm:ml-1.5 sm:inline">
                                 ({data.stats.replied_total} dibalas)
@@ -813,7 +813,7 @@ export default function AffiliateAutoChatPage({
                         <p className="text-[12px] font-medium text-text-muted">
                             Draf AI dan Eskalasi
                         </p>
-                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[24px]">
+                        <p className="mt-1 text-[18px] font-semibold tracking-tight text-text-primary tabular-nums sm:text-[20px]">
                             {data.stats.draft_ready}
                             <span className="mt-0.5 block text-xs font-normal text-[#B42318] sm:mt-0 sm:ml-1.5 sm:inline">
                                 · {data.stats.needs_admin} perlu admin

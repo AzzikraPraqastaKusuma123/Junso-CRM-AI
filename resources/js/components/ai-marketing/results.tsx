@@ -702,7 +702,7 @@ export function TaraResult({ step }: { step: Step }) {
             <div className="flex flex-wrap items-center gap-4 rounded-[10px] border border-border-subtle p-4">
                 <div className="text-center">
                     <p
-                        className={`text-4xl font-bold tabular-nums ${passed ? "text-emerald-600" : "text-amber-600"}`}
+                        className={`text-[26px] font-semibold tabular-nums ${passed ? "text-emerald-600" : "text-amber-600"}`}
                     >
                         {score}
                     </p>

@@ -130,6 +130,13 @@ function instantOf(w: When, offset: number): Date | null {
     return new Date(Date.UTC(y, mo - 1, d, Number(w.hour) - offset, Number(w.minute)));
 }
 
+/** Jam dari isian tersimpan yang sudah lewat diganti satu jam dari sekarang, supaya tidak langsung ditolak. */
+function notPast(w: When | undefined, offset: number): When | undefined {
+    if (!w) return w;
+    const inst = instantOf(w, offset);
+    return inst && inst.getTime() >= Date.now() + 5 * 60_000 ? w : whenFromNow(60, offset);
+}
+
 /** Format yang dikirim ke server: Y-m-d H:i dalam WIB. */
 function wibString(instant: Date): string {
     const t = new Date(instant.getTime() + 7 * 3_600_000);
@@ -417,9 +424,11 @@ export function UploadComposer({
     const [mode, setMode] = useState<Mode>(!approver ? "schedule" : prefill ? "schedule" : (saved?.mode ?? "now"));
     const [zone, setZone] = useState<Zone>(saved?.zone ?? "WIB");
     const zoneInfo = ZONES.find((z) => z.key === zone) ?? ZONES[0];
-    const [when, setWhen] = useState<When>(() => (prefill ? whenForDate(prefill) : (saved?.when ?? whenFromNow(60, 7))));
+    const [when, setWhen] = useState<When>(() => (prefill ? whenForDate(prefill) : (notPast(saved?.when, zoneInfo.offset) ?? whenFromNow(60, zoneInfo.offset))));
     const [perPlatform, setPerPlatform] = useState(saved?.perPlatform ?? false);
-    const [times, setTimes] = useState<Partial<Record<PlatformKey, When>>>(saved?.times ?? {});
+    const [times, setTimes] = useState<Partial<Record<PlatformKey, When>>>(() =>
+        Object.fromEntries(Object.entries(saved?.times ?? {}).map(([k, w]) => [k, notPast(w, zoneInfo.offset)])) as Partial<Record<PlatformKey, When>>,
+    );
     const [tiktok, setTiktok] = useState<TikTokSettings>({ privacy_level: "", allow_comment: true, allow_duet: false, allow_stitch: false, brand_organic: false, brand_content: false, consent: false });
     const [privacyOptions, setPrivacyOptions] = useState<string[] | null>(null);
     const [tiktokMax, setTiktokMax] = useState<number | null>(null);
@@ -1044,7 +1053,11 @@ export function UploadComposer({
                                                     <CheckCircle2 className="h-3.5 w-3.5" />
                                                     Tersambung
                                                 </span>
-                                                {q && <span className="text-[11px] text-text-muted">Sisa {Math.max(0, q.limit - q.used)} hari ini</span>}
+                                                {q && q.limit - q.used <= 5 && (
+                                                    <span className="text-[11px] text-amber-700" title="Posting tetap gratis. Ini batas jumlah posting per 24 jam dari platform.">
+                                                        Sisa {Math.max(0, q.limit - q.used)} posting, batas {k === "tiktok" ? "TikTok" : "Meta"}
+                                                    </span>
+                                                )}
                                             </span>
                                         ) : connectLinks?.[k] ? (
                                             <a href={connectLinks[k]} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[12px] font-medium text-navy hover:bg-surface-muted">
