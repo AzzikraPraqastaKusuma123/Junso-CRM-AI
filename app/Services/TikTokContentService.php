@@ -391,6 +391,31 @@ class TikTokContentService
     }
 
     /** Akun sudah tersambung dengan izin kirim ke draf TikTok. */
+    /**
+     * Sampul terbaru satu video akun sendiri. Tautan sampul dari TikTok kedaluwarsa setelah beberapa hari,
+     * jadi Analisis Link meminta yang baru lewat endpoint baca /video/query/.
+     *
+     * @return array{cover: ?string, caption: ?string}|null
+     */
+    public function freshVideo(string $videoId): ?array
+    {
+        if (! $this->isConfigured() || ! $this->isConnected() || ! ctype_digit($videoId)) {
+            return null;
+        }
+
+        $data = $this->post('/video/query/', ['fields' => 'id,cover_image_url,title,video_description'], [
+            'filters' => ['video_ids' => [$videoId]],
+        ]);
+        $video = collect((array) ($data['videos'] ?? []))->first(fn ($v): bool => is_array($v) && (string) ($v['id'] ?? '') === $videoId);
+        if (! is_array($video)) {
+            return null;
+        }
+        $cover = trim((string) ($video['cover_image_url'] ?? ''));
+        $caption = trim((string) (($video['video_description'] ?? '') ?: ($video['title'] ?? '')));
+
+        return ['cover' => $cover !== '' ? $cover : null, 'caption' => $caption !== '' ? $caption : null];
+    }
+
     public function canUploadDraft(): bool
     {
         return $this->isConnected()

@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
             __DIR__.'/../routes/studio.php',
             // Absensi kehadiran karyawan dengan zona GPS dan foto AI.
             __DIR__.'/../routes/attendance.php',
+            // Analisis Link konten video di AI Marketing.
+            __DIR__.'/../routes/content-analysis.php',
         ],
         commands: __DIR__.'/../routes/console.php',
         health: '/up',

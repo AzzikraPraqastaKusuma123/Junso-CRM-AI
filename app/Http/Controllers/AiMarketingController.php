@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AiMarketing\AgentRoster;
 use App\Services\AiMarketing\AiMarketingAccess;
 use App\Services\AiMarketing\AiMarketingConfig;
+use App\Services\AiMarketing\ContentLinkAnalyzer;
 use App\Services\AiMarketing\ContextBuilder;
 use App\Services\AiMarketing\DemoJob;
 use App\Services\AiMarketing\JobPresenter;
@@ -132,6 +133,7 @@ class AiMarketingController extends Controller
             })->values() : null,
             'settings' => AiMarketingAccess::canManageSettings($user) ? $settings : null,
             'preselect' => AgentRoster::isAgent($request->query('agent')) ? $request->query('agent') : null,
+            'linkAnalysis' => fn (): array => ContentLinkAnalysisController::pageProps($user, app(ContentLinkAnalyzer::class)),
         ]);
     }
 
@@ -186,7 +188,8 @@ class AiMarketingController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        abort_unless(AiMarketingAccess::canRun($user), 403);
+        // Rekaman layar untuk Analisis Link boleh diunggah semua akun yang membuka AI Marketing.
+        abort_unless(AiMarketingAccess::canRun($user) || $request->routeIs('ai-marketing.link-analysis.chunk'), 403);
 
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],

@@ -29,6 +29,33 @@ export type Release = {
 
 export const RELEASES: Release[] = [
     {
+        version: "2026.12.29",
+        date: "29 Desember 2026",
+        title: "Analisis Link konten video di AI Marketing",
+        summary:
+            "Tempel link video dari TikTok, Instagram, Facebook, YouTube, Shopee Video, atau Threads. AI membedah hook, alur, CTA, dan alasan performanya, lalu memberi 3 saran dan ide versi baru.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Tab Analisis Link",
+                body: "Semua akun bisa memakainya. Buka AI Marketing lalu pilih tab Analisis Link. Tempel sampai 5 link sekaligus. Konten Junso dibandingkan dengan rata-rata akun selama 90 hari. AI menonton video penuh untuk YouTube publik, konten Instagram dan Facebook milik Junso, dan rekaman layar yang dipasang. Konten TikTok dan Shopee Junso dibaca dari sampul, caption, dan angka. Konten akun lain juga bisa dianalisis: TikTok dibaca dari halaman publik lengkap dengan angka, komentar, dan video penuh. Instagram akun bisnis atau kreator dibaca lewat akun Instagram Junso. YouTube memakai kunci YouTube Data API di Setelan API untuk angka dan komentar. Facebook, Threads, dan Shopee dibaca dari sampul dan caption. Bila halaman tidak terbaca, AI meminta rekaman layar.",
+                href: "/ai-marketing?tab=link",
+            },
+            {
+                tag: "Baru",
+                title: "Konten terbaik dan terlemah minggu ini",
+                body: "Tiga konten Junso dengan views tertinggi dan tiga terendah tampil dengan tombol Analisis. AI hanya berjalan saat tombol ditekan, dengan jatah 30 analisis per orang per hari.",
+                href: "/ai-marketing?tab=link",
+            },
+            {
+                tag: "Baru",
+                title: "Buat versi baru dari analisis",
+                body: "Dari hasil analisis, tekan Buat versi baru supaya brief Tim AI terbuka dengan catatan kekuatan konten, hook, dan ide versi baru yang sudah terisi.",
+                href: "/ai-marketing?tab=link",
+            },
+        ],
+    },
+    {
         version: "2026.12.28",
         date: "28 Desember 2026",
         title: "Absensi karyawan dengan zona kantor dan skor bukti foto",

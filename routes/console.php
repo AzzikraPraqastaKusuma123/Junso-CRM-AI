@@ -427,6 +427,8 @@ Schedule::command('crm:sync-shopee-media')
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 // Tim AI Marketing tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
+// Analisis Link konten video tetap berjalan walau halamannya ditutup.
+Schedule::command('crm:content-link-analyze')->everyMinute()->withoutOverlapping(5);
 
 // Pemantauan otomatis stok habis/menipis & status koneksi semua API.
 Artisan::command('crm:check-stock-alerts {--push : Kirim push notifikasi HP untuk stok yang baru menipis/habis}', function (StockAlertService $stockAlerts): void {

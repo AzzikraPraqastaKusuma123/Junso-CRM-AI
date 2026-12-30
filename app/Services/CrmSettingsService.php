@@ -63,6 +63,8 @@ class CrmSettingsService
         'ai_heavy_model' => ['services.ai.heavy_model', 'string'],
         // Batas token AI asisten per orang per hari, 0 berarti tanpa batas.
         'ai_user_daily_token_limit' => ['services.ai.user_daily_token_limit', 'int'],
+        // YouTube Data API untuk angka dan komentar video YouTube di Analisis Link.
+        'youtube_api_key' => ['services.youtube.api_key', 'string'],
         'auto_sync_stock' => ['services.omnichannel.auto_sync_stock', 'bool'],
         'assistant_name' => ['services.assistant.name', 'string'],
         'assistant_avatar_path' => ['services.assistant.avatar_path', 'string'],
@@ -171,6 +173,7 @@ class CrmSettingsService
         'meta_capi_access_token',
         'threads_app_secret',
         'ai_api_key',
+        'youtube_api_key',
         'alert_telegram_bot_token',
         'wa_group_token',
         'wa_group_webhook_secret',

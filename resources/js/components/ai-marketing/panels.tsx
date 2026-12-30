@@ -233,6 +233,7 @@ export function BriefPanel({
     platforms,
     initialTarget,
     initialMode = "ide",
+    initialNotes = "",
     canDemo,
     usage,
     aiReady,
@@ -249,6 +250,7 @@ export function BriefPanel({
     platforms: Record<string, string>;
     initialTarget: AgentKey;
     initialMode?: "ide" | "video";
+    initialNotes?: string;
     canDemo: boolean;
     usage: { today: number; limit: number };
     aiReady: boolean;
@@ -280,7 +282,7 @@ export function BriefPanel({
         goal: "penjualan",
         platform: "tiktok",
         content_count: initialMode === "video" ? 1 : 2,
-        notes: "",
+        notes: initialNotes.slice(0, 1000),
         mode: initialMode as string,
         kpi: { ...EMPTY_KPI },
         video: null as File | null,

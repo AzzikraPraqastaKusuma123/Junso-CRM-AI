@@ -30,6 +30,8 @@ import type {
     RecipientOption,
     TeamSettings,
 } from "@/components/ai-marketing/panels";
+import { LinkAnalysisPanel } from "@/components/ai-marketing/link-analysis";
+import type { LinkAnalysisData } from "@/components/ai-marketing/link-analysis";
 import {
     AgentAvatar,
     Callout,
@@ -82,6 +84,7 @@ type PageProps = SharedProps & {
     productFacts: ProductFact[] | null;
     settings: TeamSettings | null;
     preselect: AgentKey | null;
+    linkAnalysis: LinkAnalysisData;
 };
 
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
@@ -339,11 +342,19 @@ export default function AiMarketingIndex() {
         productFacts,
         settings,
         preselect,
+        linkAnalysis,
     } = usePage<PageProps>().props;
     const [briefTarget, setBriefTarget] = useState<AgentKey | null>(
         access.run ? preselect : null,
     );
     const [briefMode, setBriefMode] = useState<"ide" | "video">("ide");
+    const [briefNotes, setBriefNotes] = useState("");
+    const [view, setView] = useState<"tim" | "link">(() =>
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("tab") === "link"
+            ? "link"
+            : "tim",
+    );
     const [showBrand, setShowBrand] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const hasRunning = jobs.some((j) => j.status === "running");
@@ -371,8 +382,36 @@ export default function AiMarketingIndex() {
             return;
         }
         setBriefMode(mode);
+        setBriefNotes("");
         setBriefTarget(target);
     };
+
+    // Dari Analisis Link: buka brief dengan catatan hasil analisis.
+    const startFromAnalysis = (notes: string) => {
+        if (!access.run) {
+            requestAccess("ai_marketing.run");
+
+            return;
+        }
+        setBriefMode("ide");
+        setBriefNotes(notes);
+        setBriefTarget("ari");
+    };
+
+    const changeView = (next: "tim" | "link") => {
+        setView(next);
+        const url = new URL(window.location.href);
+        if (next === "link") {
+            url.searchParams.set("tab", "link");
+        } else {
+            url.searchParams.delete("tab");
+        }
+        window.history.replaceState(window.history.state, "", url.toString());
+    };
+
+    const linkPending = linkAnalysis.items.filter(
+        (i) => i.status === "antre" || i.status === "proses",
+    ).length;
 
     const changeFilter = (key: FilterKey) =>
         router.get("/ai-marketing", key === "semua" ? {} : { status: key }, {
@@ -464,7 +503,7 @@ export default function AiMarketingIndex() {
                     </Callout>
                 ) : null}
 
-                {!access.run ? (
+                {!access.run && view === "tim" ? (
                     <Callout
                         tone="info"
                         icon={<KeyRound className="h-4 w-4" />}
@@ -548,6 +587,29 @@ export default function AiMarketingIndex() {
                     </Callout>
                 ) : null}
 
+                <Tabs
+                    label="Bagian AI Marketing"
+                    value={view}
+                    onChange={changeView}
+                    tabs={[
+                        { key: "tim", label: "Tim AI", count: counts.semua },
+                        {
+                            key: "link",
+                            label: "Analisis Link",
+                            ...(linkPending > 0 ? { count: linkPending } : {}),
+                        },
+                    ]}
+                />
+
+                {view === "link" ? (
+                    <LinkAnalysisPanel
+                        data={linkAnalysis}
+                        aiReady={aiReady}
+                        maxDirectUploadBytes={maxDirectUploadBytes}
+                        onCreateVersion={startFromAnalysis}
+                    />
+                ) : (
+                <>
                 <HowItWorks open={counts.semua === 0} />
 
                 <div className="grid grid-cols-1 items-start gap-3.5 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -773,6 +835,8 @@ export default function AiMarketingIndex() {
                         </li>
                     </ol>
                 </SectionCard>
+                </>
+                )}
             </div>
 
             {briefTarget ? (
@@ -784,6 +848,7 @@ export default function AiMarketingIndex() {
                     platforms={platforms}
                     initialTarget={briefTarget}
                     initialMode={briefMode}
+                    initialNotes={briefNotes}
                     canDemo={access.demo}
                     usage={usage}
                     aiReady={aiReady}

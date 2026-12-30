@@ -70,6 +70,7 @@ type SettingsProps = SharedProps & {
         ai_daily_token_limit?: number;
         ai_heavy_model?: string;
         ai_user_daily_token_limit?: number;
+        youtube_api_key: string;
         ai_monthly_token_limit?: number;
         auto_sync_stock: boolean;
         assistant_name: string;
@@ -195,6 +196,7 @@ type SecretKey =
     | "tiktok_ads_access_token"
     | "accurate_client_secret"
     | "ai_api_key"
+    | "youtube_api_key"
     | "alert_telegram_bot_token";
 
 export default function SettingsIndex() {
@@ -1373,6 +1375,10 @@ export default function SettingsIndex() {
                                                 : "Kunci API Gemini"
                                         }
                                         {...secretProps("ai_api_key")}
+                                    />
+                                    <SecretInput
+                                        label="Kunci YouTube Data API untuk Analisis Link"
+                                        {...secretProps("youtube_api_key")}
                                     />
                                 </div>
 
