@@ -347,6 +347,7 @@ export function TikTokCreatorInbox({
     useEffect(() => {
         let alive = true;
         fetch("/affiliates/auto-chat/inbox-states", {
+            credentials: "same-origin",
             headers: { Accept: "application/json" },
         })
             .then((r) => (r.ok ? r.json() : null))
@@ -507,7 +508,7 @@ export function TikTokCreatorInbox({
             )}
 
             {/* Container Utama Inbox: tinggi terukur dan scroll independen di desktop maupun mobile */}
-            <div className="grid h-[min(76dvh,660px)] min-h-[280px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:h-[min(74vh,680px)] lg:min-h-[540px] lg:grid-cols-12">
+            <div className="grid h-[min(76dvh,660px)] min-h-[240px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:h-[min(74dvh,680px)] lg:min-h-[540px] lg:grid-cols-12">
                 {/* KOLOM KIRI: DAFTAR PERCAKAPAN KREATOR */}
                 <aside
                     className={`min-h-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
@@ -1432,25 +1433,26 @@ export function TikTokCreatorInbox({
                 <div
                     role="dialog"
                     aria-modal="true"
+                    aria-label="Pratinjau foto chat"
                     onClick={() => setZoomImageUrl(null)}
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
                 >
                     <div
-                        className="relative max-h-[90vh] max-w-3xl"
+                        className="relative max-h-[90dvh] max-w-3xl"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button
                             type="button"
                             onClick={() => setZoomImageUrl(null)}
                             aria-label="Tutup foto"
-                            className="absolute -top-3 -right-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-text-primary shadow-md hover:bg-surface-muted"
+                            className="absolute top-2 right-2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-text-primary shadow-md hover:bg-white sm:h-9 sm:w-9"
                         >
                             <X className="h-4 w-4" />
                         </button>
                         <img
                             src={zoomImageUrl}
                             alt="Lampiran foto penuh"
-                            className="max-h-[85vh] max-w-full rounded-lg object-contain bg-black"
+                            className="max-h-[85dvh] max-w-full rounded-lg bg-black object-contain"
                         />
                     </div>
                 </div>

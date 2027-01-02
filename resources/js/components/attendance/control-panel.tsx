@@ -21,6 +21,7 @@ import {
 import type { ControlData } from "@/components/attendance/types";
 import { ZoneMap } from "@/components/attendance/zone-map";
 import { field, label } from "@/components/agents/agent-shell";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { SectionCard, btn } from "@/components/ui";
 import { GeoError, readLocation } from "@/lib/attendance-geo";
 import { csrfHeaders } from "@/lib/instant-chat";
@@ -584,6 +585,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
     );
     const [excelTo, setExcelTo] = useState(control.excel_period?.to ?? "");
     const [excelUserId, setExcelUserId] = useState("");
+    const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
     const settings = useForm({ ...control.settings });
     const holiday = useForm({ holiday_date: "", name: "" });
     const manual = useForm({
@@ -728,15 +730,20 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                         type="button"
                                         className={btn.danger}
                                         aria-label={`Hapus ${l.name}`}
-                                        onClick={() =>
-                                            window.confirm(
-                                                `Hapus lokasi ${l.name}? Catatan absen lama tetap tersimpan.`,
-                                            ) &&
+                                        onClick={async () => {
+                                            const ok = await askConfirm({
+                                                title: `Hapus lokasi ${l.name}?`,
+                                                message:
+                                                    "Catatan absen lama tetap tersimpan dan tidak ikut terhapus.",
+                                                confirmLabel: "Hapus lokasi",
+                                                danger: true,
+                                            });
+                                            if (!ok) return;
                                             router.delete(
                                                 `/absensi/kontrol/lokasi/${l.id}`,
                                                 { preserveScroll: true },
-                                            )
-                                        }
+                                            );
+                                        }}
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </button>
@@ -1017,8 +1024,8 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     title="Verifikasi foto AI"
                     subtitle={
                         control.ai_available
-                            ? "Memakai kunci Google Gemini di Setelan API, satu panggilan hemat per absen masuk."
-                            : "Kunci Google Gemini belum diisi di Setelan API. Selama belum diisi, foto masuk antrean review manual."
+                            ? "Memakai Google Gemini dari pengaturan Administrator, satu pemeriksaan hemat per absen masuk."
+                            : "Kunci Google Gemini belum diaktifkan Administrator. Selama belum aktif, foto masuk antrean review manual."
                     }
                 >
                     <div className="grid gap-3 lg:grid-cols-2">
@@ -1104,11 +1111,22 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                 banyak 3 kali, lalu foto berikutnya dicek Owner.
                             </p>
                         </div>
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5">
+                            <p className="text-[13.5px] font-medium text-text-primary">
+                                Absen pulang wajib foto, jam berapa pun
+                            </p>
+                            <p className="text-[12px] leading-relaxed text-text-muted">
+                                Pulang cepat, tepat waktu, atau lembur tetap
+                                harus selfie. Owner diberi tahu bila pulang
+                                lewat 15 menit dari jam pulang, dan bila belum
+                                absen pulang 1 jam setelah jam pulang.
+                            </p>
+                        </div>
                         <Toggle
-                            checked={s.checkout_photo}
-                            onChange={(v) => set("checkout_photo", v)}
-                            title="Wajib foto saat absen pulang"
-                            hint="Foto pulang tidak dicek AI supaya hemat token."
+                            checked={s.checkout_ai ?? true}
+                            onChange={(v) => set("checkout_ai", v)}
+                            title="Cek foto pulang dengan AI"
+                            hint="Wajah, orang yang sama, dan tulisan kantor dicek seperti foto masuk. Absen pulang tidak ditolak, foto yang tidak sesuai ditandai dan Owner diberi tahu. Menambah 1 panggilan AI per karyawan per hari."
                         />
                         <div className="rounded-lg border border-border-subtle px-3 py-2.5">
                             <p className={label}>Bila AI menolak foto</p>
@@ -1235,6 +1253,10 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                     set("reminder_out", e.target.value)
                                 }
                             />
+                            <p className="mt-1 text-[11.5px] text-text-muted">
+                                Karyawan dengan jam pulang sendiri diingatkan
+                                dengan selisih yang sama dari jam pulangnya.
+                            </p>
                         </div>
                     </div>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1391,7 +1413,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                                 <input
                                     id="admin-xlsx-from"
                                     type="date"
-                                    className={`${field} w-auto`}
+                                    className={`${field} w-full sm:w-auto`}
                                     value={excelFrom}
                                     onChange={(e) =>
                                         setExcelFrom(e.target.value)
@@ -1459,7 +1481,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     </div>
                 </SectionCard>
 
-                <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex justify-start sm:justify-end md:bottom-3">
+                <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex justify-start sm:justify-end sm:pr-16 md:bottom-3 md:pr-20">
                     <button
                         type="submit"
                         className={`${btn.primary} shadow-lg`}
@@ -1534,14 +1556,22 @@ export function ControlPanel({ control }: { control: ControlData }) {
                             </span>
                             <button
                                 type="button"
-                                className="rounded-lg p-1.5 text-text-muted hover:bg-surface-muted hover:text-danger"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted hover:text-danger sm:h-8 sm:w-8"
                                 aria-label={`Hapus libur ${h.name}`}
-                                onClick={() =>
+                                onClick={async () => {
+                                    const ok = await askConfirm({
+                                        title: `Hapus hari libur "${h.name}"?`,
+                                        message:
+                                            "Tanggal ini akan kembali mengikuti jadwal hari kerja biasa.",
+                                        confirmLabel: "Hapus libur",
+                                        danger: true,
+                                    });
+                                    if (!ok) return;
                                     router.delete(
                                         `/absensi/kontrol/libur/${h.id}`,
                                         { preserveScroll: true },
-                                    )
-                                }
+                                    );
+                                }}
                             >
                                 <Trash2 className="h-4 w-4" />
                             </button>
@@ -1709,6 +1739,7 @@ export function ControlPanel({ control }: { control: ControlData }) {
                     .
                 </p>
             </SectionCard>
+            {confirmDialog}
         </div>
     );
 }

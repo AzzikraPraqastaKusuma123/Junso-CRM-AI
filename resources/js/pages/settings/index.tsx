@@ -6,15 +6,22 @@ import {
     ImageUp,
     PlugZap,
     RefreshCw,
+    Search,
+    X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { AndroidAppReleaseCard } from "@/components/android-app-release-card";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import {
     PlatformSetupWizardBar,
     type PlatformWizardItem,
 } from "@/components/platform-setup-wizard";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
+import {
+    SocialPermissionCheck,
+    guardLocalConnect,
+} from "@/components/social-permission-check";
 import { formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -96,6 +103,12 @@ type SettingsProps = SharedProps & {
         last_error: string | null;
         redirect_uri: string;
         can_publish?: boolean;
+        mode?: "empty" | "sandbox" | "production" | "custom" | "invalid";
+        key_warning?: string | null;
+        needs_reconnect?: boolean;
+        token_expires_at?: string | null;
+        refresh_expires_at?: string | null;
+        scopes?: string;
     };
     metaConnection?: {
         configured: boolean;
@@ -109,6 +122,12 @@ type SettingsProps = SharedProps & {
         business_login?: boolean;
         user_token_expires_at?: string | null;
         publish_enabled_here: boolean;
+        local_server?: boolean;
+        health?: {
+            ok: boolean;
+            checked_at: string;
+            error: string | null;
+        } | null;
         granted_scopes?: string[];
         ad_account_id?: string | null;
         ads_ready?: boolean;
@@ -122,6 +141,8 @@ type SettingsProps = SharedProps & {
         username: string | null;
         expires_at: string | null;
         redirect_uri: string;
+        local_server?: boolean;
+        problem?: string | null;
     };
     shopeeVideo?: {
         configured: boolean;
@@ -179,6 +200,7 @@ type SettingsProps = SharedProps & {
         shopee: string;
         tiktok: string;
     };
+    platformHealth?: Record<string, string>;
 };
 
 type SecretKey =
@@ -213,6 +235,7 @@ export default function SettingsIndex() {
         marketplaceWarehouse,
         accurateApi,
         socialPublish,
+        platformHealth = {},
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -291,6 +314,238 @@ export default function SettingsIndex() {
         form.put("/settings");
     };
 
+    type SettingsTab =
+        | "toko"
+        | "sosial"
+        | "ai"
+        | "notifikasi"
+        | "akuntansi"
+        | "semua";
+
+    const tabForSection = (sectionId: string): SettingsTab => {
+        if (
+            sectionId === "sec-tiktok-content" ||
+            sectionId === "sec-meta" ||
+            sectionId === "sec-shopee-media" ||
+            sectionId === "sec-posting-otomatis" ||
+            sectionId === "sec-tiktok-ads"
+        ) {
+            return "sosial";
+        }
+        if (sectionId === "sec-ai-asisten") {
+            return "ai";
+        }
+        if (sectionId === "sec-alert-admin") {
+            return "notifikasi";
+        }
+        if (sectionId === "sec-accurate-api") {
+            return "akuntansi";
+        }
+        return "toko";
+    };
+
+    const [settingsQuery, setSettingsQuery] = useState("");
+    const settingsSearchIndex: Array<{
+        id: string;
+        title: string;
+        tab: Exclude<SettingsTab, "semua">;
+        tabLabel: string;
+        keywords: string;
+    }> = [
+        {
+            id: "sec-web-junso",
+            title: "Website junso.id (Bridge dan Webhook)",
+            tab: "toko",
+            tabLabel: "Toko Online",
+            keywords: "website junso bridge secret webhook",
+        },
+        {
+            id: "sec-shopee-shop",
+            title: "Koneksi Toko Shopee",
+            tab: "toko",
+            tabLabel: "Toko Online",
+            keywords: "shopee partner id key toko marketplace",
+        },
+        {
+            id: "sec-tiktok-shop",
+            title: "Koneksi Toko TikTok Shop",
+            tab: "toko",
+            tabLabel: "Toko Online",
+            keywords: "tiktok shop app key secret oauth marketplace",
+        },
+        {
+            id: "sec-warehouse-api",
+            title: "API Stok dan Gudang Marketplace",
+            tab: "toko",
+            tabLabel: "Toko Online",
+            keywords: "gudang warehouse stok lokasi shopee tiktok",
+        },
+        {
+            id: "sec-tiktok-content",
+            title: "Konten TikTok Organik (Display dan Posting)",
+            tab: "sosial",
+            tabLabel: "Sosial dan Iklan",
+            keywords: "tiktok konten video organik login kit client key sandbox",
+        },
+        {
+            id: "sec-meta",
+            title: "Meta: Facebook, Instagram, Threads, Ads, dan Pixel CAPI",
+            tab: "sosial",
+            tabLabel: "Sosial dan Iklan",
+            keywords: "meta facebook instagram threads pixel capi ads configuration id",
+        },
+        {
+            id: "sec-shopee-media",
+            title: "Shopee Video dan Shopee Live",
+            tab: "sosial",
+            tabLabel: "Sosial dan Iklan",
+            keywords: "shopee video live streaming media",
+        },
+        {
+            id: "sec-posting-otomatis",
+            title: "Posting Otomatis dan Domain Formulir",
+            tab: "sosial",
+            tabLabel: "Sosial dan Iklan",
+            keywords: "posting otomatis jadwal domain formulir affiliate",
+        },
+        {
+            id: "sec-tiktok-ads",
+            title: "TikTok Ads API (GMV Max dan Blended ROAS)",
+            tab: "sosial",
+            tabLabel: "Sosial dan Iklan",
+            keywords: "tiktok ads gmv max roas advertiser token",
+        },
+        {
+            id: "sec-ai-asisten",
+            title: "Asisten AI (Gemini, OpenAI, YouTube, Bot WA)",
+            tab: "ai",
+            tabLabel: "AI dan Asisten",
+            keywords: "gemini openai claude ai api key token kuota youtube whatsapp bot asisten avatar",
+        },
+        {
+            id: "sec-sync-config",
+            title: "Pengaturan Sinkronisasi",
+            tab: "toko",
+            tabLabel: "Toko Online",
+            keywords: "sinkronisasi otomatis interval cron stok",
+        },
+        {
+            id: "sec-alert-admin",
+            title: "Notifikasi Gangguan ke Administrator (Telegram dan Email)",
+            tab: "notifikasi",
+            tabLabel: "Notifikasi",
+            keywords: "telegram email alert gangguan notifikasi admin webhook",
+        },
+        {
+            id: "sec-accurate-api",
+            title: "Accurate Online API (OAuth2 Langsung)",
+            tab: "akuntansi",
+            tabLabel: "Akuntansi",
+            keywords: "accurate akuntansi oauth faktur kas bank",
+        },
+    ];
+
+    const matchedSettings = settingsQuery.trim()
+        ? settingsSearchIndex.filter((item) => {
+              const q = settingsQuery.trim().toLowerCase();
+              return (
+                  item.title.toLowerCase().includes(q) ||
+                  item.tabLabel.toLowerCase().includes(q) ||
+                  item.keywords.includes(q)
+              );
+          })
+        : [];
+
+    const jumpToSettingSection = (sectionId: string) => {
+        const targetTab = tabForSection(sectionId);
+        setActiveTab(targetTab);
+        setSettingsQuery("");
+        window.setTimeout(() => {
+            const el = document.getElementById(sectionId);
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+        }, 60);
+    };
+
+    const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+        if (typeof window === "undefined") return "toko";
+        const qTab = new URLSearchParams(window.location.search).get("tab");
+        if (
+            qTab === "toko" ||
+            qTab === "sosial" ||
+            qTab === "ai" ||
+            qTab === "notifikasi" ||
+            qTab === "akuntansi" ||
+            qTab === "semua"
+        ) {
+            return qTab;
+        }
+        const h = window.location.hash.replace(/^#/, "");
+        if (h) return tabForSection(h);
+        return "toko";
+    });
+
+    // Bila ada error validasi dari server, otomatis lompat ke tab yang bermasalah.
+    useEffect(() => {
+        const errKeys = Object.keys(form.errors);
+        if (errKeys.length === 0) return;
+        const first = errKeys[0];
+        if (
+            first.startsWith("tiktok_content_") ||
+            first.startsWith("meta_") ||
+            first.startsWith("threads_") ||
+            first.startsWith("tiktok_ads_") ||
+            first.startsWith("shopee_video_") ||
+            first.startsWith("shopee_live_") ||
+            first.startsWith("social_publish_") ||
+            first.startsWith("public_form_")
+        ) {
+            setActiveTab("sosial");
+        } else if (
+            first.startsWith("ai_") ||
+            first.startsWith("assistant_") ||
+            first.startsWith("youtube_") ||
+            first.startsWith("wa_group_")
+        ) {
+            setActiveTab("ai");
+        } else if (first.startsWith("alert_")) {
+            setActiveTab("notifikasi");
+        } else if (first.startsWith("accurate_")) {
+            setActiveTab("akuntansi");
+        } else {
+            setActiveTab("toko");
+        }
+    }, [form.errors]);
+
+    const showTab = (tab: Exclude<SettingsTab, "semua">) =>
+        activeTab === "semua" || activeTab === tab;
+
+    const handleSelectSection = (sectionId: string) => {
+        if (activeTab !== "semua") {
+            setActiveTab(tabForSection(sectionId));
+        }
+    };
+
+    const settingsTabs: Array<{
+        key: SettingsTab;
+        label: string;
+        warn?: boolean;
+    }> = [
+        { key: "toko", label: "Toko Online" },
+        {
+            key: "sosial",
+            label: "Sosial dan Iklan",
+            warn: Boolean(
+                tiktokContent.needs_reconnect || tiktokContent.key_warning,
+            ),
+        },
+        { key: "ai", label: "AI dan Asisten" },
+        { key: "notifikasi", label: "Notifikasi" },
+        { key: "akuntansi", label: "Akuntansi" },
+        { key: "semua", label: "Semua" },
+    ];
+
     const wizardPlatforms: PlatformWizardItem[] = [
         {
             key: "web_junso",
@@ -313,6 +568,7 @@ export default function SettingsIndex() {
             scopes: ["HMAC-SHA256 Bridge", "orders.sync", "products.sync", "web-chat"],
             connectUrl: "/channels",
             connectLabel: "Uji Koneksi Website",
+            problem: platformHealth.web_junso ?? null,
             missingKeys: [
                 ...(!form.data.junso_web_base_url ? ["Alamat Website"] : []),
                 ...(!secretsSet.junso_bridge_secret &&
@@ -346,6 +602,7 @@ export default function SettingsIndex() {
             ],
             portalUrl: "https://partner.tiktokshop.com/",
             portalLabel: "Buka TikTok Shop Partner Center",
+            problem: platformHealth.tiktok_shop ?? null,
             connectUrl: "/channels",
             connectLabel: "Sambungkan di Toko Online",
             missingKeys: [
@@ -369,6 +626,13 @@ export default function SettingsIndex() {
             scopes: ["user.info.basic", "video.list", "video.upload"],
             portalUrl: "https://developers.tiktok.com/",
             portalLabel: "Buka TikTok for Developers",
+            problem:
+                tiktokContent.key_warning ||
+                (tiktokContent.needs_reconnect
+                    ? tiktokContent.last_error || "Perlu login ulang akun TikTok."
+                    : null) ||
+                platformHealth.tiktok_content ||
+                null,
             connectUrl: "/settings/tiktok-content/connect",
             connectLabel: "Sambungkan Akun TikTok",
             missingKeys: [
@@ -406,6 +670,7 @@ export default function SettingsIndex() {
             ],
             portalUrl: "https://open.shopee.com/",
             portalLabel: "Buka Shopee Open Platform",
+            problem: platformHealth.shopee ?? null,
             connectUrl: "/channels",
             connectLabel: "Sambungkan di Toko Online",
             missingKeys: [
@@ -439,6 +704,12 @@ export default function SettingsIndex() {
             ],
             portalUrl: "https://developers.facebook.com/apps/",
             portalLabel: "Buka Meta for Developers",
+            problem:
+                (metaConnection?.health?.ok === false
+                    ? metaConnection.health.error || "Meta menolak sambungan ini."
+                    : null) ||
+                platformHealth.meta ||
+                null,
             connectUrl: "/settings/meta/connect",
             connectLabel: "Login Facebook dan Instagram",
             missingKeys: [
@@ -465,6 +736,8 @@ export default function SettingsIndex() {
             ],
             portalUrl: "https://developers.facebook.com/apps/",
             portalLabel: "Buka Meta for Developers (Threads)",
+            problem:
+                threadsConnection?.problem || platformHealth.threads || null,
             connectUrl: "/agen/jadwal/threads/connect",
             connectLabel: "Sambungkan Akun Threads",
             missingKeys: [
@@ -484,9 +757,115 @@ export default function SettingsIndex() {
             <div className="space-y-4 sm:space-y-6">
                 <PageHeader title="Pengaturan API" />
 
-                <PlatformSetupWizardBar platforms={wizardPlatforms} />
+                <PlatformSetupWizardBar
+                    platforms={wizardPlatforms}
+                    onSelectSection={handleSelectSection}
+                />
+
+                {/* Pencarian Cepat dan Navigasi Kategori Setelan API (Khusus Administrator) */}
+                <div className="space-y-2">
+                    <div className="relative">
+                        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-muted" />
+                        <input
+                            type="search"
+                            value={settingsQuery}
+                            onChange={(e) => setSettingsQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (
+                                    e.key === "Enter" &&
+                                    matchedSettings.length > 0
+                                ) {
+                                    e.preventDefault();
+                                    jumpToSettingSection(matchedSettings[0].id);
+                                }
+                                if (e.key === "Escape") {
+                                    setSettingsQuery("");
+                                }
+                            }}
+                            aria-label="Cari pengaturan API"
+                            placeholder="Cari cepat pengaturan: Meta, Threads, TikTok, Shopee, Gemini, Telegram, Accurate..."
+                            className="h-10 w-full rounded-[10px] border border-border-subtle bg-surface pr-9 pl-10 text-[13.5px] text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-navy focus:ring-2 focus:ring-navy/10"
+                        />
+                        {settingsQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSettingsQuery("")}
+                                aria-label="Hapus pencarian pengaturan"
+                                className="absolute top-1/2 right-2.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        )}
+                        {settingsQuery.trim() !== "" && (
+                            <div className="mt-1.5 overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-sm">
+                                {matchedSettings.length === 0 ? (
+                                    <p className="px-3.5 py-2.5 text-xs text-text-muted">
+                                        Tidak ada bagian pengaturan yang cocok
+                                        dengan &ldquo;{settingsQuery}&rdquo;.
+                                    </p>
+                                ) : (
+                                    <ul className="divide-y divide-border-subtle">
+                                        {matchedSettings.map((item) => (
+                                            <li key={item.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        jumpToSettingSection(
+                                                            item.id,
+                                                        )
+                                                    }
+                                                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[13px] transition-colors hover:bg-surface-muted"
+                                                >
+                                                    <span className="font-medium text-text-primary">
+                                                        {item.title}
+                                                    </span>
+                                                    <span className="shrink-0 rounded-md bg-navy/[0.07] px-2 py-0.5 text-[11px] font-medium text-navy">
+                                                        {item.tabLabel}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div
+                        role="tablist"
+                        aria-label="Kategori Pengaturan API"
+                        className="flex items-center gap-1.5 overflow-x-auto rounded-[10px] border border-border-subtle bg-surface p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                        {settingsTabs.map((t) => {
+                            const active = activeTab === t.key;
+                            return (
+                                <button
+                                    key={t.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => setActiveTab(t.key)}
+                                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
+                                        active
+                                            ? "bg-navy text-white"
+                                            : "text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                                    }`}
+                                >
+                                    <span>{t.label}</span>
+                                    {t.warn && (
+                                        <span
+                                            aria-hidden="true"
+                                            className={`h-1.5 w-1.5 rounded-full ${active ? "bg-amber-300" : "bg-danger"}`}
+                                        />
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
 
                 <form onSubmit={submit} className="space-y-4 sm:space-y-6">
+                    <div className={showTab("toko") ? "space-y-4 sm:space-y-6" : "hidden"}>
                     <div id="sec-web-junso" className="scroll-mt-20">
                     <SectionCard title="Website junso.id">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -638,6 +1017,7 @@ export default function SettingsIndex() {
                         </div>
                     </div>
 
+                    <div id="sec-warehouse-api" className="scroll-mt-20">
                     <SectionCard title="API Stok dan Gudang Marketplace (TikTok Shop dan Shopee)">
                         <p className="mb-3 text-xs text-text-muted">
                             Sambungkan kredensial API dan ID Gudang agar CRM bisa menarik daftar gudang asli serta menginput stok langsung ke TikTok Shop (
@@ -855,87 +1235,141 @@ export default function SettingsIndex() {
                             untuk menyimpan konfigurasi secara permanen.
                         </p>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("sosial") ? "space-y-4 sm:space-y-6" : "hidden"}>
                     <div id="sec-tiktok-content" className="scroll-mt-20">
                     <SectionCard title="Konten TikTok Organik">
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <div className="space-y-3">
-                                <Field
-                                    label="Client Key TikTok for Developers"
-                                    value={form.data.tiktok_content_client_key}
-                                    onChange={(v) =>
-                                        form.setData(
-                                            "tiktok_content_client_key",
-                                            v,
-                                        )
+                        {(() => {
+                            const tkKey = form.data.tiktok_content_client_key.trim();
+                            const looksLikeSecret =
+                                tkKey.length >= 28 &&
+                                /[A-Z]/.test(tkKey) &&
+                                /[a-z]/.test(tkKey);
+                            const modeBadge = looksLikeSecret
+                                ? {
+                                      label: "Format mirip Client Secret",
+                                      cls: "border-rose-200 bg-rose-50 text-danger",
+                                  }
+                                : tkKey.startsWith("sbaw")
+                                  ? {
+                                        label: "Mode Sandbox (sbaw...)",
+                                        cls: "border-amber-200 bg-amber-50 text-amber-800",
                                     }
-                                    error={
-                                        form.errors.tiktok_content_client_key
-                                    }
-                                />
-                                <SecretInput
-                                    label="Client Secret TikTok for Developers"
-                                    {...secretProps(
-                                        "tiktok_content_client_secret",
-                                    )}
-                                />
-                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                    Daftarkan Redirect URI ini di aplikasi
-                                    TikTok for Developers bagian Login Kit,
-                                    dengan produk Display API dan scope{" "}
-                                    <code className="font-mono">
-                                        user.info.basic, video.list
-                                    </code>
-                                    :{" "}
-                                    <span className="break-all font-mono text-navy">
-                                        {tiktokContent.redirect_uri}
-                                    </span>
-                                </p>
-                                <label className="flex items-start gap-2 rounded-xl border border-border-subtle px-3 py-2 text-xs">
-                                    <input
-                                        type="checkbox"
-                                        checked={
-                                            form.data.tiktok_publish_enabled
-                                        }
-                                        onChange={(e) =>
-                                            form.setData(
-                                                "tiktok_publish_enabled",
-                                                e.target.checked,
-                                            )
-                                        }
-                                        className="mt-0.5 accent-navy"
-                                    />
-                                    <span>
-                                        <b>
-                                            Izinkan posting video otomatis ke
-                                            TikTok
-                                        </b>
-                                        <span className="mt-0.5 block text-[11px] text-text-muted">
-                                            Menambah scope{" "}
+                                  : tkKey.startsWith("aw")
+                                    ? {
+                                          label: "Mode Production (aw...)",
+                                          cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+                                      }
+                                    : null;
+
+                            return (
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    <div className="space-y-3">
+                                        <div>
+                                            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                                                <label className="text-xs font-semibold text-text-primary">
+                                                    Client Key TikTok for Developers
+                                                </label>
+                                                {modeBadge && (
+                                                    <span
+                                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${modeBadge.cls}`}
+                                                    >
+                                                        {modeBadge.label}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <input
+                                                type="text"
+                                                value={
+                                                    form.data
+                                                        .tiktok_content_client_key
+                                                }
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        "tiktok_content_client_key",
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Contoh Sandbox: sbaw... atau Production: aw..."
+                                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] text-text-primary outline-none focus:border-navy sm:text-[13px]"
+                                            />
+                                            {looksLikeSecret && (
+                                                <p className="mt-1 text-xs font-medium text-danger">
+                                                    Teks ini terlihat seperti Client Secret (32 huruf besar-kecil). Gunakan Client Key (awalan sbaw... untuk Sandbox atau aw... untuk Production).
+                                                </p>
+                                            )}
+                                            {form.errors
+                                                .tiktok_content_client_key && (
+                                                <p className="mt-1 text-xs text-danger">
+                                                    {
+                                                        form.errors
+                                                            .tiktok_content_client_key
+                                                    }
+                                                </p>
+                                            )}
+                                        </div>
+                                        <SecretInput
+                                            label="Client Secret TikTok for Developers"
+                                            {...secretProps(
+                                                "tiktok_content_client_secret",
+                                            )}
+                                        />
+                                        <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                            Daftarkan Redirect URI ini di aplikasi TikTok for Developers (Login Kit + Display API, scope{" "}
                                             <code className="font-mono">
-                                                video.publish
+                                                user.info.basic, video.list
                                             </code>
-                                            . Aktifkan produk Content Posting
-                                            API di aplikasi TikTok for
-                                            Developers, simpan, lalu klik
-                                            Sambungkan Ulang. Sebelum aplikasi
-                                            lolos audit TikTok, postingan hanya
-                                            bisa privat.
-                                        </span>
-                                        {tiktokContent.connected && (
-                                            <span
-                                                className={`mt-1 block text-[11px] font-semibold ${tiktokContent.can_publish ? "text-emerald-700" : "text-amber-700"}`}
-                                            >
-                                                {tiktokContent.can_publish
-                                                    ? "Akun sudah memberi izin posting."
-                                                    : "Akun belum memberi izin posting."}
+                                            ):{" "}
+                                            <span className="break-all font-mono text-navy">
+                                                {tiktokContent.redirect_uri}
                                             </span>
-                                        )}
-                                    </span>
-                                </label>
-                            </div>
-                            <TikTokContentStatus status={tiktokContent} />
-                        </div>
+                                        </p>
+                                        <label className="flex items-start gap-2 rounded-xl border border-border-subtle px-3 py-2 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                checked={
+                                                    form.data
+                                                        .tiktok_publish_enabled
+                                                }
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        "tiktok_publish_enabled",
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                                className="mt-0.5 accent-navy"
+                                            />
+                                            <span>
+                                                <b>
+                                                    Izinkan posting video otomatis ke TikTok
+                                                </b>
+                                                <span className="mt-0.5 block text-[11px] text-text-muted">
+                                                    Menambah scope{" "}
+                                                    <code className="font-mono">
+                                                        video.publish
+                                                    </code>
+                                                    . Hanya aktifkan jika produk Content Posting API sudah dipasang di tab yang sama (Sandbox atau Production).
+                                                </span>
+                                                {tiktokContent.connected && (
+                                                    <span
+                                                        className={`mt-1 block text-[11px] font-semibold ${tiktokContent.can_publish ? "text-emerald-700" : "text-amber-700"}`}
+                                                    >
+                                                        {tiktokContent.can_publish
+                                                            ? "Akun sudah memberi izin posting."
+                                                            : "Akun belum memberi izin posting."}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </label>
+                                    </div>
+                                    <TikTokContentStatus
+                                        status={tiktokContent}
+                                    />
+                                </div>
+                            );
+                        })()}
                     </SectionCard>
                     </div>
 
@@ -1032,6 +1466,13 @@ export default function SettingsIndex() {
                                                 <div className="flex flex-wrap gap-2 pt-1">
                                                     <a
                                                         href="/agen/jadwal/threads/connect"
+                                                        onClick={(e) =>
+                                                            guardLocalConnect(
+                                                                e,
+                                                                threadsConnection.local_server,
+                                                                "Threads",
+                                                            )
+                                                        }
                                                         className={
                                                             threadsConnection.connected
                                                                 ? btn.secondary
@@ -1047,19 +1488,39 @@ export default function SettingsIndex() {
                                                         <button
                                                             type="button"
                                                             className={btn.ghost}
-                                                            onClick={() =>
+                                                            onClick={() => {
+                                                                if (
+                                                                    !window.confirm(
+                                                                        "Putuskan sambungan Threads API? Penjadwalan dan sinkron Threads akan berhenti sampai disambungkan ulang.",
+                                                                    )
+                                                                ) {
+                                                                    return;
+                                                                }
                                                                 router.delete(
                                                                     "/agen/jadwal/threads",
                                                                     {
                                                                         preserveScroll: true,
                                                                     },
-                                                                )
-                                                            }
+                                                                );
+                                                            }}
                                                         >
                                                             Putuskan
                                                         </button>
                                                     )}
                                                 </div>
+                                            )}
+                                            {threadsConnection.connected &&
+                                                threadsConnection.problem && (
+                                                    <p className="rounded-lg bg-red-50 px-2 py-1.5 text-red-800">
+                                                        Threads menolak sambungan:{" "}
+                                                        {threadsConnection.problem}
+                                                    </p>
+                                                )}
+                                            {threadsConnection.connected && (
+                                                <SocialPermissionCheck
+                                                    url="/settings/threads/check"
+                                                    label="Threads"
+                                                />
                                             )}
                                         </div>
                                     )}
@@ -1150,6 +1611,7 @@ export default function SettingsIndex() {
                     </SectionCard>
                     </div>
 
+                    <div id="sec-shopee-media" className="scroll-mt-20">
                     <SectionCard title="Shopee Video dan Shopee Live">
                         <p className="mb-3 text-xs text-text-muted">
                             Sesuai dokumentasi Shopee Open Platform v2, fitur{" "}
@@ -1253,7 +1715,11 @@ export default function SettingsIndex() {
                             </div>
                         </div>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("ai") ? "space-y-4 sm:space-y-6" : "hidden"}>
+                    <div id="sec-ai-asisten" className="scroll-mt-20">
                     <SectionCard title="Asisten AI">
                         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
                             <AssistantIdentity
@@ -1602,7 +2068,10 @@ export default function SettingsIndex() {
                             </div>
                         </div>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("sosial") ? "space-y-4 sm:space-y-6" : "hidden"}>
                     <div id="sec-posting-otomatis" className="scroll-mt-20">
                     <SectionCard title="Posting Otomatis dan Domain Formulir">
                         <div className="space-y-4">
@@ -1667,7 +2136,10 @@ export default function SettingsIndex() {
                         </div>
                     </SectionCard>
                     </div>
+                    </div>
 
+                    <div className={showTab("toko") ? "space-y-4 sm:space-y-6" : "hidden"}>
+                    <div id="sec-sync-config" className="scroll-mt-20">
                     <SectionCard title="Pengaturan Sinkronisasi">
                         <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                             <input
@@ -1685,7 +2157,11 @@ export default function SettingsIndex() {
                             kali ada pesanan baru atau perubahan stok gudang
                         </label>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("notifikasi") ? "space-y-4 sm:space-y-6" : "hidden"}>
+                    <div id="sec-alert-admin" className="scroll-mt-20">
                     <SectionCard title="Notifikasi Gangguan ke Administrator (Real-Time)">
                         <p className="mb-3 text-xs leading-relaxed text-text-muted">
                             Setiap kali API TikTok Shop, Shopee, Website
@@ -1757,7 +2233,11 @@ export default function SettingsIndex() {
                             </button>
                         </div>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("sosial") ? "space-y-4 sm:space-y-6" : "hidden"}>
+                    <div id="sec-tiktok-ads" className="scroll-mt-20">
                     <SectionCard
                         title="TikTok Ads API (GMV Max dan Blended ROAS)"
                         subtitle="Hubungkan Advertiser ID dan Access Token TikTok Ads untuk sinkron biaya iklan dan ROAS."
@@ -1778,7 +2258,11 @@ export default function SettingsIndex() {
                             />
                         </div>
                     </SectionCard>
+                    </div>
+                    </div>
 
+                    <div className={showTab("akuntansi") ? "space-y-4 sm:space-y-6" : "hidden"}>
+                    <div id="sec-accurate-api" className="scroll-mt-20">
                     <SectionCard
                         title="Accurate Online API (OAuth2 Langsung)"
                         subtitle={
@@ -1824,8 +2308,20 @@ export default function SettingsIndex() {
                             </div>
                         )}
                     </SectionCard>
+                    </div>
+                    </div>
 
-                    <div className="sticky bottom-[4.35rem] z-20 flex items-center justify-end rounded-[10px] border border-border-subtle bg-surface p-3 shadow-sm md:bottom-4">
+                    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface p-3 pr-16 shadow-sm sm:pr-20 md:bottom-4 md:pr-20">
+                        <span className="text-[12.5px] font-medium text-text-muted">
+                            {form.isDirty ? (
+                                <span className="inline-flex items-center gap-1.5 text-amber-800">
+                                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                                    Ada perubahan belum disimpan
+                                </span>
+                            ) : (
+                                "Semua pengaturan sudah tersimpan"
+                            )}
+                        </span>
                         <button
                             type="submit"
                             disabled={form.processing}
@@ -1940,9 +2436,12 @@ function AssistantIdentity({
                 {avatarUrl && (
                     <button
                         type="button"
+                        disabled={uploading}
                         onClick={() =>
                             router.delete("/settings/assistant/avatar", {
                                 preserveScroll: true,
+                                onStart: () => setUploading(true),
+                                onFinish: () => setUploading(false),
                             })
                         }
                         className={btn.ghost}
@@ -1978,6 +2477,7 @@ function AssistantActions() {
                     : "/settings/assistant/briefing",
                 {
                     method: "POST",
+                    credentials: "same-origin",
                     headers: {
                         Accept: "application/json",
                         "X-Requested-With": "XMLHttpRequest",
@@ -1985,15 +2485,23 @@ function AssistantActions() {
                     },
                 },
             );
+            const parsed = (await res.json().catch(() => null)) as {
+                ok?: boolean;
+                message?: string;
+            } | null;
             setResult(
-                res.ok
-                    ? await res.json()
+                res.ok && parsed
+                    ? {
+                          ok: Boolean(parsed.ok),
+                          message: String(parsed.message ?? "Selesai."),
+                      }
                     : {
                           ok: false,
                           message:
-                              res.status === 429
+                              parsed?.message ??
+                              (res.status === 429
                                   ? "Terlalu sering. Tunggu sebentar."
-                                  : "Gagal menghubungi server.",
+                                  : `Gagal menghubungi server (HTTP ${res.status}).`),
                       },
             );
         } catch {
@@ -2144,6 +2652,7 @@ function TikTokContentStatus({
     status: SettingsProps["tiktokContent"];
 }) {
     const [busy, setBusy] = useState(false);
+    const confirmDialog = useConfirmDialog();
 
     if (!status.configured) {
         return (
@@ -2157,29 +2666,65 @@ function TikTokContentStatus({
 
     return (
         <div className="space-y-3 rounded-xl border border-border-subtle p-3 text-xs">
-            <p className="font-semibold text-text-primary">
-                {status.connected
-                    ? `Tersambung${status.display_name ? ` · ${status.display_name}` : ""}`
-                    : "Belum tersambung"}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-text-primary">
+                    {status.connected
+                        ? status.needs_reconnect
+                            ? `Perlu Login Ulang${status.display_name ? ` · ${status.display_name}` : ""}`
+                            : `Tersambung${status.display_name ? ` · ${status.display_name}` : ""}`
+                        : "Belum tersambung"}
+                </p>
+                {status.mode === "sandbox" && (
+                    <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                        Sandbox
+                    </span>
+                )}
+                {status.mode === "production" && (
+                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700">
+                        Production
+                    </span>
+                )}
+            </div>
+            {status.key_warning && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-rose-800">
+                    {status.key_warning}
+                </p>
+            )}
             {status.connected && (
-                <p className="text-text-muted">
-                    Sinkron terakhir:{" "}
-                    {status.last_synced_at
-                        ? formatDateTime(status.last_synced_at)
-                        : "belum pernah"}{" "}
-                    · otomatis tiap 30 menit
+                <div className="space-y-0.5 text-text-muted">
+                    <p>
+                        Sinkron terakhir:{" "}
+                        {status.last_synced_at
+                            ? formatDateTime(status.last_synced_at)
+                            : "belum pernah"}{" "}
+                        · otomatis tiap 30 menit
+                    </p>
+                    {status.refresh_expires_at && !status.needs_reconnect && (
+                        <p>
+                            Masa berlaku sesi hingga:{" "}
+                            {formatDateTime(status.refresh_expires_at)}
+                        </p>
+                    )}
+                </div>
+            )}
+            {status.needs_reconnect && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-amber-900">
+                    Sinkron otomatis dijeda agar tidak kena batas percobaan TikTok. Klik <b>Sambungkan Ulang</b> lalu login lewat <b>Use QR code</b> dari HP akun TikTok resmi.
                 </p>
             )}
             {status.last_error && (
-                <p className="rounded-lg bg-red-50 px-2 py-1.5 text-red-700">
+                <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-red-700">
                     {status.last_error}
                 </p>
             )}
             <div className="flex flex-wrap gap-2">
                 <a
                     href="/settings/tiktok-content/connect"
-                    className={status.connected ? btn.secondary : btn.primary}
+                    className={
+                        !status.connected || status.needs_reconnect
+                            ? btn.primary
+                            : btn.secondary
+                    }
                 >
                     <PlugZap className="h-3.5 w-3.5" />
                     {status.connected
@@ -2211,18 +2756,30 @@ function TikTokContentStatus({
                         </button>
                         <button
                             type="button"
+                            disabled={busy}
                             className={btn.ghost}
-                            onClick={() =>
+                            onClick={async () => {
+                                const ok = await confirmDialog.ask({
+                                    title: "Putuskan Konten TikTok Organik",
+                                    message:
+                                        "Tarik video dan posting otomatis TikTok akan berhenti sampai Anda menyambungkan akun kembali.",
+                                    confirmLabel: "Putuskan",
+                                    danger: true,
+                                });
+                                if (!ok) return;
                                 router.delete("/settings/tiktok-content", {
                                     preserveScroll: true,
-                                })
-                            }
+                                    onStart: () => setBusy(true),
+                                    onFinish: () => setBusy(false),
+                                });
+                            }}
                         >
                             Putuskan
                         </button>
                     </>
                 )}
             </div>
+            {confirmDialog.dialog}
         </div>
     );
 }
@@ -2232,6 +2789,7 @@ function MetaStatus({
 }: {
     status: NonNullable<SettingsProps["metaConnection"]>;
 }) {
+    const confirmDialog = useConfirmDialog();
     if (!status.configured) {
         return (
             <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs text-text-muted">
@@ -2293,6 +2851,19 @@ function MetaStatus({
                     </select>
                 </label>
             )}
+            {status.connected && status.health && !status.health.ok && (
+                <p className="rounded-lg bg-red-50 px-2 py-1.5 text-red-800">
+                    Cek otomatis terakhir ditolak Meta:{" "}
+                    {status.health.error ?? "token tidak berlaku"}
+                </p>
+            )}
+            {status.local_server && (
+                <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-amber-800">
+                    Ini CRM lokal. Jangan sambungkan Meta di sini memakai
+                    aplikasi Meta yang sama dengan hosting, karena login
+                    terakhir menimpa pilihan Halaman di crm.junso.id.
+                </p>
+            )}
             <p
                 className={`rounded-lg px-2 py-1.5 ${status.publish_enabled_here ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
             >
@@ -2303,6 +2874,9 @@ function MetaStatus({
             <div className="flex flex-wrap gap-2">
                 <a
                     href="/settings/meta/connect"
+                    onClick={(e) =>
+                        guardLocalConnect(e, status.local_server, "Meta")
+                    }
                     className={status.connected ? btn.secondary : btn.primary}
                 >
                     <PlugZap className="h-3.5 w-3.5" />
@@ -2312,16 +2886,31 @@ function MetaStatus({
                     <button
                         type="button"
                         className={btn.ghost}
-                        onClick={() =>
+                        onClick={async () => {
+                            const ok = await confirmDialog.ask({
+                                title: "Putuskan Sambungan Meta",
+                                message:
+                                    "Feed, inbox DM Instagram dan Messenger, serta posting otomatis Facebook dan Instagram akan berhenti.",
+                                confirmLabel: "Putuskan",
+                                danger: true,
+                            });
+                            if (!ok) return;
                             router.delete("/settings/meta", {
                                 preserveScroll: true,
-                            })
-                        }
+                            });
+                        }}
                     >
                         Putuskan
                     </button>
                 )}
             </div>
+            {status.connected && (
+                <SocialPermissionCheck
+                    url="/settings/meta/check"
+                    label="Meta"
+                />
+            )}
+            {confirmDialog.dialog}
         </div>
     );
 }
@@ -2342,6 +2931,7 @@ function ShopeeMediaStatus({
     lastError: string | null;
 }) {
     const [busy, setBusy] = useState(false);
+    const confirmDialog = useConfirmDialog();
     const label = kind === "video" ? "Shopee Video" : "Shopee Live";
     const base =
         kind === "video" ? "/settings/shopee-video" : "/settings/shopee-live";
@@ -2409,15 +2999,28 @@ function ShopeeMediaStatus({
                 {connected && (
                     <button
                         type="button"
+                        disabled={busy}
                         className={btn.ghost}
-                        onClick={() =>
-                            router.delete(base, { preserveScroll: true })
-                        }
+                        onClick={async () => {
+                            const ok = await confirmDialog.ask({
+                                title: `Putuskan ${label}`,
+                                message: `Sinkronisasi ${label} akan berhenti sampai Anda menyambungkan akun kembali.`,
+                                confirmLabel: "Putuskan",
+                                danger: true,
+                            });
+                            if (!ok) return;
+                            router.delete(base, {
+                                preserveScroll: true,
+                                onStart: () => setBusy(true),
+                                onFinish: () => setBusy(false),
+                            });
+                        }}
                     >
                         Putuskan
                     </button>
                 )}
             </div>
+            {confirmDialog.dialog}
         </div>
     );
 }
@@ -2456,13 +3059,14 @@ function MarketplaceWarehouseTester({
                     : "/settings/marketplace-warehouse/shopee/check";
             const res = await fetch(url, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
                     "X-Requested-With": "XMLHttpRequest",
                     "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
                 },
             });
-            const data = (await res.json()) as {
+            const data = (await res.json().catch(() => ({}))) as {
                 ok?: boolean;
                 message?: string;
                 warehouses?: Array<{
@@ -2605,13 +3209,14 @@ function TikTokWebhookManager({
                     : "/settings/tiktok-webhooks/register";
             const res = await fetch(url, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
                     "X-Requested-With": "XMLHttpRequest",
                     "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
                 },
             });
-            const data = (await res.json()) as {
+            const data = (await res.json().catch(() => ({}))) as {
                 ok?: boolean;
                 message?: string;
                 registered_count?: number;

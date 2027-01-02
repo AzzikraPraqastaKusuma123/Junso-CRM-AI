@@ -9,7 +9,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
-use Illuminate\Http\Client\ConnectionException;
+use App\Support\PlatformCallGuard;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -442,7 +442,7 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
 
         // Permintaan baca diulang sekali bila server junso.id sempat lambat menerima koneksi.
         return $pending
-            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ->retry(2, 1000, fn (Throwable $e): bool => PlatformCallGuard::shouldRetry($e), throw: false)
             ->get($url);
     }
 

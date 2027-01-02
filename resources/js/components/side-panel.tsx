@@ -1,6 +1,7 @@
 import { ArrowLeft, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 
 let openPanels = 0;
 
@@ -23,6 +24,22 @@ export function SidePanel({
     children: ReactNode;
     width?: string;
 }) {
+    const [isMobileSheet, setIsMobileSheet] = useState(
+        typeof window !== "undefined" ? window.innerWidth < 1024 : false,
+    );
+
+    useEffect(() => {
+        const mq = window.matchMedia("(max-width: 1023px)");
+        const sync = () => setIsMobileSheet(mq.matches);
+        sync();
+        mq.addEventListener("change", sync);
+        return () => mq.removeEventListener("change", sync);
+    }, []);
+
+    useModalBehavior(isMobileSheet, onClose, {
+        lockScroll: true,
+        closeOnEscape: isMobileSheet,
+    });
     useEffect(() => {
         const body = document.body;
         openPanels += 1;
@@ -42,11 +59,11 @@ export function SidePanel({
     return (
         <aside
             role="dialog"
-            aria-modal="true"
+            aria-modal={isMobileSheet ? "true" : undefined}
             data-side-panel-sheet="1"
             aria-label={typeof title === "string" ? title : "Panel input"}
             style={{ ["--panel-w" as string]: width }}
-            className="fixed inset-0 z-[60] flex flex-col bg-surface lg:top-0 lg:right-0 lg:bottom-0 lg:left-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100vw-20rem)] lg:border-l lg:border-border-subtle lg:shadow-xl"
+            className="fixed inset-0 z-[60] flex flex-col bg-surface lg:top-[60px] lg:right-0 lg:bottom-0 lg:left-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100vw-20rem)] lg:border-l lg:border-border-subtle lg:shadow-xl"
         >
             <header className="pt-safe flex min-h-14 items-center gap-2 border-b border-border-subtle bg-surface px-3 py-2 sm:px-5">
                 <button

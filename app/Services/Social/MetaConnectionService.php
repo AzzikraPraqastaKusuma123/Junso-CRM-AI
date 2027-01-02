@@ -23,7 +23,9 @@ class MetaConnectionService
     public const SCOPES = [
         'pages_show_list',
         'pages_read_engagement',
+        'pages_manage_metadata',
         'pages_manage_posts',
+        'business_management',
         'instagram_basic',
         'instagram_content_publish',
         // Komentar dan moderasi Instagram dan Facebook.
@@ -38,6 +40,17 @@ class MetaConnectionService
         // Meta Marketing API (Meta Ads: Spend, ROAS, Kampanye, Pause/Aktifkan).
         'ads_read',
         'ads_management',
+    ];
+
+    /** Izin minimum agar CRM bisa memposting ke Halaman Facebook dan Instagram Bisnis. */
+    public const PUBLISH_SCOPES = [
+        'pages_show_list',
+        'pages_read_engagement',
+        'pages_manage_metadata',
+        'pages_manage_posts',
+        'business_management',
+        'instagram_basic',
+        'instagram_content_publish',
     ];
 
     private const TOKEN_KEY = 'meta_connection';
@@ -94,6 +107,7 @@ class MetaConnectionService
             $query['config_id'] = $this->loginConfigId();
         } else {
             $query['scope'] = implode(',', self::SCOPES);
+            $query['auth_type'] = 'rerequest';
         }
 
         return 'https://www.facebook.com/'.$this->version().'/dialog/oauth?'.http_build_query($query);
@@ -217,8 +231,9 @@ class MetaConnectionService
         }
 
         try {
-            $this->json(Http::timeout(20)->get($this->graphUrl('me'), [
-                'fields' => 'id',
+            // Membaca Halaman itu sendiri, bukan hanya /me, supaya izin Halaman yang hilang ikut ketahuan.
+            $this->json(Http::timeout(20)->get($this->graphUrl($page['id']), [
+                'fields' => 'id,name',
                 'access_token' => $page['token'],
             ]));
             $ok = true;
@@ -227,7 +242,7 @@ class MetaConnectionService
             return null;
         } catch (Throwable $e) {
             $ok = false;
-            $error = mb_substr($e->getMessage(), 0, 300);
+            $error = mb_substr($e->getMessage(), 0, 800);
         }
 
         $data = $this->tokens();
@@ -273,6 +288,7 @@ class MetaConnectionService
         }
         $data['selected_page_id'] = $pageId;
         $this->save($data);
+        $this->checkHealth();
     }
 
     public function disconnect(): void
@@ -315,7 +331,7 @@ class MetaConnectionService
             return '';
         }
 
-        return str_starts_with($raw, 'act_') ? $raw : 'act_'.ltrim($raw, 'act_');
+        return 'act_'.preg_replace('/^act_/i', '', $raw);
     }
 
     public function pixelId(): string
@@ -376,9 +392,10 @@ class MetaConnectionService
             'user_token_expires_at' => $data['user_token_expires_at'] ?? null,
             'health' => $data['health'] ?? null,
             'publish_enabled_here' => (bool) config('services.social_publish.enabled'),
+            'local_server' => app()->environment('local'),
             'granted_scopes' => $this->grantedScopes(),
             'ad_account_id' => $adAccountId !== '' ? $adAccountId : null,
-            'ads_ready' => $adAccountId !== '' && ($this->userToken() !== null || $page !== null),
+            'ads_ready' => $adAccountId !== '' && $this->userToken() !== null,
             'pixel_id' => $this->pixelId() !== '' ? $this->pixelId() : null,
             'capi_ready' => $this->pixelId() !== '' && $this->capiAccessToken() !== '',
             'capi_enabled' => $this->capiEnabled(),
@@ -390,7 +407,7 @@ class MetaConnectionService
      *
      * @return array<string, mixed>
      */
-    public function json(Response $res): array
+    public function json(Response $res, bool $affectsPageHealth = true): array
     {
         $json = $res->json();
         if (! is_array($json)) {
@@ -400,13 +417,190 @@ class MetaConnectionService
             $err = (array) $json['error'];
             $msg = trim((string) ($err['error_user_msg'] ?? $err['message'] ?? 'Permintaan ditolak Meta.'));
 
-            throw new RuntimeException('[Meta '.($err['code'] ?? $res->status()).'] '.mb_substr($msg, 0, 300));
+            $code = (string) ($err['code'] ?? $res->status()).(isset($err['error_subcode']) ? '/'.$err['error_subcode'] : '');
+            $message = '[Meta '.$code.'] '.mb_substr($msg, 0, 300);
+            if ($affectsPageHealth && SocialErrorHint::isConnectionProblem($message)) {
+                $this->markProblem($message);
+            }
+
+            throw new RuntimeException(SocialErrorHint::withHint($message));
         }
         if ($res->failed()) {
             throw new RuntimeException("HTTP {$res->status()} dari Meta.");
         }
 
         return $json;
+    }
+
+    /**
+     * Tandai sambungan bermasalah setelah Meta menolak dengan alasan yang butuh tindakan Administrator.
+     * Tanda ini tampil di Upload Konten dan Setelan API, lalu hilang sendiri saat cek berikutnya berhasil.
+     */
+    public function markProblem(string $error): void
+    {
+        $data = $this->tokens();
+        if (($data['pages'] ?? []) === []) {
+            return;
+        }
+        $data['health'] = ['ok' => false, 'checked_at' => now()->toIso8601String(), 'error' => mb_substr(SocialErrorHint::withHint($error), 0, 900)];
+        $this->save($data);
+
+        $this->alerts->report(
+            code: self::ALERT_INVALID,
+            title: SocialErrorHint::isAppBlocked($error) ? 'Aplikasi Meta diblokir Meta' : 'Sambungan Meta perlu disambungkan ulang',
+            message: mb_substr('Meta menolak permintaan CRM: '.SocialErrorHint::withHint($error), 0, 900),
+            severity: SystemAlert::SEVERITY_CRITICAL,
+            actionHint: SocialErrorHint::isAppBlocked($error) ? 'Buka developers.facebook.com, selesaikan peringatan aplikasi, lalu sambungkan ulang dari Setelan API.' : 'Buka Setelan API, bagian Meta, klik Cek izin lalu Sambungkan Ulang.',
+            actionUrl: '/settings',
+        );
+    }
+
+    /** Pesan masalah sambungan terakhir, atau null bila sehat atau belum pernah dicek. */
+    public function problem(): ?string
+    {
+        $health = $this->tokens()['health'] ?? null;
+
+        return is_array($health) && ($health['ok'] ?? null) === false ? (string) ($health['error'] ?? 'Meta menolak sambungan ini.') : null;
+    }
+
+    /**
+     * Tanyakan langsung ke Meta izin apa yang benar-benar diberikan dan apakah Halaman serta
+     * Instagram terpilih masih bisa dipakai. Hanya membaca, tidak memposting apa pun.
+     *
+     * @return array{ok: bool, checked_at: string, items: list<array{label: string, ok: bool, detail: string}>, hint: string|null}
+     */
+    public function permissionReport(): array
+    {
+        $items = [];
+        $hint = null;
+        $page = $this->page();
+        $userToken = $this->userToken();
+
+        if ($page === null || $userToken === null) {
+            return ['ok' => false, 'checked_at' => now()->toIso8601String(), 'items' => [['label' => 'Sambungan Meta', 'ok' => false, 'detail' => 'Meta belum tersambung di server ini.']], 'hint' => 'Klik Sambungkan Meta lalu centang Halaman dan akun Instagram Junso.'];
+        }
+
+        // 1. Status aplikasi dan izin per Halaman dari debug_token, memakai kunci aplikasi.
+        try {
+            $dbg = (array) ($this->json(Http::timeout(15)->get($this->graphUrl('debug_token'), [
+                'input_token' => $userToken,
+                'access_token' => $this->appId().'|'.$this->appSecret(),
+            ]))['data'] ?? []);
+            if (isset($dbg['error'])) {
+                throw new RuntimeException('[Meta '.($dbg['error']['code'] ?? '?').'] '.(string) ($dbg['error']['message'] ?? 'token tidak valid'));
+            }
+            $valid = (bool) ($dbg['is_valid'] ?? false);
+            $items[] = ['label' => 'Aplikasi Meta dan login', 'ok' => $valid, 'detail' => $valid ? 'Aplikasi Meta aktif dan login masih berlaku.' : 'Login Meta sudah tidak berlaku.'];
+            if (! $valid) {
+                $hint = 'Sambungkan ulang Meta dari Setelan API di server hosting.';
+            }
+            $targets = [];
+            foreach ((array) ($dbg['granular_scopes'] ?? []) as $g) {
+                if (is_array($g) && isset($g['scope'], $g['target_ids']) && is_array($g['target_ids'])) {
+                    $targets[(string) $g['scope']] = array_map('strval', $g['target_ids']);
+                }
+            }
+            $notForPage = [];
+            foreach (self::PUBLISH_SCOPES as $scope) {
+                $target = str_starts_with($scope, 'instagram_') ? $page['ig_id'] : $page['id'];
+                if ($target !== null && isset($targets[$scope]) && ! in_array($target, $targets[$scope], true)) {
+                    $notForPage[] = $scope;
+                }
+            }
+            if ($targets !== []) {
+                $items[] = [
+                    'label' => 'Izin untuk Halaman '.$page['name'],
+                    'ok' => $notForPage === [],
+                    'detail' => $notForPage === [] ? 'Izin posting diberikan untuk Halaman ini dan akun Instagram-nya.' : 'Izin ini diberikan untuk Halaman lain, bukan Halaman ini: '.implode(', ', $notForPage).'.',
+                ];
+                if ($notForPage !== []) {
+                    $hint = 'Sambungkan ulang Meta, klik Edit akses, lalu centang Halaman '.$page['name'].' dan akun Instagram-nya di daftar aset.';
+                }
+            }
+        } catch (Throwable $e) {
+            $items[] = ['label' => 'Aplikasi Meta', 'ok' => false, 'detail' => $e->getMessage()];
+            if (SocialErrorHint::isAppBlocked($e->getMessage())) {
+                // Semua cek lain pasti ikut ditolak, jadi cukup tunjukkan penyebab utamanya.
+                return ['ok' => false, 'checked_at' => now()->toIso8601String(), 'items' => $items, 'hint' => SocialErrorHint::APP_BLOCKED_HINT];
+            }
+        }
+
+        $granted = [];
+        $declined = [];
+        try {
+            $perms = $this->json(Http::timeout(15)->get($this->graphUrl('me/permissions'), ['access_token' => $userToken]));
+            foreach ((array) ($perms['data'] ?? []) as $row) {
+                if (! is_array($row) || empty($row['permission'])) {
+                    continue;
+                }
+                if (($row['status'] ?? '') === 'granted') {
+                    $granted[] = (string) $row['permission'];
+                } else {
+                    $declined[] = (string) $row['permission'];
+                }
+            }
+            $missing = array_values(array_diff(self::PUBLISH_SCOPES, $granted));
+            $items[] = [
+                'label' => 'Izin posting dari login Meta',
+                'ok' => $missing === [],
+                'detail' => $missing === [] ? 'Semua izin posting sudah diberikan.' : 'Belum diberikan: '.implode(', ', $missing).'.',
+            ];
+            if ($missing !== []) {
+                $hint = 'Sambungkan ulang Meta, klik Edit akses, lalu nyalakan semua izin yang diminta.';
+            }
+            $data = $this->tokens();
+            $data['granted_scopes'] = array_values(array_unique($granted));
+            $this->save($data);
+        } catch (Throwable $e) {
+            $items[] = ['label' => 'Login Meta', 'ok' => false, 'detail' => $e->getMessage()];
+            $hint ??= SocialErrorHint::for($e->getMessage()) ?? 'Sambungkan ulang Meta dari Setelan API.';
+        }
+
+        try {
+            $accounts = $this->json(Http::timeout(20)->get($this->graphUrl('me/accounts'), ['fields' => 'id,name', 'limit' => 100, 'access_token' => $userToken]));
+            $ids = collect((array) ($accounts['data'] ?? []))->pluck('id')->map(fn ($id): string => (string) $id)->all();
+            $inList = in_array($page['id'], $ids, true);
+            $items[] = [
+                'label' => 'Halaman '.$page['name'].' dicentang saat login',
+                'ok' => $inList,
+                'detail' => $inList ? 'Halaman ini ikut diberikan pada login Meta terakhir.' : 'Halaman ini tidak ada di login Meta terakhir. Biasanya karena ada login ulang yang hanya mencentang Halaman lain, misalnya dari CRM lokal.',
+            ];
+            if (! $inList) {
+                $hint = SocialErrorHint::for("impersonating a user's page");
+            }
+        } catch (Throwable $e) {
+            $items[] = ['label' => 'Daftar Halaman', 'ok' => false, 'detail' => $e->getMessage()];
+        }
+
+        try {
+            $this->json(Http::timeout(20)->get($this->graphUrl($page['id']), ['fields' => 'id,name', 'access_token' => $page['token']]));
+            $items[] = ['label' => 'Token Halaman Facebook', 'ok' => true, 'detail' => 'Meta menerima token Halaman '.$page['name'].'.'];
+        } catch (Throwable $e) {
+            $items[] = ['label' => 'Token Halaman Facebook', 'ok' => false, 'detail' => $e->getMessage()];
+            $hint = SocialErrorHint::for($e->getMessage()) ?? $hint ?? 'Sambungkan ulang Meta dari Setelan API.';
+        }
+
+        if ($page['ig_id'] !== null) {
+            try {
+                $this->json(Http::timeout(20)->get($this->graphUrl($page['ig_id']), ['fields' => 'id,username', 'access_token' => $page['token']]));
+                $items[] = ['label' => 'Instagram @'.($page['ig_username'] ?? 'bisnis'), 'ok' => true, 'detail' => 'Akun Instagram bisa dibaca lewat Halaman ini.'];
+            } catch (Throwable $e) {
+                $items[] = ['label' => 'Instagram @'.($page['ig_username'] ?? 'bisnis'), 'ok' => false, 'detail' => $e->getMessage()];
+                $hint ??= SocialErrorHint::for($e->getMessage());
+            }
+        } else {
+            $items[] = ['label' => 'Instagram', 'ok' => false, 'detail' => 'Halaman '.$page['name'].' belum terhubung ke akun Instagram Bisnis.'];
+        }
+
+        $ok = collect($items)->every(fn (array $i): bool => $i['ok']);
+        if ($ok) {
+            $data = $this->tokens();
+            $data['health'] = ['ok' => true, 'checked_at' => now()->toIso8601String(), 'error' => null];
+            $this->save($data);
+            $this->alerts->resolveByCode(self::ALERT_INVALID, null, 'Cek izin Meta berhasil.');
+        }
+
+        return ['ok' => $ok, 'checked_at' => now()->toIso8601String(), 'items' => $items, 'hint' => $ok ? null : $hint];
     }
 
     /** @param  array<string, mixed>  $data */

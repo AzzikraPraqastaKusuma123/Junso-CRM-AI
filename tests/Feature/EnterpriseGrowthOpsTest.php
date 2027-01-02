@@ -729,7 +729,8 @@ class EnterpriseGrowthOpsTest extends TestCase
             'buyer_name' => 'Surya',
             'gross_amount' => 150000,
             'net_payout' => 135000,
-            'ordered_at' => now('Asia/Jakarta'),
+            // Disimpan dalam UTC seperti hasil sinkron asli, supaya tes tidak gagal setelah pukul 17.00 WIB.
+            'ordered_at' => now(),
         ]);
         OmnichannelOrderItem::query()->create([
             'omnichannel_order_id' => $order->id,
@@ -771,7 +772,9 @@ class EnterpriseGrowthOpsTest extends TestCase
         $this->actingAs($staff)->postJson('/accurate/api/push-invoices', ['date' => $today])->assertForbidden();
 
         // Owner exchanges OAuth callback -> saves DB host & session
-        $this->actingAs($owner)->get('/auth/accurate/callback?code=auth_code_ok')
+        $this->actingAs($owner)
+            ->withSession(['accurate_oauth_state' => 'state-accurate-test'])
+            ->get('/auth/accurate/callback?code=auth_code_ok&state=state-accurate-test')
             ->assertRedirect('/accurate');
 
         $this->actingAs($owner)->getJson('/accurate/api/status')

@@ -139,7 +139,7 @@ export default function ClaudePage({
             <Head title="Sambungkan Claude" />
             <div className="max-w-3xl">
                 <p className="text-[13px] leading-relaxed text-muted">
-                    Hubungkan Claude Desktop atau claude.ai ke Studio Editor memakai langganan Claude Anda sendiri (tanpa API key dan tanpa biaya token CRM).
+                    Hubungkan Claude Desktop atau claude.ai ke Studio Editor memakai langganan Claude Anda sendiri (tanpa kunci akses tambahan dan tanpa biaya token CRM).
                 </p>
 
                 {!publicReady ? (
@@ -237,7 +237,16 @@ export default function ClaudePage({
                             <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void call("DELETE")}
+                                onClick={() => {
+                                    if (
+                                        !window.confirm(
+                                            "Putuskan sambungan Claude dengan Junso Studio Editor? Anda harus menghubungkan ulang kunci baru untuk menggunakannya kembali.",
+                                        )
+                                    ) {
+                                        return;
+                                    }
+                                    void call("DELETE");
+                                }}
                                 className="rounded-lg border border-line-2 px-4 py-2 text-sm hover:bg-panel-3 disabled:opacity-60"
                             >
                                 Putuskan sambungan

@@ -27,6 +27,9 @@ class SocialPublishService
 
     private const BATCH = 5;
 
+    /** Posting yang ditahan karena sambungan platform bermasalah digagalkan setelah lewat sekian jam, supaya tidak tayang basi. */
+    public const HOLD_MAX_HOURS = 6;
+
     /** Persiapan video dibatasi per putaran agar unggahan besar tidak menunda jadwal yang sudah tiba. */
     private const PREPARE_BATCH = 2;
 
@@ -36,7 +39,64 @@ class SocialPublishService
         private readonly TikTokPublisher $tiktok,
         private readonly ThreadsPublisher $threads,
         private readonly SystemAlertService $alerts,
+        private readonly MetaConnectionService $metaConnection,
+        private readonly ThreadsConnectionService $threadsConnection,
     ) {}
+
+    /**
+     * Platform yang sambungannya sedang ditandai bermasalah. Posting ke platform ini ditahan,
+     * tidak dicoba lalu gagal satu per satu, dan otomatis jalan lagi setelah sambungan sehat.
+     *
+     * @return array<string, string> platform => alasan
+     */
+    public function heldPlatforms(): array
+    {
+        $held = [];
+        $meta = $this->metaConnection->problem();
+        if ($meta !== null) {
+            $held[SocialPost::INSTAGRAM] = $meta;
+            $held[SocialPost::FACEBOOK] = $meta;
+        }
+        $threads = $this->threadsConnection->problem();
+        if ($threads !== null) {
+            $held[SocialPost::THREADS] = $threads;
+        }
+
+        return $held;
+    }
+
+    /**
+     * Tandai posting yang tiba jamnya di platform bermasalah sebagai ditahan, atau gagalkan
+     * bila sudah terlalu lama terlewat.
+     *
+     * @param  array<string, string>  $held
+     */
+    private function holdDue(array $held): int
+    {
+        $count = 0;
+        SocialPost::query()
+            ->whereIn('status', [SocialPost::SCHEDULED, SocialPost::PREPARED])
+            ->whereIn('platform', array_keys($held))
+            ->where('scheduled_at', '<=', now())
+            ->orderBy('scheduled_at')
+            ->limit(50)
+            ->get()
+            ->each(function (SocialPost $post) use ($held, &$count): void {
+                $reason = SocialErrorHint::display($held[$post->platform]) ?? '';
+                if ($post->scheduled_at->lt(now()->subHours(self::HOLD_MAX_HOURS))) {
+                    $this->fail($post, 'Terlewat lebih dari '.self::HOLD_MAX_HOURS.' jam karena sambungan '.$post->label().' bermasalah, jadi tidak diposting supaya tidak tayang basi. Perbaiki sambungan, lalu jadwalkan ulang. Alasan: '.$reason);
+
+                    return;
+                }
+                $message = mb_substr('Ditahan sampai sambungan '.$post->label().' pulih, lalu diposting otomatis. Alasan: '.$reason, 0, 1000);
+                if ($post->last_error !== $message) {
+                    $post->forceFill(['last_error' => $message])->save();
+                }
+                $count++;
+            });
+
+        return $count;
+    }
 
     public static function enabledHere(): bool
     {
@@ -57,11 +117,15 @@ class SocialPublishService
     /**
      * Urutan tiap menit: yang sudah tiba jamnya didahulukan, baru menyiapkan video untuk jam berikutnya.
      *
-     * @return array{started: int, published: int, failed: int, waiting: int, prepared: int}
+     * @return array{started: int, published: int, failed: int, waiting: int, prepared: int, held: int}
      */
     public function run(): array
     {
-        $stats = ['started' => 0, 'published' => 0, 'failed' => 0, 'waiting' => 0, 'prepared' => 0];
+        $stats = ['started' => 0, 'published' => 0, 'failed' => 0, 'waiting' => 0, 'prepared' => 0, 'held' => 0];
+        $held = $this->heldPlatforms();
+        if ($held !== []) {
+            $stats['held'] = $this->holdDue($held);
+        }
 
         // 1. Unggahan yang terputus di tengah jalan.
         SocialPost::query()
@@ -88,6 +152,7 @@ class SocialPublishService
         $ready = SocialPost::query()
             ->where('status', SocialPost::PREPARED)
             ->where('scheduled_at', '<=', now())
+            ->whereNotIn('platform', array_keys($held))
             ->orderBy('scheduled_at')
             ->limit(20)
             ->pluck('id');
@@ -111,6 +176,7 @@ class SocialPublishService
         $due = SocialPost::query()
             ->where('status', SocialPost::SCHEDULED)
             ->where('scheduled_at', '<=', now())
+            ->whereNotIn('platform', array_keys($held))
             ->orderBy('scheduled_at')
             ->limit(self::BATCH)
             ->pluck('id');
@@ -139,7 +205,7 @@ class SocialPublishService
         }
 
         // 5. Siapkan video untuk jadwal berikutnya agar tayang tepat jamnya.
-        $stats['prepared'] = $this->prepareUpcoming($stats);
+        $stats['prepared'] = $this->prepareUpcoming($stats, array_keys($held));
 
         return $stats;
     }
@@ -148,11 +214,12 @@ class SocialPublishService
      * Unggah lebih awal video Instagram dan Facebook yang jamnya sudah dekat.
      *
      * @param  array<string, int>  $stats
+     * @param  list<string>  $skip
      */
-    private function prepareUpcoming(array &$stats): int
+    private function prepareUpcoming(array &$stats, array $skip = []): int
     {
         $candidates = collect();
-        foreach ([SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS] as $platform) {
+        foreach (array_diff([SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS], $skip) as $platform) {
             $publisher = $this->publisher($platform);
             if (! $publisher instanceof PreparablePublisher) {
                 continue;

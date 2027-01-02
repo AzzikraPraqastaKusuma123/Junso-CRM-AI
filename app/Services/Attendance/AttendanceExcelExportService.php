@@ -323,8 +323,10 @@ class AttendanceExcelExportService
                 continue;
             }
             $upperName = mb_strtoupper(trim((string) $u->name));
-            $cursor = $req->start_date->copy()->max($from);
-            $end = $req->end_date->copy()->min($to);
+            $reqStart = Carbon::createFromFormat('Y-m-d', $req->start_date->toDateString(), AttendanceService::TZ)->startOfDay();
+            $reqEnd = Carbon::createFromFormat('Y-m-d', $req->end_date->toDateString(), AttendanceService::TZ)->startOfDay();
+            $cursor = $reqStart->copy()->max($from);
+            $end = $reqEnd->copy()->min($to);
             for ($d = $cursor->copy(); $d->lte($end); $d->addDay()) {
                 if (! $this->attendance->isWorkday($d)) {
                     continue;
@@ -349,14 +351,20 @@ class AttendanceExcelExportService
         usort($fineRows, fn (array $a, array $b): int => [$a['date_sort'], $a['name']] <=> [$b['date_sort'], $b['name']]);
         usort($leaveRows, fn (array $a, array $b): int => [$a['date_sort'], $a['name']] <=> [$b['date_sort'], $b['name']]);
 
-        // Kelompokkan denda per karyawan (dipakai di Ringkasan Sheet ABSEN dan di Sheet REKAP ABSEN).
+        // Kelompokkan denda per karyawan berdasarkan user_id (bukan nama teks) agar nama kembar tidak tergabung.
+        $nameCounts = collect($users)->countBy(fn (User $u): string => mb_strtoupper(trim((string) $u->name)));
         $finesByPerson = [];
-        foreach ($fineRows as $row) {
-            $key = $row['name'];
+        foreach ($fineRows as $idx => $row) {
+            $uid = (int) ($row['user_id'] ?? 0);
+            $displayName = ((int) ($nameCounts[$row['name']] ?? 0) > 1 && $uid > 0)
+                ? $row['name'].' (#'.$uid.')'
+                : $row['name'];
+            $fineRows[$idx]['name'] = $displayName;
+            $key = $uid > 0 ? 'u'.$uid : $displayName;
             if (! isset($finesByPerson[$key])) {
-                $finesByPerson[$key] = ['name' => $key, 'rows' => [], 'total' => 0];
+                $finesByPerson[$key] = ['name' => $displayName, 'rows' => [], 'total' => 0];
             }
-            $finesByPerson[$key]['rows'][] = $row;
+            $finesByPerson[$key]['rows'][] = $fineRows[$idx];
             $finesByPerson[$key]['total'] += (int) $row['fine'];
         }
 
@@ -371,6 +379,20 @@ class AttendanceExcelExportService
 
             foreach ($userRecs as $r) {
                 $dateStr = $r->attendance_date->format('d/m/Y');
+                // Absen yang ditolak Owner (status ABSENT) harus dicatat TIDAK ABSEN, bukan Tepat waktu.
+                if ($r->status === AttendanceRecord::ABSENT || $r->review_status === 'rejected') {
+                    $entries[] = [
+                        'datetime' => $r->check_in_at !== null
+                            ? $r->check_in_at->copy()->setTimezone(AttendanceService::TZ)->format('d/m/Y H:i:s')
+                            : $dateStr,
+                        'kind' => '-',
+                        'status' => 'TIDAK ABSEN',
+                        'note' => trim((string) ($r->review_note ?: ($r->note ?: 'Absen ditolak / Alpha'))),
+                        'tone' => 'red',
+                    ];
+
+                    continue;
+                }
                 if ($r->check_in_at !== null) {
                     $cinCount++;
                     $isLate = $r->status === AttendanceRecord::LATE && (int) $r->late_minutes > 0;

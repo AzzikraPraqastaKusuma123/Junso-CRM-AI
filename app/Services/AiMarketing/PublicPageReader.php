@@ -150,11 +150,12 @@ final class PublicPageReader
      */
     public function download(string $url, string $fullPath, int $cap, ?CookieJar $jar = null, ?string $referer = null): void
     {
-        if ($this->https($url) === null || ! $this->publicHost($url)) {
+        $pin = $this->https($url) !== null ? $this->pin($url) : null;
+        if ($pin === null) {
             throw new RuntimeException('Alamat video tidak aman.');
         }
         $res = Http::timeout(120)
-            ->withOptions(['stream' => true, ...($jar !== null ? ['cookies' => $jar] : [])])
+            ->withOptions(['stream' => true, 'allow_redirects' => $this->redirectGuard(), ...$pin, ...($jar !== null ? ['cookies' => $jar] : [])])
             ->withHeaders(array_filter(['User-Agent' => self::UA, 'Referer' => $referer]))
             ->get($url);
         if ($res->failed()) {
@@ -197,11 +198,61 @@ final class PublicPageReader
         return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
+    /**
+     * Setiap pengalihan alamat dicek lagi: hanya https dan hanya server publik, maksimal 5 kali.
+     * Tanpa ini, halaman atau file video bisa mengalihkan server CRM ke alamat jaringan dalam.
+     *
+     * @return array<string, mixed>
+     */
+    private function redirectGuard(): array
+    {
+        return [
+            'max' => 5,
+            'protocols' => ['https'],
+            'track_redirects' => true,
+            'on_redirect' => function ($request, $response, $uri): void {
+                if (! str_starts_with((string) $uri, 'https://') || ! $this->publicHost((string) $uri)) {
+                    throw new RuntimeException('Alamat pengalihan tidak aman.');
+                }
+            },
+        ];
+    }
+
+    /**
+     * Alamat server dicek sekali lalu dikunci ke koneksi, supaya nama domain tidak bisa berganti
+     * ke alamat jaringan dalam di antara pengecekan dan pengambilan. Null berarti tidak aman.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pin(string $url): ?array
+    {
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        if ($host === '') {
+            return null;
+        }
+        if (app()->runningUnitTests() || ! defined('CURLOPT_RESOLVE')) {
+            return $this->publicHost($url) ? [] : null;
+        }
+        $ip = gethostbyname($host);
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return null;
+        }
+        $port = (int) (parse_url($url, PHP_URL_PORT) ?: 443);
+
+        return ['curl' => [CURLOPT_RESOLVE => [$host.':'.$port.':'.$ip]]];
+    }
+
     private function page(string $url, CookieJar $jar): ?string
     {
+        // Link yang ditempel dengan http:// dibaca lewat https, platform besar semuanya melayani https.
+        $url = preg_replace('#^http://#i', 'https://', $url) ?? $url;
+        $pin = $this->https($url) !== null ? $this->pin($url) : null;
+        if ($pin === null) {
+            return null;
+        }
         try {
             $res = Http::timeout(15)
-                ->withOptions(['cookies' => $jar])
+                ->withOptions(['cookies' => $jar, 'allow_redirects' => $this->redirectGuard(), ...$pin])
                 ->withHeaders(['User-Agent' => self::UA, 'Accept-Language' => 'id-ID,id;q=0.9,en;q=0.8', 'Accept' => 'text/html'])
                 ->get($url);
         } catch (Throwable) {

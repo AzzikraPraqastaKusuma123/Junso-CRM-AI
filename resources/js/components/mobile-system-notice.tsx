@@ -35,7 +35,7 @@ export function MobileSystemNotice({
 }) {
     const [open, setOpen] = useState(false);
 
-    if (!alert && !api) {
+    if (!isAdmin || (!alert && !api)) {
         return null;
     }
 

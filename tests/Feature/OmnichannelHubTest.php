@@ -1624,7 +1624,8 @@ class OmnichannelHubTest extends TestCase
 
         // 1. OAuth Callback Shopee & TikTok Shop menghubungkan kedua kanal marketplace ke mode live
         $this->actingAs($admin)
-            ->get('/channels/shopee/callback?code=auth-code-shp&shop_id=556677')
+            ->withSession(['shopee_oauth_state' => 'state-shopee-test'])
+            ->get('/channels/shopee/callback?code=auth-code-shp&shop_id=556677&state=state-shopee-test')
             ->assertRedirect('/channels');
 
         $this->actingAs($admin)

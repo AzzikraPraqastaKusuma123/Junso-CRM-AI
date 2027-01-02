@@ -107,22 +107,26 @@ class ShopeeContentLiveService
     // OAuth Authorization URL & Token Exchange
     // -------------------------------------------------------------------------
 
-    public function videoAuthorizeUrl(): ?string
+    public function videoAuthorizeUrl(?string $state = null): ?string
     {
         if (! $this->isVideoConfigured()) {
             return null;
         }
 
-        return $this->buildAuthUrl($this->videoPartnerId(), $this->videoPartnerKey(), route('shopee-video.callback'));
+        $redirect = route('shopee-video.callback').($state !== null && $state !== '' ? '?state='.rawurlencode($state) : '');
+
+        return $this->buildAuthUrl($this->videoPartnerId(), $this->videoPartnerKey(), $redirect);
     }
 
-    public function liveAuthorizeUrl(): ?string
+    public function liveAuthorizeUrl(?string $state = null): ?string
     {
         if (! $this->isLiveConfigured()) {
             return null;
         }
 
-        return $this->buildAuthUrl($this->livePartnerId(), $this->livePartnerKey(), route('shopee-live.callback'));
+        $redirect = route('shopee-live.callback').($state !== null && $state !== '' ? '?state='.rawurlencode($state) : '');
+
+        return $this->buildAuthUrl($this->livePartnerId(), $this->livePartnerKey(), $redirect);
     }
 
     /**
@@ -917,25 +921,43 @@ class ShopeeContentLiveService
                 throw new RuntimeException('Token Shopee belum tersedia. Lakukan otorisasi ulang di Setelan API.');
             }
 
-            $payload = [
-                'refresh_token' => $refreshToken,
-                'partner_id' => (int) $partnerId,
-            ];
-            if (($tok['shop_id'] ?? '') !== '') {
-                $payload['shop_id'] = (int) $tok['shop_id'];
-            } elseif (($tok['user_id'] ?? '') !== '') {
-                $payload['user_id'] = (int) $tok['user_id'];
-            }
+            $tok = \Illuminate\Support\Facades\Cache::lock('shopee-media-refresh:'.$tokenKey, 25)->block(20, function () use ($tokenKey, $partnerId, $partnerKey): array {
+                $freshTok = $this->loadTokens($tokenKey);
+                $freshExp = isset($freshTok['expires_at']) ? Carbon::parse((string) $freshTok['expires_at']) : null;
+                if ($freshExp !== null && $freshExp->gt(now()->addMinutes(12)) && ! empty($freshTok['access_token'])) {
+                    return $freshTok;
+                }
 
-            $res = $this->tokenPost($partnerId, $partnerKey, '/api/v2/auth/access_token/get', $payload);
-            $tok = [
-                ...$tok,
-                'access_token' => (string) $res['access_token'],
-                'refresh_token' => (string) ($res['refresh_token'] ?? $refreshToken),
-                'expires_at' => now()->addSeconds(max(60, (int) ($res['expire_in'] ?? 14400)))->toIso8601String(),
-                'refresh_expires_at' => now()->addDays(30)->toIso8601String(),
-            ];
-            $this->saveTokens($tokenKey, $tok);
+                $rt = (string) ($freshTok['refresh_token'] ?? '');
+                if ($rt === '') {
+                    throw new RuntimeException('Token Shopee belum tersedia. Lakukan otorisasi ulang di Setelan API.');
+                }
+
+                $payload = [
+                    'refresh_token' => $rt,
+                    'partner_id' => (int) $partnerId,
+                ];
+                $isLive = str_contains($tokenKey, 'live');
+                if ($isLive && ($freshTok['user_id'] ?? '') !== '') {
+                    $payload['user_id'] = (int) $freshTok['user_id'];
+                } elseif (($freshTok['shop_id'] ?? '') !== '') {
+                    $payload['shop_id'] = (int) $freshTok['shop_id'];
+                } elseif (($freshTok['user_id'] ?? '') !== '') {
+                    $payload['user_id'] = (int) $freshTok['user_id'];
+                }
+
+                $res = $this->tokenPost($partnerId, $partnerKey, '/api/v2/auth/access_token/get', $payload);
+                $updated = [
+                    ...$freshTok,
+                    'access_token' => (string) $res['access_token'],
+                    'refresh_token' => (string) ($res['refresh_token'] ?? $rt),
+                    'expires_at' => now()->addSeconds(max(60, (int) ($res['expire_in'] ?? 14400)))->toIso8601String(),
+                    'refresh_expires_at' => now()->addDays(30)->toIso8601String(),
+                ];
+                $this->saveTokens($tokenKey, $updated);
+
+                return $updated;
+            });
         }
 
         return $tok;

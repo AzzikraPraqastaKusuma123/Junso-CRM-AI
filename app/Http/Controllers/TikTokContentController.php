@@ -18,7 +18,12 @@ class TikTokContentController extends Controller
     public function connect(Request $request, TikTokContentService $content): RedirectResponse
     {
         if (! $content->isConfigured()) {
-            return redirect()->route('settings.index')->with('error', 'Isi Client Key dan Client Secret aplikasi TikTok for Developers di bagian "Konten TikTok" terlebih dahulu.');
+            return redirect()->route('settings.index')->with('error', 'Isi Client Key dan Client Secret aplikasi TikTok for Developers di bagian "Konten TikTok Organik" terlebih dahulu.');
+        }
+
+        $diag = $content->keyDiagnostic();
+        if (! $diag['valid']) {
+            return redirect()->route('settings.index')->with('error', 'Client Key TikTok belum valid: '.($diag['warning'] ?? 'Periksa ulang Client Key di Setelan API.'));
         }
 
         $state = Str::random(40);
@@ -57,7 +62,7 @@ class TikTokContentController extends Controller
 
     public function sync(TikTokContentService $content): RedirectResponse
     {
-        $res = $content->sync();
+        $res = $content->sync(force: true);
 
         return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }

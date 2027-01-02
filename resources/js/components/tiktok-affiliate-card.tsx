@@ -116,7 +116,10 @@ export function TikTokAffiliateCard({
             try {
                 const res = await fetch(
                     `/affiliates/tiktok-platform/live-counts${fresh ? "?fresh=1" : ""}`,
-                    { headers: { Accept: "application/json" } },
+                    {
+                        credentials: "same-origin",
+                        headers: { Accept: "application/json" },
+                    },
                 );
                 if (!res.ok) return;
                 const json = (await res.json()) as LivePlatformCounts;

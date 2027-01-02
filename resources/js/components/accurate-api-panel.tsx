@@ -68,9 +68,23 @@ export function AccurateApiPanel() {
                 credentials: "same-origin",
                 headers: { Accept: "application/json", ...csrfHeaders() },
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                message?: string;
+                accounts?: typeof accounts;
+                total_balance?: number;
+            };
+            if (!res.ok) {
+                setNotice(
+                    String(
+                        data.message ||
+                            `Gagal menarik saldo Kas dan Bank Accurate (HTTP ${res.status}).`,
+                    ),
+                );
+                return;
+            }
             setNotice(String(data.message || "Tarik saldo selesai."));
-            if (res.ok && data.ok) {
+            if (data.ok) {
                 setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
                 setTotalBalance(Number(data.total_balance ?? 0));
                 await loadStatus();
@@ -97,7 +111,18 @@ export function AccurateApiPanel() {
                 },
                 body: JSON.stringify({ date: invoiceDate }),
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                message?: string;
+            };
+            if (!res.ok) {
+                setNotice(
+                    String(
+                        data.message ||
+                            `Gagal mengirim rekap faktur ke Accurate Online (HTTP ${res.status}).`,
+                    ),
+                );
+                return;
+            }
             setNotice(String(data.message || "Pengiriman faktur selesai."));
             await loadStatus();
         } catch {
@@ -109,7 +134,7 @@ export function AccurateApiPanel() {
 
     return (
         <SectionCard
-            title="Sinkronisasi Langsung Accurate Online (OAuth2 API)"
+            title="Sinkronisasi Langsung Accurate Online"
             subtitle={
                 dbName
                     ? `Database aktif: ${dbName}`
@@ -125,12 +150,12 @@ export function AccurateApiPanel() {
                             <Link2 className="h-3.5 w-3.5" />
                             {connected
                                 ? "Otorisasi Ulang Accurate"
-                                : "Sambungkan Accurate OAuth"}
+                                : "Sambungkan Akun Accurate"}
                         </a>
                     ) : (
                         <span className="inline-flex items-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                            Minta Administrator mengisi Client ID Accurate di
-                            Pengaturan API.
+                            Minta Administrator menyambungkan akses Accurate di
+                            pengaturan sistem.
                         </span>
                     )}
                     <button

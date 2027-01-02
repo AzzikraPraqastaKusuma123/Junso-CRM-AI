@@ -241,18 +241,27 @@ export default function InventoryIndex() {
         guard("products.edit", () => setLinking(sku));
     const openAdjust = (sku: SkuRow) =>
         guard("stock.manage", () => setAdjusting(sku));
+    const [togglingListingId, setTogglingListingId] = useState<number | null>(
+        null,
+    );
     const toggleListing = (l: { id: number; sync_stock: boolean }) =>
-        guard("products.edit", () =>
+        guard("products.edit", () => {
+            if (togglingListingId === l.id) return;
             router.patch(
                 `/inventory/listings/${l.id}`,
                 { sync_stock: !l.sync_stock },
-                { preserveScroll: true },
-            ),
-        );
+                {
+                    preserveScroll: true,
+                    onStart: () => setTogglingListingId(l.id),
+                    onFinish: () => setTogglingListingId(null),
+                },
+            );
+        });
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
     const [showImportCsv, setShowImportCsv] = useState(false);
     const [showEventPanel, setShowEventPanel] = useState(false);
+    const [showAllStockAlerts, setShowAllStockAlerts] = useState(false);
     const role = auth.user?.role;
     const canOpenEvent = role === "owner" || role === "karyawan";
     const openEventPanel = () =>
@@ -421,7 +430,10 @@ export default function InventoryIndex() {
                             </button>
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                            {stockAlerts.items.map((item) => (
+                            {(showAllStockAlerts
+                                ? stockAlerts.items
+                                : stockAlerts.items.slice(0, 5)
+                            ).map((item) => (
                                 <button
                                     key={item.id}
                                     type="button"
@@ -447,6 +459,19 @@ export default function InventoryIndex() {
                                     </span>
                                 </button>
                             ))}
+                            {stockAlerts.items.length > 5 && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setShowAllStockAlerts((v) => !v)
+                                    }
+                                    className="inline-flex items-center rounded-md border border-rose-300/70 bg-rose-100/70 px-2.5 py-0.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
+                                >
+                                    {showAllStockAlerts
+                                        ? "Tampilkan ringkas"
+                                        : `+${stockAlerts.items.length - 5} SKU lainnya`}
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
@@ -819,7 +844,7 @@ export default function InventoryIndex() {
                                                 {sku.effective_stock}
                                             </span>
                                             {(sku.event_stock ?? 0) > 0 && (
-                                                <span className="block text-[11px] font-medium text-violet-700">
+                                                <span className="block text-[11px] font-medium text-navy">
                                                     Acara Event:{" "}
                                                     {sku.event_stock}
                                                 </span>
@@ -1649,6 +1674,8 @@ function AccurateSkuFormModal({
         });
     };
 
+    const firstError = Object.values(form.errors).filter(Boolean)[0];
+
     return (
         <SidePanel
             title={
@@ -1660,6 +1687,14 @@ function AccurateSkuFormModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {firstError && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {firstError}
+                    </div>
+                )}
                 <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
                     {[
                         { id: "umum" as const, label: "1. Informasi Barang" },
@@ -2227,6 +2262,8 @@ function LinkListingModal({
         });
     };
 
+    const linkErr = Object.values(form.errors).filter(Boolean)[0];
+
     return (
         <SidePanel
             title={`Tautkan ${sku.sku} ke Toko / Marketplace`}
@@ -2234,6 +2271,14 @@ function LinkListingModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {linkErr && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {linkErr}
+                    </div>
+                )}
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Pilih Kanal Toko
@@ -2351,6 +2396,8 @@ function AdjustStockModal({
         });
     };
 
+    const adjustErr = Object.values(form.errors).filter(Boolean)[0];
+
     return (
         <SidePanel
             title={`Ubah Jumlah Stok (${sku.sku})`}
@@ -2358,6 +2405,14 @@ function AdjustStockModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {adjustErr && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {adjustErr}
+                    </div>
+                )}
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Tambah / Kurangi Sebanyak
@@ -2443,6 +2498,8 @@ function RemapListingModal({
         });
     };
 
+    const remapErr = Object.values(form.errors).filter(Boolean)[0];
+
     return (
         <SidePanel
             title="Pindahkan / Gabungkan SKU Toko Online"
@@ -2450,6 +2507,14 @@ function RemapListingModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {remapErr && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {remapErr}
+                    </div>
+                )}
                 <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
                     <p className="font-semibold text-text-primary">
                         {listing.channel_name} ·{" "}

@@ -47,6 +47,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     const [activeId, setActiveId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [refreshError, setRefreshError] = useState<string | null>(null);
     const [collapsed, setCollapsed] = useState(true);
 
     useEffect(() => {
@@ -64,6 +65,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
         let active = true;
         const load = (signal?: AbortSignal) => {
             fetch("/assistant/briefing", {
+                credentials: "same-origin",
                 headers: { Accept: "application/json" },
                 signal,
             })
@@ -133,27 +135,39 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     const handleRefresh = async () => {
         if (refreshing) return;
         setRefreshing(true);
+        setRefreshError(null);
         try {
             const res = await fetch("/assistant/briefing/refresh", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
                     "X-Requested-With": "XMLHttpRequest",
                     "X-XSRF-TOKEN": readXsrf(),
                 },
             });
-            if (res.ok) {
-                const d = (await res.json()) as {
-                    briefing: Briefing | null;
-                    history?: Briefing[];
-                };
-                if (d.history) setHistory(d.history);
-                if (d.briefing) {
-                    setBriefing(d.briefing);
-                    setActiveId(d.briefing.id);
-                    setCollapsed(false);
-                }
+            const d = (await res.json().catch(() => null)) as {
+                briefing?: Briefing | null;
+                history?: Briefing[];
+                message?: string;
+            } | null;
+            if (!res.ok || !d) {
+                setRefreshError(
+                    d?.message ||
+                        (res.status === 419
+                            ? "Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi."
+                            : `Gagal memperbarui laporan (HTTP ${res.status}).`),
+                );
+                return;
             }
+            if (d.history) setHistory(d.history);
+            if (d.briefing) {
+                setBriefing(d.briefing);
+                setActiveId(d.briefing.id);
+                setCollapsed(false);
+            }
+        } catch {
+            setRefreshError("Tidak dapat terhubung ke server. Periksa koneksi internet.");
         } finally {
             setRefreshing(false);
         }
@@ -220,6 +234,14 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 ? previewLine
                                 : meta.subtitle}
                         </p>
+                        {refreshError && (
+                            <p
+                                role="alert"
+                                className="mt-1 text-[12px] font-medium text-danger"
+                            >
+                                {refreshError}
+                            </p>
+                        )}
                     </div>
                 </button>
 

@@ -92,7 +92,7 @@ class MarketplaceAnalysisService
     /**
      * @return list<array<string, mixed>>
      */
-    public function analyze(string $from, string $to, ?string $channel = null, bool $includeFinancial = true): array
+    public function analyze(string $from, string $to, ?string $channel = null, bool $includeFinancial = false): array
     {
         $stats = MarketplaceProductStat::query()
             ->whereDate('period_start', '>=', $from)

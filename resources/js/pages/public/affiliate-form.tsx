@@ -9,7 +9,7 @@ import {
     X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type FormField = {
     key: string;
@@ -263,7 +263,10 @@ export default function PublicAffiliateForm() {
                         {/* Kode Undangan Khusus Anggota (Opsional) */}
                         {cfg.require_access_code && (
                             <div className="rounded-[10px] border border-navy/25 bg-surface p-5 sm:p-6">
-                                <label className="flex items-center gap-1.5 text-[14px] font-medium text-text-primary">
+                                <label
+                                    htmlFor="affiliate-access-code"
+                                    className="flex items-center gap-1.5 text-[14px] font-medium text-text-primary"
+                                >
                                     <Lock className="h-4 w-4 text-navy" />
                                     Kode Undangan Anggota Affiliate
                                     <span className="text-danger">*</span>
@@ -273,6 +276,7 @@ export default function PublicAffiliateForm() {
                                     khusus anggota affiliate.
                                 </p>
                                 <input
+                                    id="affiliate-access-code"
                                     required
                                     type="text"
                                     value={form.data.access_code}
@@ -297,6 +301,7 @@ export default function PublicAffiliateForm() {
                         {cfg.fields.map((field) => {
                             const err = fieldError(field.key);
                             const val = form.data.answers[field.key];
+                            const inputId = `affiliate-field-${field.key}`;
 
                             return (
                                 <div
@@ -307,7 +312,15 @@ export default function PublicAffiliateForm() {
                                             : "border-border-subtle focus-within:border-navy/40"
                                     }`}
                                 >
-                                    <label className="block text-[14px] font-medium text-text-primary">
+                                    <label
+                                        htmlFor={
+                                            field.type === "checkbox" ||
+                                            field.type === "image"
+                                                ? undefined
+                                                : inputId
+                                        }
+                                        className="block text-[14px] font-medium text-text-primary"
+                                    >
                                         {field.label}
                                         {field.required && (
                                             <span className="ml-1 text-danger">
@@ -324,6 +337,7 @@ export default function PublicAffiliateForm() {
                                     <div className="mt-3">
                                         {field.type === "textarea" ? (
                                             <textarea
+                                                id={inputId}
                                                 rows={3}
                                                 required={field.required}
                                                 value={String(val ?? "")}
@@ -341,6 +355,7 @@ export default function PublicAffiliateForm() {
                                             />
                                         ) : field.type === "select" ? (
                                             <select
+                                                id={inputId}
                                                 required={field.required}
                                                 value={String(val ?? "")}
                                                 onChange={(e) =>
@@ -377,7 +392,7 @@ export default function PublicAffiliateForm() {
                                                             : "Pilih gambar dari galeri (maks 3)"}
                                                     </span>
                                                     <span className="text-[12px] text-text-muted">
-                                                        JPG, PNG, WEBP, atau HEIC
+                                                        JPG, PNG, WEBP, atau HEIC · maks 10 MB per file
                                                     </span>
                                                     <input
                                                         type="file"
@@ -408,52 +423,42 @@ export default function PublicAffiliateForm() {
                                                                 field.key,
                                                                 merged,
                                                             );
+                                                            e.target.value = "";
                                                         }}
                                                         className="sr-only"
                                                     />
                                                 </label>
                                                 {(form.data.files[field.key]
                                                     ?.length ?? 0) > 0 && (
-                                                    <div className="flex flex-wrap gap-2">
+                                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                                         {form.data.files[
                                                             field.key
                                                         ].map((f, idx) => (
-                                                            <span
-                                                                key={`${f.name}-${idx}`}
-                                                                className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2.5 py-1 text-xs text-text-primary"
-                                                            >
-                                                                <span className="max-w-[160px] truncate">
-                                                                    {f.name}
-                                                                </span>
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label={`Hapus ${f.name}`}
-                                                                    onClick={() =>
-                                                                        setFieldFiles(
-                                                                            field.key,
+                                                            <AffiliateFileThumb
+                                                                key={`${f.name}-${f.size}-${idx}`}
+                                                                file={f}
+                                                                onRemove={() =>
+                                                                    setFieldFiles(
+                                                                        field.key,
+                                                                        (
+                                                                            form
+                                                                                .data
+                                                                                .files[
+                                                                                field
+                                                                                    .key
+                                                                            ] ??
+                                                                            []
+                                                                        ).filter(
                                                                             (
-                                                                                form
-                                                                                    .data
-                                                                                    .files[
-                                                                                    field
-                                                                                        .key
-                                                                                ] ??
-                                                                                []
-                                                                            ).filter(
-                                                                                (
-                                                                                    _,
-                                                                                    i,
-                                                                                ) =>
-                                                                                    i !==
-                                                                                    idx,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                    className="text-text-muted hover:text-danger"
-                                                                >
-                                                                    <X className="h-3.5 w-3.5" />
-                                                                </button>
-                                                            </span>
+                                                                                _,
+                                                                                i,
+                                                                            ) =>
+                                                                                i !==
+                                                                                idx,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            />
                                                         ))}
                                                     </div>
                                                 )}
@@ -480,6 +485,7 @@ export default function PublicAffiliateForm() {
                                             </label>
                                         ) : (
                                             <input
+                                                id={inputId}
                                                 type={
                                                     field.type === "number"
                                                         ? "number"
@@ -495,12 +501,14 @@ export default function PublicAffiliateForm() {
                                                           : "text"
                                                 }
                                                 min={
-                                                    field.type === "number"
+                                                    field.type === "number" &&
+                                                    field.system_map === "age"
                                                         ? 12
                                                         : undefined
                                                 }
                                                 max={
-                                                    field.type === "number"
+                                                    field.type === "number" &&
+                                                    field.system_map === "age"
                                                         ? 100
                                                         : undefined
                                                 }
@@ -556,3 +564,60 @@ export default function PublicAffiliateForm() {
 }
 
 PublicAffiliateForm.layout = (page: ReactNode) => page;
+
+function AffiliateFileThumb({
+    file,
+    onRemove,
+}: {
+    file: File;
+    onRemove: () => void;
+}) {
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!file.type.startsWith("image/")) {
+            setPreviewUrl(null);
+            return;
+        }
+        const url = URL.createObjectURL(file);
+        setPreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+
+    const sizeLabel =
+        file.size >= 1024 * 1024
+            ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+    return (
+        <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-muted/60 p-2 text-xs text-text-primary">
+            {previewUrl ? (
+                <img
+                    src={previewUrl}
+                    alt={file.name}
+                    className="h-10 w-10 shrink-0 rounded-md border border-border-subtle object-cover"
+                />
+            ) : (
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface text-text-muted">
+                    <ImagePlus className="h-4 w-4" />
+                </span>
+            )}
+            <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-text-primary">
+                    {file.name}
+                </p>
+                <p className="text-[11px] text-text-muted tabular-nums">
+                    {sizeLabel}
+                </p>
+            </div>
+            <button
+                type="button"
+                aria-label={`Hapus ${file.name}`}
+                onClick={onRemove}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-rose-50 hover:text-danger"
+            >
+                <X className="h-4 w-4" />
+            </button>
+        </div>
+    );
+}

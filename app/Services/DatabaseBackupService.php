@@ -201,8 +201,8 @@ class DatabaseBackupService
             }
             foreach (File::allFiles($root) as $file) {
                 $relative = str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname());
-                // Folder backup sendiri tidak ikut agar ZIP tidak membengkak berulang.
-                if ($prefix === 'files/private' && str_starts_with($relative, 'backups/')) {
+                // Kecualikan folder backup, APK besar, dan video sementara agar backup web tidak timeout di Hostinger.
+                if ($prefix === 'files/private' && preg_match('#^(backups|android-releases|ai-marketing-videos|social-uploads|social-videos|upload-tmp|studio-media|studio-gambar)/#', $relative) === 1) {
                     continue;
                 }
                 if ($file->getFilename() === '.gitignore') {

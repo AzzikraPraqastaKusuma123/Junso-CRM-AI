@@ -10,7 +10,7 @@ import {
     Wifi,
     X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     AiBadge,
     ReviewBadge,
@@ -30,6 +30,7 @@ import {
 } from "@/components/attendance/security-cards";
 import { StoryPanel } from "@/components/attendance/story-panel";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import {
     EvidenceBadge,
     EvidenceMeter,
@@ -168,6 +169,8 @@ function DecideButtons({
 
 export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
     const [photo, setPhoto] = useState<string | null>(null);
+    const closePhoto = useCallback(() => setPhoto(null), []);
+    useModalBehavior(photo !== null, closePhoto);
     const [ai, setAi] = useState(team.ai_summary);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiError, setAiError] = useState("");
@@ -240,9 +243,9 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
             {/* Strip ringkasan harian tim menyatu */}
             <section
                 aria-label="Ringkasan kehadiran tim hari ini"
-                className="grid grid-cols-2 divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:grid-cols-5 sm:divide-x sm:divide-y-0"
+                className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle sm:grid-cols-5"
             >
-                <div className="px-4 py-3.5">
+                <div className="bg-surface px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Tepat Waktu</p>
                     <p className="mt-1 text-[18px] leading-tight font-semibold text-emerald-700 tabular-nums sm:text-[19px]">
                         {onTimeCount}
@@ -251,7 +254,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         dari {team.board.length} karyawan
                     </p>
                 </div>
-                <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
+                <div className="bg-surface px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Terlambat</p>
                     <p
                         className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${lateCount > 0 ? "text-rose-700" : "text-text-primary"}`}
@@ -262,7 +265,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         karyawan hari ini
                     </p>
                 </div>
-                <div className="px-4 py-3.5">
+                <div className="bg-surface px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Perlu Review</p>
                     <p
                         className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${team.pending.length > 0 ? "text-amber-700" : "text-text-primary"}`}
@@ -273,7 +276,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         foto atau lokasi
                     </p>
                 </div>
-                <div className="border-l border-border-subtle px-4 py-3.5 sm:border-l-0">
+                <div className="bg-surface px-4 py-3.5">
                     <p className="text-[12px] text-text-muted">Pengajuan</p>
                     <p
                         className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${team.requests.length > 0 ? "text-sky-700" : "text-text-primary"}`}
@@ -284,7 +287,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         menunggu keputusan
                     </p>
                 </div>
-                <div className="col-span-2 px-4 py-3.5 sm:col-span-1">
+                <div className="col-span-2 bg-surface px-4 py-3.5 sm:col-span-1">
                     <p className="text-[12px] text-text-muted">Belum Absen</p>
                     <p
                         className={`mt-1 text-[18px] leading-tight font-semibold tabular-nums sm:text-[19px] ${missingCount > 0 ? "text-amber-800" : "text-text-primary"}`}
@@ -410,7 +413,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                                                 className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ring-1 ring-inset ${row.alert === "late_missing" ? "bg-rose-600 text-white ring-rose-600" : row.alert === "late" ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-slate-100 text-slate-600 ring-slate-300"}`}
                                             >
                                                 {row.alert === "late_missing" && (
-                                                    <span className="h-2 w-2 animate-pulse rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.95)] motion-reduce:animate-none" />
+                                                    <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
                                                 )}
                                                 {row.alert === "late_missing"
                                                     ? `Belum absen, lewat ${team.late_alert_minutes} menit`
@@ -472,6 +475,8 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 )}
             </SectionCard>
 
+            {/* Antrean review dan pengajuan hanya untuk peninjau; izin Lihat absensi tim hanya melihat. */}
+            {team.can_review !== false && (
             <div className="grid items-start gap-4 lg:grid-cols-2">
                 <SectionCard
                     title={`Perlu review (${team.pending.length})`}
@@ -680,6 +685,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                 )}
             </SectionCard>
             </div>
+            )}
 
             <CheckoutFixQueue
                 items={team.checkout_fixes ?? []}
@@ -998,11 +1004,13 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                             <p className="text-[13.5px] leading-relaxed text-text-primary">
                                 {ai.ringkasan}
                             </p>
-                            <ul className="list-disc space-y-1 pl-4 text-[13px] text-text-secondary">
-                                {ai.poin.map((p) => (
-                                    <li key={p}>{p}</li>
-                                ))}
-                            </ul>
+                            {Array.isArray(ai.poin) && ai.poin.length > 0 && (
+                                <ul className="list-disc space-y-1 pl-4 text-[13px] text-text-secondary">
+                                    {ai.poin.map((p, idx) => (
+                                        <li key={`${idx}-${p}`}>{p}</li>
+                                    ))}
+                                </ul>
+                            )}
                             <p className="text-[11.5px] text-text-muted">
                                 Dibuat {ai.at}
                             </p>
@@ -1013,6 +1021,7 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                             {aiError}
                         </p>
                     )}
+                    {team.can_review !== false && (
                     <button
                         type="button"
                         className={btn.secondary}
@@ -1026,9 +1035,10 @@ export function TeamPanel({ team, month }: { team: TeamData; month: string }) {
                         )}
                         {ai ? "Perbarui Analisis AI" : "Buat Analisis AI"}
                     </button>
-                    {!team.ai_ready && (
+                    )}
+                    {team.can_review !== false && !team.ai_ready && (
                         <p className="mt-1.5 text-[12px] text-text-muted">
-                            Kunci AI belum diisi di Setelan API.
+                            Layanan AI belum diaktifkan Administrator.
                         </p>
                     )}
                 </div>

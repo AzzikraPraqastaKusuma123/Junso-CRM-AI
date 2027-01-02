@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { btn } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { csrfHeaders } from "@/lib/instant-chat";
 
 type ScannedOrderItem = {
@@ -50,6 +51,7 @@ export function PackingScanModal({
         text: string;
     } | null>(null);
     const skuRef = useRef<HTMLInputElement | null>(null);
+    useModalBehavior(open, onClose);
 
     if (!open) return null;
 
@@ -66,21 +68,31 @@ export function PackingScanModal({
                     credentials: "same-origin",
                 },
             );
-            const data = await res.json();
-            if (data.ok && data.order) {
-                setOrder(data.order as ScannedOrder);
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                order?: ScannedOrder;
+                message?: string;
+            };
+            if (res.ok && data.ok && data.order) {
+                setOrder(data.order);
                 const init: Record<string, number> = {};
-                for (const item of (data.order as ScannedOrder).items) {
+                for (const item of data.order.items) {
                     init[item.sku.toUpperCase()] = 0;
                 }
                 setCounts(init);
-                setFeedback({ ok: true, text: String(data.message) });
+                setFeedback({
+                    ok: true,
+                    text: String(data.message || "Pesanan ditemukan."),
+                });
                 window.setTimeout(() => skuRef.current?.focus(), 60);
             } else {
                 setOrder(null);
                 setFeedback({
                     ok: false,
-                    text: String(data.message || "Pesanan tidak ditemukan."),
+                    text: String(
+                        data.message ||
+                            `Pesanan tidak ditemukan (HTTP ${res.status}).`,
+                    ),
                 });
             }
         } catch {
@@ -144,12 +156,17 @@ export function PackingScanModal({
                     scanned_counts: counts,
                 }),
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                message?: string;
+            };
             setFeedback({
                 ok: Boolean(res.ok && data.ok),
                 text: String(
                     data.message ||
-                        (data.ok ? "Verifikasi packing selesai." : "Gagal."),
+                        (res.ok && data.ok
+                            ? "Verifikasi packing selesai."
+                            : `Verifikasi gagal (HTTP ${res.status}).`),
                 ),
             });
             if (res.ok && data.ok) {

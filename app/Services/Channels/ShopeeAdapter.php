@@ -9,7 +9,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
-use Illuminate\Http\Client\ConnectionException;
+use App\Support\PlatformCallGuard;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -94,11 +94,14 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                 ];
             }
 
+            $creds = is_array($channel->credentials) ? $channel->credentials : [];
+            $creds['refresh_token_expires_at'] = now()->addDays(30)->toIso8601String();
             $channel->update([
                 'external_shop_id' => $shopId,
                 'access_token' => (string) $res['access_token'],
                 'refresh_token' => (string) ($res['refresh_token'] ?? ''),
                 'token_expires_at' => isset($res['expire_in']) ? now()->addSeconds((int) $res['expire_in']) : null,
+                'credentials' => $creds,
                 'mode' => 'live',
                 'is_active' => true,
             ]);
@@ -124,51 +127,71 @@ class ShopeeAdapter implements MarketplaceChannelInterface
      *
      * @return array{ok: bool, message: string}
      */
-    public function refreshAccessToken(Channel $channel): array
+    public function refreshAccessToken(Channel $channel, bool $force = false): array
     {
         $partnerId = (string) $this->settings->get('shopee_partner_id');
         $partnerKey = (string) $this->settings->get('shopee_partner_key');
-        $refreshToken = (string) $channel->refresh_token;
-        $shopId = (string) $channel->external_shop_id;
 
-        if ($partnerId === '' || $partnerKey === '' || $refreshToken === '' || $shopId === '') {
-            return ['ok' => false, 'message' => 'Refresh token Shopee belum tersedia. Sambungkan ulang akun Shopee.'];
+        if ($partnerId === '' || $partnerKey === '') {
+            return ['ok' => false, 'message' => 'Partner ID / Partner Key Shopee belum tersedia.'];
         }
 
-        $path = '/api/v2/auth/access_token/get';
-        $timestamp = time();
-        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp, $partnerKey);
+        $originalToken = (string) $channel->access_token;
 
-        try {
-            $url = $this->baseUrl().$path.'?'.http_build_query([
-                'partner_id' => (int) $partnerId,
-                'timestamp' => $timestamp,
-                'sign' => $sign,
-            ]);
-
-            $res = Http::timeout(15)->post($url, [
-                'refresh_token' => $refreshToken,
-                'shop_id' => (int) $shopId,
-                'partner_id' => (int) $partnerId,
-            ])->json();
-
-            if (! is_array($res) || empty($res['access_token'])) {
-                return [
-                    'ok' => false,
-                    'message' => 'Refresh token Shopee gagal: '.(string) ($res['message'] ?? $res['error'] ?? 'Token tidak dikembalikan.'),
-                ];
+        // Kunci antar proses agar rotasi refresh_token Shopee tidak bertabrakan antar cron dan web.
+        return \Illuminate\Support\Facades\Cache::lock('shopee-token-refresh:'.$channel->id, 25)->block(20, function () use ($channel, $partnerId, $partnerKey, $originalToken, $force): array {
+            $channel->refresh();
+            if ((string) $channel->access_token !== '' && (string) $channel->access_token !== $originalToken) {
+                return ['ok' => true, 'message' => 'Access token Shopee sudah diperbarui proses lain.'];
+            }
+            if (! $force && $channel->token_expires_at !== null && $channel->token_expires_at->gt(now()->addMinutes(12))) {
+                return ['ok' => true, 'message' => 'Access token Shopee masih aktif.'];
             }
 
-            $channel->update([
-                'access_token' => (string) $res['access_token'],
-                'refresh_token' => (string) ($res['refresh_token'] ?? $refreshToken),
-                'token_expires_at' => now()->addSeconds((int) ($res['expire_in'] ?? 14400)),
-            ]);
+            $refreshToken = (string) $channel->refresh_token;
+            $shopId = (string) $channel->external_shop_id;
+            if ($refreshToken === '' || $shopId === '') {
+                return ['ok' => false, 'message' => 'Refresh token Shopee belum tersedia. Sambungkan ulang akun Shopee.'];
+            }
 
-            return ['ok' => true, 'message' => 'Access token Shopee berhasil diperbarui.'];
-        } catch (Throwable $e) {
-            return ['ok' => false, 'message' => 'Gagal memperbarui token Shopee: '.$e->getMessage()];
-        }
+            $path = '/api/v2/auth/access_token/get';
+            $timestamp = time();
+            $sign = hash_hmac('sha256', $partnerId.$path.$timestamp, $partnerKey);
+
+            try {
+                $url = $this->baseUrl().$path.'?'.http_build_query([
+                    'partner_id' => (int) $partnerId,
+                    'timestamp' => $timestamp,
+                    'sign' => $sign,
+                ]);
+
+                $res = Http::timeout(15)->post($url, [
+                    'refresh_token' => $refreshToken,
+                    'shop_id' => (int) $shopId,
+                    'partner_id' => (int) $partnerId,
+                ])->json();
+
+                if (! is_array($res) || empty($res['access_token'])) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Refresh token Shopee gagal: '.(string) ($res['message'] ?? $res['error'] ?? 'Token tidak dikembalikan.'),
+                    ];
+                }
+
+                $creds = is_array($channel->credentials) ? $channel->credentials : [];
+                $creds['refresh_token_expires_at'] = now()->addDays(30)->toIso8601String();
+                $channel->update([
+                    'access_token' => (string) $res['access_token'],
+                    'refresh_token' => (string) ($res['refresh_token'] ?? $refreshToken),
+                    'token_expires_at' => now()->addSeconds((int) ($res['expire_in'] ?? 14400)),
+                    'credentials' => $creds,
+                ]);
+
+                return ['ok' => true, 'message' => 'Access token Shopee berhasil diperbarui.'];
+            } catch (Throwable $e) {
+                return ['ok' => false, 'message' => 'Gagal memperbarui token Shopee: '.$e->getMessage()];
+            }
+        });
     }
 
     /**
@@ -688,6 +711,8 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         }
 
         [$partnerId, $partnerKey] = $this->warehousePartnerPair();
+        $mainPartnerId = trim((string) $this->settings->get('shopee_partner_id'));
+        $useOverride = $partnerId !== '' && $partnerId !== $mainPartnerId;
         $res = $this->callShopApi(
             $channel,
             'POST',
@@ -700,8 +725,8 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                     'seller_stock' => [$sellerStock],
                 ]],
             ],
-            $partnerId,
-            $partnerKey,
+            $useOverride ? $partnerId : null,
+            $useOverride ? $partnerKey : null,
         );
 
         return empty($res['error']);
@@ -1114,7 +1139,7 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
             $req = Http::connectTimeout(10)->timeout(20);
             if ($methodUpper !== 'POST') {
-                $req = $req->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+                $req = $req->retry(2, 1000, fn (Throwable $e): bool => PlatformCallGuard::shouldRetry($e), throw: false);
             }
 
             $response = $methodUpper === 'POST'
@@ -1131,7 +1156,7 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
             if ($isAuthExpired && ! $tokenRefreshed && $partnerIdOverride === null && (string) $channel->refresh_token !== '') {
                 $tokenRefreshed = true;
-                $refreshed = $this->refreshAccessToken($channel);
+                $refreshed = $this->refreshAccessToken($channel, force: true);
                 if ($refreshed['ok'] ?? false) {
                     $channel->refresh();
 
@@ -1190,14 +1215,18 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                 continue;
             }
             $ts = $row['last_message_timestamp'] ?? null;
+            $lastMsgIso = is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) ((int) $ts > 2000000000 ? round((int) $ts / 1000) : $ts))->toIso8601String() : null;
+            $toId = (string) ($row['to_id'] ?? '');
             $items[] = [
                 'conversation_id' => $id,
-                'to_id' => (string) ($row['to_id'] ?? ''),
+                'to_id' => $toId,
+                'buyer_id' => $toId,
                 'buyer_name' => trim((string) ($row['to_name'] ?? 'Pembeli Shopee')),
                 'buyer_avatar' => (string) ($row['to_avatar'] ?? '') ?: null,
                 'unread_count' => max(0, (int) ($row['unread_count'] ?? 0)),
                 'last_message' => trim((string) ($row['latest_message_content']['text'] ?? $row['snippet'] ?? '')),
-                'last_message_at' => is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) ((int) $ts > 2000000000 ? round((int) $ts / 1000) : $ts))->toIso8601String() : null,
+                'last_message_at' => $lastMsgIso,
+                'updated_at' => $lastMsgIso,
             ];
         }
 

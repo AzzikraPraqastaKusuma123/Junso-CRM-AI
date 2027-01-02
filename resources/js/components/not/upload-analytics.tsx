@@ -195,11 +195,23 @@ const PERF_TABS: { key: PlatformKey; label: string }[] = [
 function PerformanceCard({ data }: { data: Analytics }) {
     const [tab, setTab] = useState<PlatformKey>("tiktok");
     const tt = data.tiktok;
+    const emptyMeta: MetaPerf = {
+        posts: 0,
+        views: 0,
+        reach: null,
+        likes: 0,
+        comments: 0,
+        shares: 0,
+        saves: null,
+        synced_at: null,
+        hours: [],
+        top: [],
+    };
     const perf: MetaPerf =
         tab === "tiktok"
-            ? { posts: tt.posts, views: tt.views, reach: null, likes: tt.likes, comments: tt.comments, shares: tt.shares, saves: null, synced_at: null, hours: tt.hours, top: tt.top }
-            : data.meta[tab];
-    const status = tab === "tiktok" ? null : data.insights[tab];
+            ? { posts: tt.posts, views: tt.views, reach: null, likes: tt.likes, comments: tt.comments, shares: tt.shares, saves: null, synced_at: null, hours: Array.isArray(tt.hours) ? tt.hours : [], top: Array.isArray(tt.top) ? tt.top : [] }
+            : (data.meta?.[tab] ?? emptyMeta);
+    const status = tab === "tiktok" ? null : (data.insights?.[tab] ?? null);
     const unit = tab === "tiktok" ? "video" : "konten";
     const tiles: { label: string; value: number | null; show: boolean }[] = [
         { label: tab === "tiktok" ? "Video" : "Konten", value: perf.posts, show: true },
@@ -210,7 +222,7 @@ function PerformanceCard({ data }: { data: Analytics }) {
         { label: tab === "threads" ? "Share dan repost" : "Share", value: perf.shares, show: true },
         { label: "Disimpan", value: perf.saves, show: tab === "instagram" },
     ];
-    const hasViews = perf.hours.some((h) => h.posts > 0);
+    const hasViews = Array.isArray(perf.hours) && perf.hours.some((h) => h.posts > 0);
 
     return (
         <Card
@@ -218,7 +230,7 @@ function PerformanceCard({ data }: { data: Analytics }) {
             hint={
                 tab === "tiktok"
                     ? "Dari data views video TikTok Junso yang tersimpan."
-                    : `Dari API insights ${LABEL[tab]} untuk konten yang tayang lewat CRM, diperbarui tiap jam. Angka yang belum diizinkan platform ditulis Belum tersedia.`
+                    : `Dari data insights ${LABEL[tab]} untuk konten yang tayang lewat CRM, diperbarui tiap jam. Angka yang belum diizinkan platform ditulis Belum tersedia.`
             }
         >
             <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Platform">

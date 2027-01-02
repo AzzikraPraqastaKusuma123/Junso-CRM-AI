@@ -227,7 +227,7 @@ class AttendanceLiveTest extends TestCase
 
         // Setelah absen pulang, HP diminta berhenti mengirim titik.
         $this->at('17:01:00');
-        $this->actingAs($budi)->post('/absensi/pulang', ['lat' => self::LAT, 'lng' => self::LNG, 'accuracy' => 20], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('live', false);
+        $this->actingAs($budi)->post('/absensi/pulang', ['lat' => self::LAT, 'lng' => self::LNG, 'accuracy' => 20, 'photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('live', false);
         $this->ping($budi, self::LAT)->assertJsonPath('tracking', false)->assertJsonPath('reason', 'sudah_pulang');
 
         // Jejak lebih dari 30 hari dihapus.

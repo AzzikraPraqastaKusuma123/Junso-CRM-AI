@@ -4,10 +4,12 @@ namespace App\Services\AiMarketing;
 
 use App\Models\AiProductFact;
 use App\Models\ContentLinkAnalysis;
+use App\Models\ContentPlannerItem;
 use App\Models\ContentPost;
 use App\Models\MasterSku;
 use App\Models\User;
 use App\Services\Assistant\GeminiAssistant;
+use App\Services\ContentPlannerLinkService;
 use App\Services\Social\MetaConnectionService;
 use App\Services\TikTokContentService;
 use Carbon\CarbonImmutable;
@@ -51,7 +53,9 @@ final class ContentLinkAnalyzer
     {
         $start = CarbonImmutable::now('Asia/Jakarta')->startOfDay()->utc();
 
-        return ContentLinkAnalysis::query()->where('user_id', $user->id)->where('created_at', '>=', $start)->count();
+        return ContentLinkAnalysis::query()->where('user_id', $user->id)
+            ->when(ContentPlannerLinkService::ready(), fn ($q) => $q->where('auto', false))
+            ->where('created_at', '>=', $start)->count();
     }
 
     /**
@@ -118,6 +122,40 @@ final class ContentLinkAnalyzer
         ]);
     }
 
+    /**
+     * Analisis konten yang tayang dari satu Jadwal Konten NOT. AI ikut membandingkan hasilnya dengan rencana.
+     * Analisis otomatis tidak memakai jatah harian orang.
+     */
+    public function createFromPlanner(User $user, ContentPlannerItem $item, bool $auto = false): ContentLinkAnalysis
+    {
+        if (! ContentPlannerLinkService::ready()) {
+            throw new RuntimeException('Analisis Jadwal Konten aktif sesudah pembaruan database selesai. Minta admin menjalankan pembaruan CRM.');
+        }
+        $url = trim((string) $item->post_link);
+        if ($url === '' || mb_strlen($url) > 500 || $this->links->detect($url) === null) {
+            throw new RuntimeException('Jadwal ini belum punya link postingan yang bisa dianalisis. Tempel link TikTok, Instagram, Facebook, YouTube, atau Threads lebih dulu.');
+        }
+        if (ContentLinkAnalysis::query()->where('content_planner_item_id', $item->id)->whereIn('status', [ContentLinkAnalysis::QUEUED, ContentLinkAnalysis::PROCESSING])->exists()) {
+            throw new RuntimeException('Konten ini sedang dianalisis. Tunggu sebentar.');
+        }
+        if (! $auto) {
+            $this->assertQuota($user, 1);
+        }
+        $found = (array) $this->links->detect($url);
+
+        return ContentLinkAnalysis::create([
+            'user_id' => $user->id,
+            'url' => $url,
+            'canonical_url' => $found['canonical'] ?? null,
+            'platform' => $found['platform'] ?? 'lainnya',
+            'ownership' => $item->content_post_id !== null ? ContentLinkAnalysis::OWN : ContentLinkAnalysis::EXTERNAL,
+            'content_post_id' => $item->content_post_id,
+            'content_planner_item_id' => $item->id,
+            'auto' => $auto,
+            'status' => ContentLinkAnalysis::QUEUED,
+        ]);
+    }
+
     private function assertQuota(User $user, int $count): void
     {
         $left = self::DAILY_LIMIT - $this->usedToday($user);
@@ -172,6 +210,9 @@ final class ContentLinkAnalyzer
         } catch (VideoStillProcessing $e) {
             $row->forceFill(['status' => ContentLinkAnalysis::PROCESSING, 'error' => $e->getMessage()])->save();
         } catch (Throwable $e) {
+            if ($row->video_path && str_starts_with(basename($row->video_path), $row->id.'-')) {
+                $this->deleteVideo($row);
+            }
             $row->forceFill([
                 'status' => ContentLinkAnalysis::FAILED,
                 'error' => mb_substr($e instanceof RuntimeException ? $e->getMessage() : 'Analisis gagal. Coba lagi.', 0, 500),
@@ -227,6 +268,7 @@ final class ContentLinkAnalyzer
         [$mode, $parts] = $this->media($row, $platform, $found['id'], $canonical, $post, $ext);
 
         if ($mode === null) {
+            $this->deleteVideo($row);
             $row->forceFill([
                 'status' => ContentLinkAnalysis::NEEDS_RECORDING,
                 'mode' => null,
@@ -239,10 +281,11 @@ final class ContentLinkAnalyzer
 
         $brand = $this->config->brand();
         $model = $this->config->settings()['models']['raka'] ?? null;
+        $plan = $row->content_planner_item_id !== null;
         $res = $this->ai->structured(
             $this->system($brand),
             $this->prompt($row->fresh() ?? $row, $mode),
-            $this->schema(),
+            $this->schema($plan),
             'ai_marketing.link_analysis',
             $mode === ContentLinkAnalysis::MODE_VIDEO ? 4500 : 3500,
             $model ?: null,
@@ -250,7 +293,7 @@ final class ContentLinkAnalyzer
             $parts,
         );
 
-        $result = $this->clean($res['data']);
+        $result = $this->clean($res['data'], $plan);
         $text = implode("\n", array_filter([
             (string) $row->title,
             $result['ringkasan'],
@@ -499,6 +542,14 @@ final class ContentLinkAnalyzer
     }
 
     /** Cocokkan link dengan konten Junso yang sudah tersinkron. */
+    /** Konten Junso tersinkron yang cocok dengan sebuah link, tanpa memanggil jaringan. */
+    public function syncedPostFor(string $url): ?ContentPost
+    {
+        $found = $this->links->detect($url);
+
+        return $found === null ? null : $this->matchPost($found['platform'], $found['id'] ?? null, $found['canonical'], $url);
+    }
+
     private function matchPost(string $platform, ?string $id, string $canonical, string $url): ?ContentPost
     {
         $q = fn () => ContentPost::query()->where('platform', $platform)->latest('posted_at');
@@ -925,6 +976,8 @@ final class ContentLinkAnalyzer
             $lines[] = 'Isi produk dengan nama produk Junso yang tampil atau disebut. Ide versi baru hanya boleh memakai klaim resmi produk itu.';
         }
 
+        $lines = [...$lines, ...$this->planLines($row)];
+
         $lines[] = 'Isi semua bagian. Bagian yang tidak bisa kamu lihat tulis: Tidak terlihat dari bahan yang ada.';
         $lines[] = 'alasan_performa wajib menyebut angka yang diberikan dan membandingkannya dengan rata-rata atau konten pembanding bila ada.';
         $lines[] = 'saran berisi tepat 3 saran singkat. skor 0 sampai 100 untuk kekuatan konten secara umum.';
@@ -936,7 +989,9 @@ final class ContentLinkAnalyzer
     private function ownerText(ContentLinkAnalysis $row): string
     {
         if ($row->ownership !== ContentLinkAnalysis::OWN) {
-            return 'konten akun lain atau kompetitor';
+            return $row->content_planner_item_id !== null
+                ? 'konten Junso dari Jadwal Konten NOT, angka resminya belum tersinkron ke CRM'
+                : 'konten akun lain atau kompetitor';
         }
 
         return (($row->metrics ?? [])['account_type'] ?? 'official') === 'affiliate'
@@ -949,6 +1004,65 @@ final class ContentLinkAnalyzer
      *
      * @return list<array{caption: string, views: int, likes: int, komentar: int, share: int}>
      */
+    /**
+     * Rencana dari Jadwal Konten NOT dan jam tayang terbaik akun Junso, untuk analisis dari Jadwal Konten.
+     *
+     * @return list<string>
+     */
+    private function planLines(ContentLinkAnalysis $row): array
+    {
+        $item = $row->content_planner_item_id ? ContentPlannerItem::query()->find($row->content_planner_item_id) : null;
+        if ($item === null) {
+            return [];
+        }
+        $plan = array_filter([
+            'judul' => $item->title,
+            'hook_rencana' => $item->hook,
+            'pesan_utama' => $item->key_message,
+            'cta_rencana' => $item->cta,
+            'produk' => array_values((array) $item->products) ?: null,
+            'pilar' => array_values((array) $item->content_pillars) ?: null,
+            'jenis' => $item->content_type,
+            'tanggal_tayang_rencana' => $item->post_date?->toDateString(),
+            'jam_tayang_rencana' => $item->post_time,
+            'kreator' => $item->creator_name,
+        ], fn ($v): bool => $v !== null && $v !== '');
+        $lines = [
+            'Ini konten Junso dari Jadwal Konten NOT. Rencananya: '.json_encode(array_map(fn ($v) => is_string($v) ? Str::limit($v, 600) : $v, $plan), JSON_UNESCAPED_UNICODE),
+            'rencana_vs_hasil: nilai 0 sampai 100 seberapa sesuai konten yang tayang dengan rencana, sesuai berisi bagian rencana yang terlaksana, beda berisi bagian yang tidak sesuai atau hilang, catatan berisi kesimpulan singkat apakah rencana ini layak diulang.',
+        ];
+        $hours = $this->bestHours((string) $row->platform);
+        $lines[] = $hours !== []
+            ? 'Jam tayang dengan rata-rata views tertinggi di akun Junso platform ini selama 90 hari, jam WIB: '.json_encode($hours, JSON_UNESCAPED_UNICODE).'. saran_jadwal menyarankan hari dan jam tayang berikutnya dari data ini.'
+            : 'Belum ada cukup data jam tayang. saran_jadwal tulis: Belum cukup data jam tayang, coba variasikan jam lalu bandingkan.';
+
+        return $lines;
+    }
+
+    /**
+     * Jam tayang terbaik menurut rata-rata views, minimal 2 konten per jam.
+     *
+     * @return list<array{jam: string, rata_rata_views: int, jumlah_konten: int}>
+     */
+    private function bestHours(string $platform): array
+    {
+        $groups = [];
+        ContentPost::query()->where('platform', $platform)->where('posted_at', '>=', now()->subDays(90))
+            ->whereNotNull('posted_at')->get(['posted_at', 'views'])
+            ->each(function (ContentPost $p) use (&$groups): void {
+                $groups[$p->posted_at->copy()->setTimezone('Asia/Jakarta')->format('H')][] = (int) $p->views;
+            });
+        $rows = [];
+        foreach ($groups as $hour => $views) {
+            if (count($views) >= 2) {
+                $rows[] = ['jam' => $hour.'.00', 'rata_rata_views' => (int) round(array_sum($views) / count($views)), 'jumlah_konten' => count($views)];
+            }
+        }
+        usort($rows, fn (array $a, array $b): int => $b['rata_rata_views'] <=> $a['rata_rata_views']);
+
+        return array_slice($rows, 0, 3);
+    }
+
     private function benchmark(ContentLinkAnalysis $row): array
     {
         if ($row->ownership !== ContentLinkAnalysis::OWN) {
@@ -1028,7 +1142,7 @@ final class ContentLinkAnalyzer
     }
 
     /** @return array<string, mixed> */
-    private function schema(): array
+    private function schema(bool $plan = false): array
     {
         $str = ['type' => 'STRING'];
         $list = ['type' => 'ARRAY', 'items' => $str];
@@ -1060,6 +1174,10 @@ final class ContentLinkAnalyzer
                 'kata_populer' => $list,
             ]),
             'skor' => ['type' => 'INTEGER'],
+            ...($plan ? [
+                'rencana_vs_hasil' => $object(['nilai' => ['type' => 'INTEGER'], 'sesuai' => $list, 'beda' => $list, 'catatan' => $str]),
+                'saran_jadwal' => $str,
+            ] : []),
         ]);
     }
 
@@ -1067,7 +1185,7 @@ final class ContentLinkAnalyzer
      * @param  array<string, mixed>  $data
      * @return array{ringkasan: string, hook: string, alur: string, teks_layar: string, audio: string, cta: string, produk: list<string>, alasan_performa: string, kelebihan: list<string>, kekurangan: list<string>, saran: list<string>, ide_versi_baru: array{judul: string, hook: string, alur: string}, komentar: array{sentimen: string, pertanyaan: list<string>, keberatan: list<string>, minat_beli: string, kata_populer: list<string>}, skor: int}
      */
-    private function clean(array $data): array
+    private function clean(array $data, bool $plan = false): array
     {
         $s = fn ($v, int $max = 1200): string => mb_substr(trim(is_scalar($v) ? (string) $v : ''), 0, $max);
         $l = fn ($v, int $n = 6): array => array_values(array_slice(array_filter(array_map(fn ($x) => $s($x, 300), is_array($v) ? $v : []), fn (string $x): bool => $x !== ''), 0, $n));
@@ -1099,6 +1217,26 @@ final class ContentLinkAnalyzer
                 'kata_populer' => $l($talk['kata_populer'] ?? [], 10),
             ],
             'skor' => max(0, min(100, (int) ($data['skor'] ?? 0))),
+            ...($plan ? $this->cleanPlan($data, $s, $l) : []),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{rencana_vs_hasil: array{nilai: int, sesuai: list<string>, beda: list<string>, catatan: string}, saran_jadwal: string}
+     */
+    private function cleanPlan(array $data, \Closure $s, \Closure $l): array
+    {
+        $cmp = is_array($data['rencana_vs_hasil'] ?? null) ? $data['rencana_vs_hasil'] : [];
+
+        return [
+            'rencana_vs_hasil' => [
+                'nilai' => max(0, min(100, (int) ($cmp['nilai'] ?? 0))),
+                'sesuai' => $l($cmp['sesuai'] ?? []),
+                'beda' => $l($cmp['beda'] ?? []),
+                'catatan' => $s($cmp['catatan'] ?? '', 600),
+            ],
+            'saran_jadwal' => $s($data['saran_jadwal'] ?? '', 400),
         ];
     }
 }

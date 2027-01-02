@@ -239,8 +239,13 @@ function Generator({ platforms, products, team }: { platforms: Record<string, st
                         <label className={label}>Isi</label>
                         <textarea rows={10} className={textareaField} value={form.data.body} onChange={(e) => form.setData("body", e.target.value)} />
                     </div>
+                    {Object.values(form.errors).filter(Boolean)[0] && (
+                        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">
+                            {Object.values(form.errors).filter(Boolean)[0]}
+                        </p>
+                    )}
                     <button type="submit" className={btn.primary} disabled={form.processing}>
-                        Simpan sebagai draf
+                        {form.processing ? "Menyimpan..." : "Simpan sebagai draf"}
                     </button>
                 </form>
             )}
@@ -252,8 +257,15 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
     const [open, setOpen] = useState(false);
     const [when, setWhen] = useState("");
     const [url, setUrl] = useState("");
-    const advance = (to: string, extra: Record<string, string> = {}) =>
-        router.post(`/agen/konten/${brief.id}/status`, { to, ...extra }, { preserveScroll: true });
+    const [cardBusy, setCardBusy] = useState(false);
+    const advance = (to: string, extra: Record<string, string> = {}) => {
+        if (cardBusy) return;
+        router.post(`/agen/konten/${brief.id}/status`, { to, ...extra }, {
+            preserveScroll: true,
+            onStart: () => setCardBusy(true),
+            onFinish: () => setCardBusy(false),
+        });
+    };
 
     return (
         <li className="rounded-xl border border-border-subtle p-3">
@@ -270,7 +282,7 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-surface-muted px-2.5 py-1 text-[11.5px] font-medium">{STATUS.find((s) => s.key === brief.status)?.text}</span>
                     {brief.status === "draf" && canApprove && (
-                        <button type="button" className={btn.secondary} onClick={() => advance("disetujui")}>
+                        <button type="button" disabled={cardBusy} className={btn.secondary} onClick={() => advance("disetujui")}>
                             <Check /> Setujui
                         </button>
                     )}
@@ -278,7 +290,7 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                     {brief.status === "disetujui" && (
                         <>
                             <input type="datetime-local" className={`${field} w-full sm:w-48`} value={when} onChange={(e) => setWhen(e.target.value)} />
-                            <button type="button" className={btn.secondary} disabled={!when} onClick={() => advance("terjadwal", { scheduled_at: when })}>
+                            <button type="button" className={btn.secondary} disabled={!when || cardBusy} onClick={() => advance("terjadwal", { scheduled_at: when })}>
                                 Jadwalkan
                             </button>
                         </>
@@ -286,7 +298,7 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                     {brief.status === "terjadwal" && (
                         <>
                             <input className={`${field} w-full sm:w-56`} placeholder="Tautan konten yang sudah tayang" value={url} onChange={(e) => setUrl(e.target.value)} />
-                            <button type="button" className={btn.secondary} disabled={!url} onClick={() => advance("tayang", { posted_url: url })}>
+                            <button type="button" className={btn.secondary} disabled={!url || cardBusy} onClick={() => advance("tayang", { posted_url: url })}>
                                 Tandai tayang
                             </button>
                         </>
@@ -299,9 +311,17 @@ function BriefCard({ brief, canApprove, platforms }: { brief: Brief; canApprove:
                     {brief.status !== "tayang" && (
                         <button
                             type="button"
+                            disabled={cardBusy}
                             className={btn.ghost}
                             aria-label="Hapus"
-                            onClick={() => confirm("Hapus konten ini?") && router.delete(`/agen/konten/${brief.id}`, { preserveScroll: true })}
+                            onClick={() =>
+                                confirm("Hapus konten ini?") &&
+                                router.delete(`/agen/konten/${brief.id}`, {
+                                    preserveScroll: true,
+                                    onStart: () => setCardBusy(true),
+                                    onFinish: () => setCardBusy(false),
+                                })
+                            }
                         >
                             <Trash2 />
                         </button>

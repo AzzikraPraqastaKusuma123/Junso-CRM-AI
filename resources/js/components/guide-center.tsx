@@ -131,11 +131,11 @@ export function GuideCenter({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="guide-center-title"
-                className="flex h-full w-full flex-col overflow-hidden bg-surface shadow-2xl sm:h-[88vh] sm:max-w-4xl sm:rounded-2xl"
+                className="flex h-full w-full flex-col overflow-hidden bg-surface shadow-2xl sm:h-[88dvh] sm:max-w-4xl sm:rounded-2xl"
             >
-                <header className="relative shrink-0 bg-navy px-5 pt-5 pb-0 text-white sm:px-7 sm:pt-6">
+                <header className="pt-safe relative shrink-0 bg-navy px-5 pb-0 text-white sm:px-7">
                     <div className="pointer-events-none absolute -top-16 -right-10 h-48 w-48 rounded-full bg-amber-400/20 blur-3xl" />
-                    <div className="relative flex items-start justify-between gap-3">
+                    <div className="relative flex items-start justify-between gap-3 pt-4 sm:pt-6">
                         <div className="flex items-center gap-3">
                             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20">
                                 <Compass className="h-5 w-5 text-amber-300" />

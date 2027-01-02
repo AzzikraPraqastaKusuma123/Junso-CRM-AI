@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ContentPlannerItem extends Model
 {
@@ -32,6 +33,8 @@ class ContentPlannerItem extends Model
         'caption',
         'video_link',
         'post_link',
+        'content_post_id',
+        'link_source',
         'status',
         'note',
         'source_sheet',
@@ -51,6 +54,18 @@ class ContentPlannerItem extends Model
             'content_pillars' => 'array',
             'approved_at' => 'datetime',
         ];
+    }
+
+    /** @return BelongsTo<ContentPost, $this> */
+    public function contentPost(): BelongsTo
+    {
+        return $this->belongsTo(ContentPost::class);
+    }
+
+    /** @return HasMany<ContentLinkAnalysis, $this> */
+    public function analyses(): HasMany
+    {
+        return $this->hasMany(ContentLinkAnalysis::class);
     }
 
     /** @return BelongsTo<User, $this> */

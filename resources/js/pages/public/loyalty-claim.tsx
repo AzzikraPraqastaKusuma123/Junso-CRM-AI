@@ -1,5 +1,13 @@
 import { Head } from "@inertiajs/react";
-import { Check, CheckCircle2, Copy, Gift, ShieldCheck } from "lucide-react";
+import {
+    Check,
+    CheckCircle2,
+    ExternalLink,
+    Copy,
+    Gift,
+    RotateCcw,
+    ShieldCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { csrfHeaders } from "@/lib/instant-chat";
 
@@ -74,16 +82,34 @@ export default function PublicLoyaltyClaimPage() {
         }
     };
 
+    const resetForm = () => {
+        setResult(null);
+        setMessage(null);
+        setError(null);
+        setCopied(false);
+        setOrderNumber("");
+    };
+
     return (
         <div className="min-h-dvh bg-surface-muted px-4 py-8 text-text-primary sm:py-12">
             <Head title="Klaim Poin Skin Club — JUNSO Official" />
 
             <div className="mx-auto max-w-md">
                 <div className="mb-6 text-center">
+                    <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface px-3 py-1.5">
+                        <img
+                            src="/icons/junso-app-icon.svg"
+                            alt="JUNSO Official"
+                            className="h-5 w-5 rounded"
+                        />
+                        <span className="text-[11px] font-semibold tracking-[0.12em] text-navy uppercase">
+                            JUNSO OFFICIAL SKIN CLUB
+                        </span>
+                    </div>
                     <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] bg-navy text-white">
                         <Gift className="h-5 w-5" />
                     </div>
-                    <h1 className="mt-4 text-[22px] leading-tight font-semibold tracking-[-0.02em] text-text-primary">
+                    <h1 className="mt-3.5 text-[22px] leading-tight font-semibold tracking-[-0.02em] text-text-primary">
                         Klaim Poin Skin Club JUNSO
                     </h1>
                     <p className="mt-1.5 text-[13px] leading-relaxed text-text-muted">
@@ -154,6 +180,26 @@ export default function PublicLoyaltyClaimPage() {
                                     : "Salin Kode Voucher"}
                             </button>
                         </div>
+
+                        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                            <button
+                                type="button"
+                                onClick={resetForm}
+                                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-4 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                            >
+                                <RotateCcw className="h-4 w-4" />
+                                Klaim Pesanan Lain
+                            </button>
+                            <a
+                                href="https://junso.id"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-navy/20 bg-navy/[0.05] px-4 text-[13px] font-medium text-navy transition-colors hover:bg-navy/10"
+                            >
+                                Belanja di junso.id
+                                <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                        </div>
                     </div>
                 ) : (
                     <form
@@ -161,16 +207,23 @@ export default function PublicLoyaltyClaimPage() {
                         className="space-y-4 rounded-[10px] border border-border-subtle bg-surface p-6"
                     >
                         {error && (
-                            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] text-danger">
+                            <div
+                                role="alert"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] text-danger"
+                            >
                                 {error}
                             </div>
                         )}
 
                         <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                            <label
+                                htmlFor="claim-order"
+                                className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                            >
                                 Nomor Pesanan *
                             </label>
                             <input
+                                id="claim-order"
                                 type="text"
                                 required
                                 value={orderNumber}
@@ -181,10 +234,14 @@ export default function PublicLoyaltyClaimPage() {
                         </div>
 
                         <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                            <label
+                                htmlFor="claim-phone"
+                                className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                            >
                                 Nomor WhatsApp Aktif *
                             </label>
                             <input
+                                id="claim-phone"
                                 type="tel"
                                 required
                                 value={phone}
@@ -195,10 +252,14 @@ export default function PublicLoyaltyClaimPage() {
                         </div>
 
                         <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                            <label
+                                htmlFor="claim-name"
+                                className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                            >
                                 Nama Lengkap
                             </label>
                             <input
+                                id="claim-name"
                                 type="text"
                                 value={buyerName}
                                 onChange={(e) => setBuyerName(e.target.value)}
@@ -208,10 +269,14 @@ export default function PublicLoyaltyClaimPage() {
                         </div>
 
                         <div>
-                            <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                            <label
+                                htmlFor="claim-email"
+                                className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                            >
                                 Email (opsional)
                             </label>
                             <input
+                                id="claim-email"
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
@@ -236,6 +301,18 @@ export default function PublicLoyaltyClaimPage() {
                         </p>
                     </form>
                 )}
+
+                <footer className="mt-5 text-center text-[12px] text-text-muted">
+                    <a
+                        href="https://junso.id"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
+                    >
+                        Kembali ke junso.id
+                        <ExternalLink className="h-3 w-3" />
+                    </a>
+                </footer>
             </div>
         </div>
     );

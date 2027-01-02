@@ -982,7 +982,7 @@ class MetaPlatformSuiteService
     public function adsOverview(int $days, bool $canViewFinancials): array
     {
         $adAccountId = $this->meta->adAccountId();
-        $token = $this->meta->userToken() ?? ($this->meta->page()['token'] ?? null);
+        $token = $this->meta->userToken();
 
         if ($adAccountId === '' || $token === null) {
             return [
@@ -990,7 +990,7 @@ class MetaPlatformSuiteService
                 'configured' => $adAccountId !== '',
                 'message' => $adAccountId === ''
                     ? 'Isi Meta Ad Account ID (contoh: act_1234567890) di Setelan API untuk memantau performa Meta Ads.'
-                    : 'Sambungkan akun Meta di Setelan API (dengan izin ads_read) untuk menarik performa Meta Ads.',
+                    : 'Sambungkan ulang akun Meta di Setelan API (User token dengan izin ads_read) untuk menarik performa Meta Ads.',
                 'days' => $days,
                 'can_view_financials' => $canViewFinancials,
                 'summary' => null,
@@ -1006,12 +1006,24 @@ class MetaPlatformSuiteService
 
         try {
             $accRes = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($adAccountId.'/insights'), [
-                'fields' => 'spend,impressions,reach,clicks,ctr,cpc,cpm,frequency,actions,action_values',
+                'fields' => 'spend,impressions,reach,clicks,ctr,cpc,cpm,frequency,actions,action_values,account_currency',
                 'date_preset' => $preset,
                 'access_token' => $token,
-            ]));
+            ]), false);
 
             $row = is_array($accRes['data'][0] ?? null) ? $accRes['data'][0] : [];
+            $currency = strtoupper(trim((string) ($row['account_currency'] ?? 'IDR')));
+            if ($currency !== '' && $currency !== 'IDR') {
+                return [
+                    'ok' => false,
+                    'configured' => true,
+                    'message' => "Mata uang akun iklan Meta adalah {$currency}, bukan IDR. Konversi ke Rupiah ditahan agar perbandingan omzet dan ROAS tetap akurat.",
+                    'days' => $days,
+                    'can_view_financials' => $canViewFinancials,
+                    'summary' => null,
+                    'campaigns' => [],
+                ];
+            }
             $spend = (int) round((float) ($row['spend'] ?? 0));
             $impressions = max(0, (int) ($row['impressions'] ?? 0));
             $reach = max(0, (int) ($row['reach'] ?? 0));
@@ -1055,7 +1067,7 @@ class MetaPlatformSuiteService
                 'fields' => "id,name,status,effective_status,objective,daily_budget,insights.date_preset({$preset}){spend,impressions,clicks,ctr,cpc,frequency,actions,action_values}",
                 'limit' => 25,
                 'access_token' => $token,
-            ]));
+            ]), false);
 
             $campaigns = [];
             foreach ((array) ($campRes['data'] ?? []) as $c) {
@@ -1133,9 +1145,9 @@ class MetaPlatformSuiteService
             return ['ok' => false, 'message' => 'ID kampanye Meta Ads tidak valid.'];
         }
 
-        $token = $this->meta->userToken() ?? ($this->meta->page()['token'] ?? null);
+        $token = $this->meta->userToken();
         if ($token === null) {
-            return ['ok' => false, 'message' => 'Sambungkan akun Meta di Setelan API terlebih dahulu.'];
+            return ['ok' => false, 'message' => 'Sambungkan ulang akun Meta (User token dengan izin ads_management) di Setelan API terlebih dahulu.'];
         }
 
         $target = strtoupper($status) === 'ACTIVE' ? 'ACTIVE' : 'PAUSED';
@@ -1144,7 +1156,7 @@ class MetaPlatformSuiteService
             $this->meta->json(Http::timeout(20)->asForm()->post($this->meta->graphUrl($campaignId), [
                 'status' => $target,
                 'access_token' => $token,
-            ]));
+            ]), false);
 
             $verb = $target === 'ACTIVE' ? 'Mengaktifkan' : 'Menjeda (Pause)';
             $this->activity->record(

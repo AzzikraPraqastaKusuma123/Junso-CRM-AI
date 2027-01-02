@@ -15,15 +15,18 @@ class RfmAnalyzerService
 {
     public function recalculate(CrmCustomer $customer): CrmCustomer
     {
-        $paidOrders = $customer->orders()
+        $agg = $customer->orders()
+            ->where('is_sample', false)
             ->whereNotIn('status_unified', [
                 UnifiedOrderStatus::Cancelled->value,
                 UnifiedOrderStatus::Unpaid->value,
-            ]);
+            ])
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(gross_amount), 0) as total_spent, MAX(ordered_at) as last_ordered_at')
+            ->first();
 
-        $ordersCount = (clone $paidOrders)->count();
-        $totalSpent = (int) (clone $paidOrders)->sum('gross_amount');
-        $lastOrderedAtRaw = (clone $paidOrders)->max('ordered_at');
+        $ordersCount = (int) ($agg?->orders_count ?? 0);
+        $totalSpent = (int) ($agg?->total_spent ?? 0);
+        $lastOrderedAtRaw = $agg?->last_ordered_at;
         $lastOrderAt = $lastOrderedAtRaw !== null ? Carbon::parse((string) $lastOrderedAtRaw) : null;
 
         $segment = $this->classify(
@@ -48,8 +51,38 @@ class RfmAnalyzerService
         $updated = 0;
 
         CrmCustomer::query()->chunkById(100, function ($customers) use (&$updated): void {
+            $ids = $customers->pluck('id')->all();
+            $aggByCustomer = \Illuminate\Support\Facades\DB::table('omnichannel_orders')
+                ->whereIn('crm_customer_id', $ids)
+                ->where('is_sample', false)
+                ->whereNotIn('status_unified', [
+                    UnifiedOrderStatus::Cancelled->value,
+                    UnifiedOrderStatus::Unpaid->value,
+                ])
+                ->groupBy('crm_customer_id')
+                ->selectRaw('crm_customer_id, COUNT(*) as orders_count, COALESCE(SUM(gross_amount), 0) as total_spent, MAX(ordered_at) as last_ordered_at')
+                ->get()
+                ->keyBy('crm_customer_id');
+
             foreach ($customers as $customer) {
-                $this->recalculate($customer);
+                $agg = $aggByCustomer->get($customer->id);
+                $ordersCount = (int) ($agg->orders_count ?? 0);
+                $totalSpent = (int) ($agg->total_spent ?? 0);
+                $lastOrderAt = ! empty($agg->last_ordered_at) ? Carbon::parse((string) $agg->last_ordered_at) : null;
+
+                $segment = $this->classify(
+                    ordersCount: $ordersCount,
+                    totalSpent: $totalSpent,
+                    lastOrderAt: $lastOrderAt,
+                    membershipStatus: $customer->membership_status,
+                );
+
+                $customer->update([
+                    'orders_count' => $ordersCount,
+                    'total_spent' => $totalSpent,
+                    'last_order_at' => $lastOrderAt,
+                    'rfm_segment' => $segment,
+                ]);
                 $updated++;
             }
         });

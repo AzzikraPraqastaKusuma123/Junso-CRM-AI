@@ -25,6 +25,7 @@ import { PackingScanModal } from "@/components/order-packing-tools";
 import { SidePanel } from "@/components/side-panel";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import { RecordHistoryButton } from "@/components/record-history";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import {
     channelBadgeClass,
     channelColorHex,
@@ -198,15 +199,17 @@ export default function OrdersIndex() {
     };
 
     const handleShip = (orderId: number) => {
-        router.post(
-            `/orders/${orderId}/ship`,
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setShippingId(orderId),
-                onFinish: () => setShippingId(null),
-            },
-        );
+        guard("orders.manage", () => {
+            router.post(
+                `/orders/${orderId}/ship`,
+                {},
+                {
+                    preserveScroll: true,
+                    onStart: () => setShippingId(orderId),
+                    onFinish: () => setShippingId(null),
+                },
+            );
+        });
     };
 
     const navigate = (patch: Partial<OrdersProps["filters"]>) => {
@@ -238,15 +241,17 @@ export default function OrdersIndex() {
     );
 
     const handleLinkChannelSkus = (channelId: number) => {
-        router.post(
-            `/orders/channels/${channelId}/link-skus`,
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setLinkingChannelId(channelId),
-                onFinish: () => setLinkingChannelId(null),
-            },
-        );
+        guard("orders.manage", () => {
+            router.post(
+                `/orders/channels/${channelId}/link-skus`,
+                {},
+                {
+                    preserveScroll: true,
+                    onStart: () => setLinkingChannelId(channelId),
+                    onFinish: () => setLinkingChannelId(null),
+                },
+            );
+        });
     };
 
     return (
@@ -299,7 +304,7 @@ export default function OrdersIndex() {
                             <button
                                 type="button"
                                 onClick={() => setShowPackingScan(true)}
-                                className={btn.secondary}
+                                className={btn.primary}
                             >
                                 <ScanBarcode />
                                 Scan Packing
@@ -319,7 +324,7 @@ export default function OrdersIndex() {
                                         <Plus />
                                         {filters.channel === "offline_event"
                                             ? "Catat Acara Offline"
-                                            : "Catat pesanan / Event"}
+                                            : "Catat Pesanan Manual"}
                                     </button>
                                     <button
                                         type="button"
@@ -802,7 +807,7 @@ export default function OrdersIndex() {
                                                 {order.can_edit && (
                                                     <Link
                                                         href={`/orders/${order.id}?edit=1`}
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50/70 px-2.5 py-1 text-[11px] font-semibold text-purple-800 hover:bg-purple-100"
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary hover:border-navy/35 hover:text-navy"
                                                     >
                                                         <Pencil className="h-3 w-3" />
                                                         Edit Data
@@ -1128,11 +1133,14 @@ function ManualOrderModal({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (form.data.items.length === 0) return;
         form.post("/orders/manual", {
             preserveScroll: true,
             onSuccess: () => onClose(),
         });
     };
+
+    const manualErr = Object.values(form.errors).filter(Boolean)[0];
 
     return (
         <SidePanel
@@ -1142,6 +1150,14 @@ function ManualOrderModal({
         >
             <div className="space-y-4">
                 <form onSubmit={submit} className="space-y-3.5">
+                    {manualErr && (
+                        <div
+                            role="alert"
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                        >
+                            {manualErr}
+                        </div>
+                    )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
@@ -1554,7 +1570,7 @@ function ManualOrderModal({
                         </button>
                         <button
                             type="submit"
-                            disabled={form.processing}
+                            disabled={form.processing || form.data.items.length === 0}
                             className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-lg bg-navy px-5 text-[14.5px] font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:min-h-0 sm:h-10 sm:flex-none sm:text-[13.5px]"
                         >
                             {form.processing ? "Menyimpan..." : "Simpan Order"}
@@ -1589,6 +1605,8 @@ function ImportMarketplaceCsvModal({
         });
     };
 
+    const importErr = Object.values(form.errors).filter(Boolean)[0];
+
     return (
         <SidePanel
             title="Impor Pesanan Shopee, TikTok, atau Excel"
@@ -1596,6 +1614,14 @@ function ImportMarketplaceCsvModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {importErr && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {importErr}
+                    </div>
+                )}
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Pilih Kanal Asal Order
@@ -1760,6 +1786,8 @@ function PackingVerifyModal({
     const [cameraError, setCameraError] = useState<string | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const countsRef = useRef(counts);
+    countsRef.current = counts;
 
     const totalRequired = items.reduce((s, it) => s + it.qty, 0);
     const totalScanned = items.reduce((s, it) => s + (counts[it.id] ?? 0), 0);
@@ -1768,11 +1796,12 @@ function PackingVerifyModal({
     const handleCode = (raw: string) => {
         const code = raw.trim().toUpperCase();
         if (!code) return;
+        const latestCounts = countsRef.current;
         const match = items.find(
             (it) =>
                 (it.sku.trim().toUpperCase() === code ||
                     it.sku.trim().toUpperCase().includes(code)) &&
-                (counts[it.id] ?? 0) < it.qty,
+                (latestCounts[it.id] ?? 0) < it.qty,
         );
         if (!match) {
             const alreadyFull = items.find(
@@ -1788,13 +1817,16 @@ function PackingVerifyModal({
             return;
         }
         playScanBeep(true);
-        const nextCount = (counts[match.id] ?? 0) + 1;
-        setCounts((prev) => ({ ...prev, [match.id]: nextCount }));
+        const nextCount = (latestCounts[match.id] ?? 0) + 1;
+        countsRef.current = { ...latestCounts, [match.id]: nextCount };
+        setCounts((prev) => ({ ...prev, [match.id]: (prev[match.id] ?? 0) + 1 }));
         setFeedback({
             ok: true,
             text: `Cocok: ${match.sku} (${nextCount}/${match.qty})`,
         });
     };
+    const handleCodeRef = useRef(handleCode);
+    handleCodeRef.current = handleCode;
 
     useEffect(() => {
         if (!cameraOn) return;
@@ -1861,7 +1893,7 @@ function PackingVerifyModal({
                         ) {
                             lastCode = val;
                             lastAt = Date.now();
-                            handleCode(val);
+                            handleCodeRef.current(val);
                         }
                     } catch {
                         // Frame belum siap.
@@ -1884,11 +1916,16 @@ function PackingVerifyModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cameraOn]);
 
+    useModalBehavior(true, onClose);
+
     return (
         <div
             role="dialog"
             aria-modal="true"
             aria-label="Verifikasi Packing"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
         >
             <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
@@ -1908,7 +1945,8 @@ function PackingVerifyModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                        aria-label="Tutup verifikasi packing"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted hover:text-text-primary sm:h-8 sm:w-8"
                     >
                         <X className="h-4 w-4" />
                     </button>
@@ -1926,7 +1964,6 @@ function PackingVerifyModal({
                 >
                     <input
                         ref={inputRef}
-                        autoFocus
                         value={scanInput}
                         onChange={(e) => setScanInput(e.target.value)}
                         placeholder="Scan barcode USB atau ketik kode SKU lalu Enter..."

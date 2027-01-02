@@ -52,6 +52,7 @@ class UploadPageService
         $this->schedule->syncOpen();
         $user = $request->user();
         $page = $this->meta->page();
+        $metaProblem = $this->meta->problem();
 
         return [
             'canEdit' => self::canEdit($user),
@@ -67,9 +68,9 @@ class UploadPageService
                 'caption_max' => AiScheduleService::CAPTION_MAX[$p],
             ])->values()->all(),
             'connections' => [
-                SocialPost::FACEBOOK => ['ready' => $this->meta->canPublishFacebook(), 'account' => $page['name'] ?? null],
-                SocialPost::INSTAGRAM => ['ready' => $this->meta->canPublishInstagram(), 'account' => $page['ig_username'] ?? null],
-                SocialPost::THREADS => ['ready' => $this->threads->isConnected(), 'account' => $this->threads->status()['username'] ?? null],
+                SocialPost::FACEBOOK => ['ready' => $this->meta->canPublishFacebook(), 'account' => $page['name'] ?? null, 'problem' => $metaProblem],
+                SocialPost::INSTAGRAM => ['ready' => $this->meta->canPublishInstagram(), 'account' => $page['ig_username'] ?? null, 'problem' => $metaProblem],
+                SocialPost::THREADS => ['ready' => $this->threads->isConnected(), 'account' => $this->threads->status()['username'] ?? null, 'problem' => $this->threads->problem()],
                 SocialPost::TIKTOK => ['ready' => $this->tiktok->canPublish(), 'account' => CrmSetting::get('tiktok_publish_username')],
             ],
             'tiktokDraft' => [
@@ -139,7 +140,7 @@ class UploadPageService
                 (string) ($names[$plan->created_by] ?? ''),
                 $user !== null && $plan->created_by === $user->id,
                 $target?->post_url,
-                $target?->last_error,
+                SocialErrorHint::display($target?->last_error),
                 ! empty($plan->images) && ! SocialBroadcast::isVideoPath((string) $plan->images[0]) ? route('agents.upload.media', [$plan, 0]) : null,
                 $plan->id,
             );
@@ -155,7 +156,7 @@ class UploadPageService
                 }
                 $events[] = $this->event('post-'.$p->id, $p->scheduled_at, $p->platform, in_array($p->platform, [SocialPost::FACEBOOK, SocialPost::INSTAGRAM], true) ? 'Reels' : 'Video',
                     (string) ($p->item->title ?? ''), (string) ($p->caption ?? ''), $status, (string) ($p->item->creator_name ?? $names[$p->created_by] ?? ''),
-                    $user !== null && $p->created_by === $user->id, $p->post_url, $p->last_error, null, null);
+                    $user !== null && $p->created_by === $user->id, $p->post_url, SocialErrorHint::display($p->last_error), null, null);
             });
 
         SocialBroadcast::query()->whereNull('ai_schedule_slot_id')->where('kind', SocialBroadcast::KIND_CONTENT)
@@ -167,7 +168,7 @@ class UploadPageService
                 }
                 $events[] = $this->event('siaran-'.$b->id, $b->scheduled_at, $b->platform, UploadRules::formatLabel($b->format, $b->platform),
                     (string) ($b->title ?? ''), (string) ($b->caption ?? ''), $status, (string) ($names[$b->created_by] ?? ''),
-                    $user !== null && $b->created_by === $user->id, $b->post_url, $b->last_error, null, null);
+                    $user !== null && $b->created_by === $user->id, $b->post_url, SocialErrorHint::display($b->last_error), null, null);
             });
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
@@ -289,7 +290,7 @@ class UploadPageService
                         'post' => $target ? [
                             'status' => $target->status,
                             'url' => $target->post_url,
-                            'error' => $target->last_error,
+                            'error' => SocialErrorHint::display($target->last_error),
                             'broadcast_id' => $target instanceof SocialBroadcast ? $target->id : null,
                         ] : null,
                         'views' => $s->views,

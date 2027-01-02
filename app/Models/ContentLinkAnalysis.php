@@ -62,7 +62,7 @@ class ContentLinkAnalysis extends Model
     public const EXTERNAL = 'luar';
 
     protected $fillable = [
-        'user_id', 'url', 'canonical_url', 'platform', 'ownership', 'content_post_id', 'mode', 'status',
+        'user_id', 'url', 'canonical_url', 'platform', 'ownership', 'content_post_id', 'content_planner_item_id', 'auto', 'mode', 'status',
         'title', 'author', 'cover_url', 'metrics', 'video_path', 'video_mime', 'gemini_file_name',
         'gemini_file_uri', 'gemini_file_expires_at', 'result', 'claims', 'error', 'tokens', 'model', 'finished_at',
     ];
@@ -74,6 +74,7 @@ class ContentLinkAnalysis extends Model
             'result' => 'array',
             'claims' => 'array',
             'tokens' => 'integer',
+            'auto' => 'boolean',
             'gemini_file_expires_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
@@ -83,6 +84,12 @@ class ContentLinkAnalysis extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<ContentPlannerItem, $this> */
+    public function plannerItem(): BelongsTo
+    {
+        return $this->belongsTo(ContentPlannerItem::class, 'content_planner_item_id');
     }
 
     /** @return BelongsTo<ContentPost, $this> */

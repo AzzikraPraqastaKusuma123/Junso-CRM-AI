@@ -8,8 +8,10 @@ use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
-use Illuminate\Http\Client\ConnectionException;
+use App\Support\PlatformCallGuard;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
@@ -43,6 +45,9 @@ class TikTokContentService
 
     private const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
 
+    /** Kunci cache lock agar rotasi refresh_token TikTok tidak pernah tabrakan antar-proses. */
+    private const REFRESH_LOCK_KEY = 'tiktok-content-token-refresh';
+
     public function __construct(
         private readonly CrmSettingsService $settings,
         private readonly ?SystemAlertService $alerts = null,
@@ -53,6 +58,56 @@ class TikTokContentService
         return $this->alerts ?? app(SystemAlertService::class);
     }
 
+    /**
+     * Deteksi format Client Key (Sandbox sbaw..., Production aw..., atau salah tempel Client Secret).
+     *
+     * @return array{mode: 'empty'|'sandbox'|'production'|'custom'|'invalid', valid: bool, warning: string|null}
+     */
+    public function keyDiagnostic(?string $keyOverride = null, ?string $secretOverride = null): array
+    {
+        $key = trim($keyOverride ?? $this->clientKey());
+        $secret = trim($secretOverride ?? $this->clientSecret());
+
+        if ($key === '') {
+            return ['mode' => 'empty', 'valid' => false, 'warning' => 'Client Key TikTok belum diisi.'];
+        }
+
+        if ($secret !== '' && hash_equals($secret, $key)) {
+            return [
+                'mode' => 'invalid',
+                'valid' => false,
+                'warning' => 'Client Key sama persis dengan Client Secret. Isi Client Key (awalan sbaw... untuk Sandbox atau aw... untuk Production).',
+            ];
+        }
+
+        if (preg_match('/\s/', $key) === 1) {
+            return [
+                'mode' => 'invalid',
+                'valid' => false,
+                'warning' => 'Client Key mengandung spasi. Salin ulang Client Key bersih tanpa spasi.',
+            ];
+        }
+
+        // Client Secret TikTok selalu 32 karakter huruf besar-kecil campur; Client Key selalu huruf kecil + angka (~16-20 karakter).
+        if (strlen($key) >= 28 && preg_match('/[A-Z]/', $key) === 1 && preg_match('/[a-z]/', $key) === 1) {
+            return [
+                'mode' => 'invalid',
+                'valid' => false,
+                'warning' => 'Isi Client Key terlihat seperti Client Secret (32 karakter huruf besar-kecil). Ambil Client Key berawalan sbaw... (Sandbox) atau aw... (Production).',
+            ];
+        }
+
+        if (str_starts_with($key, 'sbaw')) {
+            return ['mode' => 'sandbox', 'valid' => true, 'warning' => null];
+        }
+
+        if (str_starts_with($key, 'aw')) {
+            return ['mode' => 'production', 'valid' => true, 'warning' => null];
+        }
+
+        return ['mode' => 'custom', 'valid' => true, 'warning' => null];
+    }
+
     public function isConfigured(): bool
     {
         return $this->clientKey() !== '' && $this->clientSecret() !== '';
@@ -61,6 +116,41 @@ class TikTokContentService
     public function isConnected(): bool
     {
         return ($this->tokens()['refresh_token'] ?? '') !== '';
+    }
+
+    /** True bila refresh token ditolak permanen oleh TikTok sehingga wajib Sambungkan Ulang. */
+    public function needsReconnect(): bool
+    {
+        $tokens = $this->tokens();
+        if (($tokens['needs_reconnect'] ?? false) === true) {
+            return true;
+        }
+        $refreshExpiresAt = isset($tokens['refresh_expires_at'])
+            ? Carbon::parse((string) $tokens['refresh_expires_at'])
+            : null;
+        if ($refreshExpiresAt !== null && $refreshExpiresAt->lte(now())) {
+            return true;
+        }
+
+        $lastError = strtolower((string) (CrmSetting::get('tiktok_content_last_error') ?? ''));
+
+        return $lastError !== '' && (
+            str_contains($lastError, 'refresh token is invalid')
+            || str_contains($lastError, 'invalid_grant')
+            || str_contains($lastError, 'invalid_client')
+            || str_contains($lastError, 'client key or secret is incorrect')
+        );
+    }
+
+    /** Reset penanda perlu sambung ulang saat Admin mengganti Client Key/Secret. */
+    public function resetReconnectFlag(): void
+    {
+        $tokens = $this->tokens();
+        if ($tokens !== []) {
+            unset($tokens['needs_reconnect'], $tokens['needs_reconnect_reason']);
+            $this->saveTokens($tokens);
+        }
+        CrmSetting::set('tiktok_content_last_error', null);
     }
 
     public function redirectUri(): string
@@ -82,11 +172,12 @@ class TikTokContentService
     /**
      * Status untuk UI (tanpa token).
      *
-     * @return array{configured: bool, connected: bool, display_name: string|null, last_synced_at: string|null, last_error: string|null, redirect_uri: string}
+     * @return array{configured: bool, connected: bool, display_name: string|null, last_synced_at: string|null, last_error: string|null, redirect_uri: string, can_publish: bool, mode: string, key_warning: string|null, needs_reconnect: bool, token_expires_at: string|null, refresh_expires_at: string|null, scopes: string}
      */
     public function status(): array
     {
         $tokens = $this->tokens();
+        $diag = $this->keyDiagnostic();
 
         return [
             'configured' => $this->isConfigured(),
@@ -96,6 +187,12 @@ class TikTokContentService
             'last_error' => CrmSetting::get('tiktok_content_last_error'),
             'redirect_uri' => $this->redirectUri(),
             'can_publish' => $this->canPublish(),
+            'mode' => $diag['mode'],
+            'key_warning' => $diag['warning'],
+            'needs_reconnect' => $this->isConnected() && $this->needsReconnect(),
+            'token_expires_at' => isset($tokens['expires_at']) ? (string) $tokens['expires_at'] : null,
+            'refresh_expires_at' => isset($tokens['refresh_expires_at']) ? (string) $tokens['refresh_expires_at'] : null,
+            'scopes' => $this->scopes(),
         ];
     }
 
@@ -107,8 +204,11 @@ class TikTokContentService
             'grant_type' => 'authorization_code',
             'redirect_uri' => $this->redirectUri(),
         ]));
+        CrmSetting::set('tiktok_content_last_error', null);
         $this->alerts()->resolveByCode('tiktok_content.not_connected', null, 'Akun TikTok (Display API) berhasil disambungkan.');
         $this->alerts()->resolveByCode('tiktok_content.sync_failed', null, 'Otorisasi ulang TikTok Display API berhasil.');
+        $this->alerts()->resolveByCode('tiktok_content.token_expired', null, 'Otorisasi ulang TikTok Display API berhasil.');
+        $this->alerts()->resolveByCode('tiktok_content.token_expiring', null, 'Otorisasi ulang TikTok Display API berhasil.');
 
         try {
             $user = $this->get('/user/info/', ['fields' => 'open_id,display_name,avatar_url']);
@@ -124,6 +224,9 @@ class TikTokContentService
     {
         CrmSetting::set(self::TOKEN_KEY, null);
         CrmSetting::set('tiktok_content_last_error', null);
+        $this->alerts()->resolveByCode('tiktok_content.sync_failed', null, 'Akun TikTok Display API diputuskan Administrator.');
+        $this->alerts()->resolveByCode('tiktok_content.token_expired', null, 'Akun TikTok Display API diputuskan Administrator.');
+        $this->alerts()->resolveByCode('tiktok_content.token_expiring', null, 'Akun TikTok Display API diputuskan Administrator.');
     }
 
     /**
@@ -154,6 +257,20 @@ class TikTokContentService
         $this->alerts()->resolveByCode('tiktok_content.not_connected', null, 'TikTok Display API tersambung.');
 
         $tokens = $this->tokens();
+        if (($tokens['needs_reconnect'] ?? false) === true) {
+            $reason = (string) ($tokens['needs_reconnect_reason'] ?? 'Refresh token ditolak TikTok dan perlu disambungkan ulang.');
+            $this->alerts()->report(
+                code: 'tiktok_content.token_expired',
+                title: 'Refresh token TikTok Display API (Video Organik) perlu login ulang',
+                message: $reason.' Sinkronisasi otomatis dijeda sementara agar tidak kena batas percobaan TikTok.',
+                severity: SystemAlert::SEVERITY_CRITICAL,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok Organik → klik Sambungkan Ulang (pakai QR Code TikTok).',
+                actionUrl: '/settings',
+            );
+
+            return false;
+        }
+
         $refreshExpiresAt = isset($tokens['refresh_expires_at'])
             ? Carbon::parse((string) $tokens['refresh_expires_at'])
             : null;
@@ -199,12 +316,26 @@ class TikTokContentService
     /**
      * Tarik semua video publik akun (terbaru dulu, 20 per halaman) dan gabungkan ke content_posts.
      *
+     * @param  bool  $force  true bila dipicu manual oleh Admin (tetap coba sekali meski sebelumnya perlu login ulang).
      * @return array{ok: bool, synced: int, created: int, message: string}
      */
-    public function sync(int $maxPages = 50): array
+    public function sync(int $maxPages = 50, bool $force = false): array
     {
         if (! $this->isConfigured() || ! $this->isConnected()) {
             return ['ok' => false, 'synced' => 0, 'created' => 0, 'message' => 'Akun TikTok (konten) belum disambungkan.'];
+        }
+
+        // Hentikan panggilan cron otomatis bila refresh token sudah ditolak permanen oleh TikTok
+        // agar tidak membanjiri endpoint OAuth dan memicu pembatasan rate limit.
+        if (! $force && ($this->tokens()['needs_reconnect'] ?? false) === true) {
+            $reason = (string) ($this->tokens()['needs_reconnect_reason'] ?? 'Refresh token TikTok kedaluwarsa atau dicabut.');
+
+            return [
+                'ok' => false,
+                'synced' => 0,
+                'created' => 0,
+                'message' => 'Sinkron otomatis dijeda: '.$reason.' Klik Sambungkan Ulang di Setelan API.',
+            ];
         }
 
         $synced = 0;
@@ -322,7 +453,7 @@ class TikTokContentService
     {
         $res = Http::connectTimeout(10)
             ->timeout(25)
-            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ->retry(2, 1000, fn (Throwable $e): bool => PlatformCallGuard::shouldRetry($e), throw: false)
             ->withToken($this->accessToken())
             ->get(self::API_BASE.$path, $query);
 
@@ -342,7 +473,7 @@ class TikTokContentService
         for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
             $req = Http::connectTimeout(10)->timeout(25)->withToken($this->accessToken())->asJson();
             if ($isReadOnlyPost) {
-                $req = $req->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+                $req = $req->retry(2, 1000, fn (Throwable $e): bool => PlatformCallGuard::shouldRetry($e), throw: false);
             }
 
             $res = $req->post(self::API_BASE.$path.'?'.http_build_query($query), $body);
@@ -429,25 +560,82 @@ class TikTokContentService
             && in_array(self::PUBLISH_SCOPE, array_map('trim', explode(',', (string) ($this->tokens()['scope'] ?? ''))), true);
     }
 
-    /** Token akses yang masih berlaku, diperbarui otomatis bila hampir habis. Dipakai juga oleh posting otomatis. */
+    /**
+     * Token akses yang masih berlaku, diperbarui otomatis bila hampir habis.
+     * Dilindungi Cache::lock agar dua proses bersamaan tidak pernah mengirim
+     * refresh_token lama yang sama (karena TikTok merotasi refresh_token tiap dipakai).
+     */
     public function accessToken(): string
     {
         $tokens = $this->tokens();
         $expiresAt = isset($tokens['expires_at']) ? Carbon::parse($tokens['expires_at']) : null;
 
-        if (($tokens['access_token'] ?? '') === '' || $expiresAt === null || $expiresAt->lt(now()->addMinutes(5))) {
-            if (($tokens['refresh_token'] ?? '') === '') {
-                throw new RuntimeException('Akun TikTok (konten) belum disambungkan.');
-            }
-            // Refresh token TikTok berganti setiap dipakai: selalu simpan yang baru.
-            $this->storeTokens($this->tokenRequest([
-                'grant_type' => 'refresh_token',
-                'refresh_token' => (string) $tokens['refresh_token'],
-            ]));
-            $tokens = $this->tokens();
+        if (($tokens['access_token'] ?? '') !== '' && $expiresAt !== null && $expiresAt->gte(now()->addMinutes(5))) {
+            return (string) $tokens['access_token'];
         }
 
-        return (string) $tokens['access_token'];
+        if (($tokens['refresh_token'] ?? '') === '') {
+            throw new RuntimeException('Akun TikTok (konten) belum disambungkan.');
+        }
+
+        try {
+            return Cache::lock(self::REFRESH_LOCK_KEY, 30)->block(20, function (): string {
+                // Baca ulang token terbaru di dalam lock: mungkin proses lain baru saja menyegarkannya.
+                $fresh = $this->tokens();
+                $freshExp = isset($fresh['expires_at']) ? Carbon::parse($fresh['expires_at']) : null;
+                if (($fresh['access_token'] ?? '') !== '' && $freshExp !== null && $freshExp->gte(now()->addMinutes(5))) {
+                    return (string) $fresh['access_token'];
+                }
+
+                if (($fresh['refresh_token'] ?? '') === '') {
+                    throw new RuntimeException('Akun TikTok (konten) belum disambungkan.');
+                }
+
+                try {
+                    // Refresh token TikTok berganti setiap dipakai: selalu simpan yang baru.
+                    $this->storeTokens($this->tokenRequest([
+                        'grant_type' => 'refresh_token',
+                        'refresh_token' => (string) $fresh['refresh_token'],
+                    ]));
+                } catch (Throwable $e) {
+                    $msg = $e->getMessage();
+                    if ($this->isPermanentAuthFailure($msg)) {
+                        $fresh['needs_reconnect'] = true;
+                        $fresh['needs_reconnect_reason'] = mb_substr($msg, 0, 280);
+                        $this->saveTokens($fresh);
+                        $this->alerts()->report(
+                            code: 'tiktok_content.token_expired',
+                            title: 'Refresh token TikTok Display API (Video Organik) perlu login ulang',
+                            message: $msg.' Sinkron otomatis dijeda sementara sampai disambungkan ulang.',
+                            severity: SystemAlert::SEVERITY_CRITICAL,
+                            actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok Organik → klik Sambungkan Ulang (pakai QR Code TikTok).',
+                            actionUrl: '/settings',
+                        );
+                    }
+                    throw $e;
+                }
+
+                return (string) ($this->tokens()['access_token'] ?? '');
+            });
+        } catch (LockTimeoutException) {
+            $fallback = $this->tokens();
+            if (($fallback['access_token'] ?? '') !== '') {
+                return (string) $fallback['access_token'];
+            }
+            throw new RuntimeException('Pembaruan token TikTok (konten) sedang berjalan di proses lain. Coba lagi sebentar.');
+        }
+    }
+
+    private function isPermanentAuthFailure(string $message): bool
+    {
+        $lower = strtolower($message);
+
+        return str_contains($lower, 'refresh token is invalid')
+            || str_contains($lower, 'invalid_grant')
+            || str_contains($lower, 'invalid_client')
+            || str_contains($lower, 'client key or secret is incorrect')
+            || str_contains($lower, 'expired')
+            || str_contains($lower, 'revoked');
     }
 
     /**
@@ -483,6 +671,7 @@ class TikTokContentService
             'scope' => (string) ($json['scope'] ?? $tokens['scope'] ?? ''),
             'expires_at' => now()->addSeconds(max(60, (int) ($json['expires_in'] ?? 7200)))->toIso8601String(),
             'refresh_expires_at' => now()->addSeconds(max(60, (int) ($json['refresh_expires_in'] ?? 15552000)))->toIso8601String(),
+            'refreshed_at' => now()->toIso8601String(),
             'display_name' => $tokens['display_name'] ?? null,
         ]);
     }

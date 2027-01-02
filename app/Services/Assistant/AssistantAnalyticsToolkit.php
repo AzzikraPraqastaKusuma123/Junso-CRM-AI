@@ -86,7 +86,7 @@ class AssistantAnalyticsToolkit
         ];
 
         if ($isOwner) {
-            $erp = $this->erp->buildSummary($start);
+            $erp = $this->erp->buildSummary($start, $end);
             $out['keuangan'] = [
                 'omzet_bruto_rp' => (int) $erp['kpis']['gross_revenue'],
                 'potongan_marketplace_rp' => (int) $erp['kpis']['platform_fees'],

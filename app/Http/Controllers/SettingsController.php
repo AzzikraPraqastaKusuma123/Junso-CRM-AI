@@ -58,6 +58,7 @@ class SettingsController extends Controller
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
             'accurateApi' => $accurateApi->status(),
+            'platformHealth' => $this->platformHealth(),
             'socialPublish' => [
                 'active' => SocialPublishService::enabledHere(),
                 'from_env' => (bool) config('services.social_publish.enabled_from_env'),
@@ -154,7 +155,7 @@ class SettingsController extends Controller
             'wa_group_base_url' => ['nullable', 'url', 'max:255'],
             'wa_group_reply_mode' => ['nullable', 'in:mention_or_question,all'],
             'wa_group_trigger_word' => ['nullable', 'string', 'max:40'],
-            'wa_group_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'wa_group_webhook_secret' => ['nullable', 'string', 'min:24', 'max:255'],
             'tiktok_ads_advertiser_id' => ['nullable', 'string', 'max:80'],
             'tiktok_ads_access_token' => ['nullable', 'string', 'max:500'],
             'accurate_client_id' => ['nullable', 'string', 'max:120'],
@@ -188,8 +189,30 @@ class SettingsController extends Controller
         $this->guardPublicFormHost($request, $validated);
         $publishHost = $this->guardSocialPublish($settings, $validated);
 
+        // Cegah salah tempel Client Secret (32 karakter huruf besar-kecil) ke kolom Client Key TikTok.
+        $incomingTkKey = array_key_exists('tiktok_content_client_key', $validated)
+            ? trim((string) ($validated['tiktok_content_client_key'] ?? ''))
+            : null;
+        if ($incomingTkKey !== null && $incomingTkKey !== '') {
+            $incomingTkSecret = array_key_exists('tiktok_content_client_secret', $validated)
+                ? (string) ($validated['tiktok_content_client_secret'] ?? '')
+                : (string) $settings->get('tiktok_content_client_secret');
+            $diag = app(TikTokContentService::class)->keyDiagnostic($incomingTkKey, $incomingTkSecret);
+            if (! $diag['valid']) {
+                return back()->withErrors([
+                    'tiktok_content_client_key' => $diag['warning'] ?? 'Format Client Key TikTok tidak valid.',
+                ]);
+            }
+        }
+
+        $tkCredentialsChanged = ($incomingTkKey !== null && $incomingTkKey !== trim((string) $settings->get('tiktok_content_client_key')))
+            || array_key_exists('tiktok_content_client_secret', $validated);
+
         $request->attributes->set('activity_message', $this->describeChanges($settings, $validated, $toClear));
         $settings->update($validated);
+        if ($tkCredentialsChanged) {
+            app(TikTokContentService::class)->resetReconnectFlag();
+        }
         if ($publishHost !== false) {
             CrmSetting::set(RuntimeSettings::PUBLISH_HOST, $publishHost);
         }
@@ -513,6 +536,32 @@ class SettingsController extends Controller
             'cs_scope_granted' => $csScopeGranted,
             'cs_webhook_registered' => $csWebhookRegistered || in_array('NEW_MESSAGE', $registeredTypes, true),
         ]);
+    }
+
+    /**
+     * Masalah sambungan per jalur dari Monitor Koneksi API, supaya kartu Panduan Hubungkan
+     * Platform tidak menandai Aktif saat token kedaluwarsa atau sinkron terus gagal.
+     *
+     * @return array<string, string>
+     */
+    private function platformHealth(): array
+    {
+        try {
+            $snapshot = app(ApiConnectionMonitorService::class)->snapshot();
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $problems = [];
+        foreach ($snapshot['items'] as $item) {
+            if (in_array($item['status'], ['connected', 'not_configured', 'needs_oauth'], true)) {
+                continue;
+            }
+            $key = $item['key'] === 'shopee_shop' ? 'shopee' : $item['key'];
+            $problems[$key] = mb_substr($item['status_label'].'. '.$item['detail'], 0, 300);
+        }
+
+        return $problems;
     }
 
     private function isPublicHttpsUrl(string $url): bool

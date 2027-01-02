@@ -304,7 +304,7 @@ export function LiveCameraModal({
 
             <div className="flex h-[100dvh] w-full flex-col bg-slate-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-y-auto sm:rounded-[12px] sm:border sm:border-white/15 sm:shadow-xl">
                 {/* Header Kamera */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+                <div className="pt-safe flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                     <div className="flex items-center gap-2.5">
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white">
                             <Camera className="h-4 w-4" />
@@ -450,7 +450,7 @@ export function LiveCameraModal({
                 </div>
 
                 {/* Tombol Kontrol Bawah */}
-                <div className="pb-safe border-t border-white/10 bg-slate-950 px-4 py-3.5">
+                <div className="border-t border-white/10 bg-slate-950 px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
                     {status === "preview" ? (
                         <div className="flex flex-wrap items-center justify-between gap-2.5">
                             <button

@@ -52,6 +52,7 @@ class AttendanceRecord extends Model
             'check_in_accuracy_m' => 'integer',
             'check_in_distance_m' => 'integer',
             'check_out_distance_m' => 'integer',
+            'check_out_ai_json' => 'array',
             'check_in_mock' => 'boolean',
             'check_in_office_network' => 'boolean',
             'ai_score' => 'integer',

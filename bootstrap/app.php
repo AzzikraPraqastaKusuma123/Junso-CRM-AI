@@ -15,6 +15,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\EncryptHistoryMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -78,6 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
             LockAffiliateFormVisitor::class,
             SecurityHeaders::class,
             HandleInertiaRequests::class,
+            // Riwayat halaman dienkripsi supaya tombol Kembali setelah ganti akun tidak menampilkan data akun sebelumnya.
+            EncryptHistoryMiddleware::class,
             RecordActivity::class,
         ]);
 
@@ -99,4 +102,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $exception, Request $request) {
+            $status = $response->getStatusCode();
+
+            if ($status === 419 && $request->header('X-Inertia')) {
+                return back()->with('error', 'Sesi formulir kedaluwarsa. Halaman sudah disegarkan, silakan kirim ulang.');
+            }
+
+            if (! app()->runningUnitTests()
+                && ! config('app.debug')
+                && ! $request->expectsJson()
+                && in_array($status, [403, 404, 429, 500, 503], true)
+                && ! $request->is('api/*')
+                && ! $request->is('studio/mcp*')) {
+                return \Inertia\Inertia::render('error', [
+                    'status' => $status,
+                    'message' => $status === 403 ? ($exception->getMessage() ?: null) : null,
+                ])->toResponse($request)->setStatusCode($status);
+            }
+
+            return $response;
+        });
     })->create();

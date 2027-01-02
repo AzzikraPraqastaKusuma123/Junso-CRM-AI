@@ -1,8 +1,8 @@
 import { Award, Plus, Target, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatRupiah } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type ChannelTargetRow = {
     id: number;
@@ -74,19 +74,23 @@ export function SalesTargetPanel({
         bonus_per_unit: "0",
         min_achievement_pct: "80",
     });
+    const [deletingId, setDeletingId] = useState<number | null>(null);
 
     const loadData = useCallback(async (ym: string) => {
         setLoading(true);
         try {
-            const res = await fetch(
-                `/sales-targets?month=${encodeURIComponent(ym)}`,
-                {
-                    headers: { Accept: "application/json" },
-                    credentials: "same-origin",
-                },
-            );
-            const data = await res.json();
-            if (data.ok) {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                channel_targets?: ChannelTargetRow[];
+                host_targets?: HostTargetRow[];
+                detected_hosts?: DetectedHost[];
+                total_host_bonus?: number | null;
+            }>(`/sales-targets?month=${encodeURIComponent(ym)}`);
+            if (!ok) {
+                setNotice(error ?? "Gagal memuat data target penjualan.");
+                return;
+            }
+            if (data?.ok) {
                 setChannelTargets(
                     Array.isArray(data.channel_targets)
                         ? data.channel_targets
@@ -123,14 +127,12 @@ export function SalesTargetPanel({
         setSaving(true);
         setNotice(null);
         try {
-            const res = await fetch("/sales-targets", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>("/sales-targets", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     period_month: month,
                     scope_type: form.scope_type,
@@ -152,9 +154,12 @@ export function SalesTargetPanel({
                         Number(form.min_achievement_pct) || 80,
                 }),
             });
-            const data = await res.json();
-            setNotice(String(data.message || "Target disimpan."));
-            if (res.ok && data.ok) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menyimpan target.");
+                return;
+            }
+            setNotice(String(data?.message || "Target disimpan."));
+            if (data?.ok) {
                 setShowForm(false);
                 await loadData(month);
             }
@@ -164,13 +169,21 @@ export function SalesTargetPanel({
     };
 
     const handleDelete = async (id: number) => {
-        if (!confirm("Hapus target ini?")) return;
-        await fetch(`/sales-targets/${id}`, {
-            method: "DELETE",
-            credentials: "same-origin",
-            headers: { Accept: "application/json", ...csrfHeaders() },
-        });
-        await loadData(month);
+        if (deletingId !== null || !confirm("Hapus target ini?")) return;
+        setDeletingId(id);
+        setNotice(null);
+        try {
+            const { ok, error } = await fetchJson(`/sales-targets/${id}`, {
+                method: "DELETE",
+            });
+            if (!ok) {
+                setNotice(error ?? "Gagal menghapus target.");
+                return;
+            }
+            await loadData(month);
+        } finally {
+            setDeletingId(null);
+        }
     };
 
     const barWidth = (pct: number) => `${Math.max(0, Math.min(100, pct))}%`;
@@ -559,68 +572,25 @@ export function SalesTargetPanel({
                         Belum ada target Host LIVE pada bulan {month}.
                     </div>
                 ) : (
-                    <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                        <table className="w-full text-left text-xs">
-                            <thead className="border-b border-border-subtle bg-surface-muted/50 text-[11px] text-text-muted">
-                                <tr>
-                                    <th className="px-3 py-2">Host LIVE</th>
-                                    <th className="px-3 py-2 text-right">
-                                        Sesi
-                                    </th>
-                                    <th className="px-3 py-2 text-right">
-                                        Realisasi Pcs
-                                    </th>
-                                    {canViewFinancials && (
-                                        <th className="px-3 py-2 text-right">
-                                            Realisasi GMV
-                                        </th>
-                                    )}
-                                    <th className="px-3 py-2 text-center">
-                                        Status Bonus
-                                    </th>
-                                    {canViewFinancials && (
-                                        <th className="px-3 py-2 text-right">
-                                            Estimasi Komisi
-                                        </th>
-                                    )}
-                                    {canManage && <th className="px-3 py-2" />}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle">
-                                {hostTargets.map((h) => (
-                                    <tr key={h.id}>
-                                        <td className="px-3 py-2.5 font-semibold text-text-primary">
-                                            {h.scope_label}
-                                            <p className="text-[10.5px] font-normal text-text-muted">
-                                                Minimal capai{" "}
-                                                {h.min_achievement_pct}% ·
-                                                Komisi {h.commission_percent}%
+                    <>
+                        <div className="space-y-2.5 md:hidden">
+                            {hostTargets.map((h) => (
+                                <div
+                                    key={h.id}
+                                    className="rounded-xl border border-border-subtle bg-surface-muted/35 p-3 text-xs"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold text-text-primary">
+                                                {h.scope_label}
                                             </p>
-                                        </td>
-                                        <td className="px-3 py-2.5 text-right tabular-nums">
-                                            {h.sessions_count}
-                                        </td>
-                                        <td className="px-3 py-2.5 text-right tabular-nums">
-                                            <span className="font-semibold">
-                                                {h.actual_units}
-                                            </span>{" "}
-                                            / {h.target_units} (
-                                            {h.unit_progress_pct}%)
-                                        </td>
-                                        {canViewFinancials && (
-                                            <td className="px-3 py-2.5 text-right tabular-nums">
-                                                {formatRupiah(
-                                                    h.actual_gmv ?? 0,
-                                                )}
-                                                <p className="text-[10.5px] text-text-muted">
-                                                    Target{" "}
-                                                    {formatRupiah(
-                                                        h.target_gmv ?? 0,
-                                                    )}
-                                                </p>
-                                            </td>
-                                        )}
-                                        <td className="px-3 py-2.5 text-center">
+                                            <p className="text-[11px] text-text-muted">
+                                                Minimal {h.min_achievement_pct}% · Komisi{" "}
+                                                {h.commission_percent}% · {h.sessions_count}{" "}
+                                                sesi
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1.5">
                                             <span
                                                 className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                                                     h.eligible_bonus
@@ -632,33 +602,158 @@ export function SalesTargetPanel({
                                                     ? "Memenuhi Syarat"
                                                     : "Belum Capai"}
                                             </span>
-                                        </td>
-                                        {canViewFinancials && (
-                                            <td className="px-3 py-2.5 text-right font-semibold text-emerald-700 tabular-nums">
-                                                {formatRupiah(
-                                                    h.estimated_bonus ?? 0,
-                                                )}
-                                            </td>
-                                        )}
-                                        {canManage && (
-                                            <td className="px-3 py-2.5 text-right">
+                                            {canManage && (
                                                 <button
                                                     type="button"
                                                     onClick={() =>
                                                         void handleDelete(h.id)
                                                     }
-                                                    className="rounded-lg p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600"
+                                                    aria-label={`Hapus target host ${h.scope_label}`}
+                                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-rose-50 hover:text-rose-600"
                                                     title="Hapus"
                                                 >
-                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                    <Trash2 className="h-4 w-4" />
                                                 </button>
-                                            </td>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-border-subtle pt-2 text-[11px] tabular-nums">
+                                        <div>
+                                            <span className="block text-text-muted">
+                                                Realisasi Pcs
+                                            </span>
+                                            <span className="font-semibold text-text-primary">
+                                                {h.actual_units} / {h.target_units} (
+                                                {h.unit_progress_pct}%)
+                                            </span>
+                                        </div>
+                                        {canViewFinancials && (
+                                            <div>
+                                                <span className="block text-text-muted">
+                                                    Realisasi GMV
+                                                </span>
+                                                <span className="font-semibold text-text-primary">
+                                                    {formatRupiah(h.actual_gmv ?? 0)}
+                                                </span>
+                                            </div>
                                         )}
+                                    </div>
+                                    {canViewFinancials && (
+                                        <div className="mt-2 flex items-center justify-between border-t border-border-subtle/70 pt-2 text-[11px] tabular-nums">
+                                            <span className="text-text-muted">
+                                                Estimasi Komisi
+                                            </span>
+                                            <span className="font-semibold text-emerald-700">
+                                                {formatRupiah(h.estimated_bonus ?? 0)}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
+                            <table className="w-full text-left text-xs">
+                                <thead className="border-b border-border-subtle bg-surface-muted/50 text-[11px] text-text-muted">
+                                    <tr>
+                                        <th className="px-3 py-2">Host LIVE</th>
+                                        <th className="px-3 py-2 text-right">
+                                            Sesi
+                                        </th>
+                                        <th className="px-3 py-2 text-right">
+                                            Realisasi Pcs
+                                        </th>
+                                        {canViewFinancials && (
+                                            <th className="px-3 py-2 text-right">
+                                                Realisasi GMV
+                                            </th>
+                                        )}
+                                        <th className="px-3 py-2 text-center">
+                                            Status Bonus
+                                        </th>
+                                        {canViewFinancials && (
+                                            <th className="px-3 py-2 text-right">
+                                                Estimasi Komisi
+                                            </th>
+                                        )}
+                                        {canManage && <th className="px-3 py-2" />}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody className="divide-y divide-border-subtle">
+                                    {hostTargets.map((h) => (
+                                        <tr key={h.id}>
+                                            <td className="px-3 py-2.5 font-semibold text-text-primary">
+                                                {h.scope_label}
+                                                <p className="text-[10.5px] font-normal text-text-muted">
+                                                    Minimal capai{" "}
+                                                    {h.min_achievement_pct}% ·
+                                                    Komisi {h.commission_percent}%
+                                                </p>
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right tabular-nums">
+                                                {h.sessions_count}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right tabular-nums">
+                                                <span className="font-semibold">
+                                                    {h.actual_units}
+                                                </span>{" "}
+                                                / {h.target_units} (
+                                                {h.unit_progress_pct}%)
+                                            </td>
+                                            {canViewFinancials && (
+                                                <td className="px-3 py-2.5 text-right tabular-nums">
+                                                    {formatRupiah(
+                                                        h.actual_gmv ?? 0,
+                                                    )}
+                                                    <p className="text-[10.5px] text-text-muted">
+                                                        Target{" "}
+                                                        {formatRupiah(
+                                                            h.target_gmv ?? 0,
+                                                        )}
+                                                    </p>
+                                                </td>
+                                            )}
+                                            <td className="px-3 py-2.5 text-center">
+                                                <span
+                                                    className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                                        h.eligible_bonus
+                                                            ? "bg-emerald-50 text-emerald-700"
+                                                            : "bg-slate-100 text-slate-600"
+                                                    }`}
+                                                >
+                                                    {h.eligible_bonus
+                                                        ? "Memenuhi Syarat"
+                                                        : "Belum Capai"}
+                                                </span>
+                                            </td>
+                                            {canViewFinancials && (
+                                                <td className="px-3 py-2.5 text-right font-semibold text-emerald-700 tabular-nums">
+                                                    {formatRupiah(
+                                                        h.estimated_bonus ?? 0,
+                                                    )}
+                                                </td>
+                                            )}
+                                            {canManage && (
+                                                <td className="px-3 py-2.5 text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void handleDelete(h.id)
+                                                        }
+                                                        aria-label={`Hapus target host ${h.scope_label}`}
+                                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-rose-50 hover:text-rose-600"
+                                                        title="Hapus"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
             </SectionCard>
         </div>

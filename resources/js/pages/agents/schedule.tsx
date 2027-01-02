@@ -1,4 +1,4 @@
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     BarChart3,
     Check,
@@ -504,6 +504,11 @@ function ImagePicker({ files, max, onChange }: { files: File[]; max: number; onC
 
 /** Unggah video ke konten lewat jalur unggah Content Planner yang sama. */
 function VideoBox({ item }: { item: Item }) {
+    const { auth } = usePage<SharedProps>().props;
+    const canUploadVideo =
+        auth.user?.role === "owner" ||
+        (auth.user?.role === "karyawan" &&
+            Boolean(auth.user.permissions?.includes("content_planner.manage")));
     const ref = useRef<HTMLInputElement>(null);
     const [progress, setProgress] = useState<number | null>(null);
     const [error, setError] = useState("");
@@ -560,11 +565,15 @@ function VideoBox({ item }: { item: Item }) {
     return (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]" data-tour="schedule-video">
             <span className="text-text-muted">Video: {item.video ?? "belum ada"}</span>
-            <input ref={ref} type="file" accept="video/mp4,video/quicktime,video/webm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-            <button type="button" className={btn.secondary} disabled={progress !== null} onClick={() => ref.current?.click()}>
-                <Upload className="h-3.5 w-3.5" />
-                {progress !== null ? `Mengunggah ${progress}%` : item.video ? "Ganti video" : "Unggah video"}
-            </button>
+            {canUploadVideo && (
+                <>
+                    <input ref={ref} type="file" accept="video/mp4,video/quicktime,video/webm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+                    <button type="button" className={btn.secondary} disabled={progress !== null} onClick={() => ref.current?.click()}>
+                        <Upload className="h-3.5 w-3.5" />
+                        {progress !== null ? `Mengunggah ${progress}%` : item.video ? "Ganti video" : "Unggah video"}
+                    </button>
+                </>
+            )}
             {!item.approved && <span className="text-amber-700">Konten harus APPROVED di Content Planner sebelum dijadwalkan.</span>}
             {error && <span className="text-red-700">{error}</span>}
         </div>
@@ -606,6 +615,7 @@ const ENGINE_LABEL: Record<string, string> = {
 
 function PlanCard({ plan, canEdit, platforms }: { plan: Plan; canEdit: boolean; platforms: Props["platforms"] }) {
     const max = Object.fromEntries(platforms.map((p) => [p.key, p.caption_max])) as Record<PlatformKey, number>;
+    const [updatingStats, setUpdatingStats] = useState(false);
     const hasPublished = plan.slots.some((s) => s.post?.status === "published");
     const composing = plan.status === "menyusun";
 
@@ -634,9 +644,20 @@ function PlanCard({ plan, canEdit, platforms }: { plan: Plan; canEdit: boolean; 
                     {plan.item && !plan.item.approved && plan.media_kind === "video" && <p className="text-[12px] text-amber-700">Konten belum APPROVED di Content Planner.</p>}
                 </div>
                 {hasPublished && (
-                    <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/plans/${plan.id}/stats`, {}, { preserveScroll: true })}>
+                    <button
+                        type="button"
+                        disabled={updatingStats}
+                        className={btn.secondary}
+                        onClick={() =>
+                            router.post(`/agen/jadwal/plans/${plan.id}/stats`, {}, {
+                                preserveScroll: true,
+                                onStart: () => setUpdatingStats(true),
+                                onFinish: () => setUpdatingStats(false),
+                            })
+                        }
+                    >
                         <BarChart3 className="h-3.5 w-3.5" />
-                        Perbarui views
+                        {updatingStats ? "Memperbarui..." : "Perbarui views"}
                     </button>
                 )}
             </div>
@@ -671,26 +692,45 @@ function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: nu
         consent: false,
     });
     const [privacyOptions, setPrivacyOptions] = useState<string[] | null>(null);
+    const [loadingCreator, setLoadingCreator] = useState(false);
+    const [slotBusy, setSlotBusy] = useState<string | null>(null);
     const [tiktokError, setTiktokError] = useState("");
     const dirty = form.isDirty;
 
     const loadCreator = async () => {
+        if (loadingCreator) return;
+        setLoadingCreator(true);
         setTiktokError("");
-        const res = await fetch(kind === "video" && itemId ? `/tasks/content-planner/items/${itemId}/social/tiktok-creator` : "/agen/jadwal/tiktok-creator", {
-            credentials: "same-origin",
-            headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            setTiktokError((data as { message?: string }).message ?? "Info akun TikTok tidak bisa dibaca.");
-            return;
+        try {
+            const res = await fetch(kind === "video" && itemId ? `/tasks/content-planner/items/${itemId}/social/tiktok-creator` : "/agen/jadwal/tiktok-creator", {
+                credentials: "same-origin",
+                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+            });
+            const data = (await res.json().catch(() => ({}))) as { message?: string; creator?: { privacy_level_options?: string[] } };
+            if (!res.ok || !data.creator) {
+                setTiktokError(data.message ?? "Info akun TikTok tidak bisa dibaca.");
+                return;
+            }
+            setPrivacyOptions(
+                Array.isArray(data.creator.privacy_level_options)
+                    ? data.creator.privacy_level_options
+                    : [],
+            );
+        } catch {
+            setTiktokError("Tidak dapat terhubung ke server saat memuat info akun TikTok.");
+        } finally {
+            setLoadingCreator(false);
         }
-        setPrivacyOptions((data as { creator: { privacy_level_options: string[] } }).creator.privacy_level_options);
     };
 
     const approve = () => {
+        if (slotBusy || form.processing) return;
         const run = () =>
-            router.post(`/agen/jadwal/slots/${slot.id}/approve`, slot.platform === "tiktok" ? { tiktok } : {}, { preserveScroll: true });
+            router.post(`/agen/jadwal/slots/${slot.id}/approve`, slot.platform === "tiktok" ? { tiktok } : {}, {
+                preserveScroll: true,
+                onStart: () => setSlotBusy("approve"),
+                onFinish: () => setSlotBusy(null),
+            });
         if (dirty) {
             form.put(`/agen/jadwal/slots/${slot.id}`, { preserveScroll: true, onSuccess: run });
         } else {
@@ -757,19 +797,35 @@ function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: nu
                             {tiktokError && <p className="text-red-700">{tiktokError}</p>}
                         </div>
                     )}
+                    {Object.values(form.errors).length > 0 && (
+                        <p role="alert" className="rounded-lg border border-danger/30 bg-rose-50 px-3 py-1.5 text-[12px] text-danger">
+                            {Object.values(form.errors)[0]}
+                        </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
-                        <button type="button" className={btn.primary} onClick={approve}>
+                        <button type="button" className={btn.primary} disabled={form.processing || slotBusy !== null} onClick={approve}>
                             <Check className="h-3.5 w-3.5" />
-                            Setujui dan jadwalkan
+                            {slotBusy === "approve" ? "Memproses..." : "Setujui dan jadwalkan"}
                         </button>
                         {dirty && (
-                            <button type="button" className={btn.secondary} onClick={() => form.put(`/agen/jadwal/slots/${slot.id}`, { preserveScroll: true })}>
+                            <button type="button" className={btn.secondary} disabled={form.processing || slotBusy !== null} onClick={() => form.put(`/agen/jadwal/slots/${slot.id}`, { preserveScroll: true })}>
                                 Simpan draf
                             </button>
                         )}
-                        <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/slots/${slot.id}/reject`, {}, { preserveScroll: true })}>
+                        <button
+                            type="button"
+                            className={btn.secondary}
+                            disabled={form.processing || slotBusy !== null}
+                            onClick={() =>
+                                router.post(`/agen/jadwal/slots/${slot.id}/reject`, {}, {
+                                    preserveScroll: true,
+                                    onStart: () => setSlotBusy("reject"),
+                                    onFinish: () => setSlotBusy(null),
+                                })
+                            }
+                        >
                             <X className="h-3.5 w-3.5" />
-                            Tolak
+                            {slotBusy === "reject" ? "Menolak..." : "Tolak"}
                         </button>
                     </div>
                 </div>
@@ -800,24 +856,43 @@ function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: nu
 
 /** Coba lagi postingan yang gagal, atau batalkan yang belum dikirim. */
 function BroadcastActions({ id, status }: { id: number; status: string }) {
+    const [busy, setBusy] = useState<string | null>(null);
     if (!["failed", "scheduled", "waiting_live"].includes(status)) return null;
     return (
         <span className="inline-flex flex-wrap gap-2">
             {status === "failed" && (
-                <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/broadcasts/${id}/retry`, {}, { preserveScroll: true })}>
+                <button
+                    type="button"
+                    className={btn.secondary}
+                    disabled={busy !== null}
+                    onClick={() =>
+                        router.post(`/agen/jadwal/broadcasts/${id}/retry`, {}, {
+                            preserveScroll: true,
+                            onStart: () => setBusy("retry"),
+                            onFinish: () => setBusy(null),
+                        })
+                    }
+                >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Coba lagi
+                    {busy === "retry" ? "Mengirim..." : "Coba lagi"}
                 </button>
             )}
             <button
                 type="button"
                 className={btn.danger}
+                disabled={busy !== null}
                 onClick={() => {
-                    if (confirm("Batalkan postingan ini?")) router.post(`/agen/jadwal/broadcasts/${id}/cancel`, {}, { preserveScroll: true });
+                    if (window.confirm("Batalkan postingan ini?")) {
+                        router.post(`/agen/jadwal/broadcasts/${id}/cancel`, {}, {
+                            preserveScroll: true,
+                            onStart: () => setBusy("cancel"),
+                            onFinish: () => setBusy(null),
+                        });
+                    }
                 }}
             >
                 <X className="h-3.5 w-3.5" />
-                Batalkan
+                {busy === "cancel" ? "Membatalkan..." : "Batalkan"}
             </button>
         </span>
     );

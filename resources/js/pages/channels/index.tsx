@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { PasswordInput } from "@/components/password-input";
 import { PageHeader, WorkflowStepsBar } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { channelBadgeClass, formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -468,6 +469,9 @@ function EditChannelModal({
         shop_cipher: "",
     });
 
+    useModalBehavior(true, onClose);
+    const errorMsg = Object.values(form.errors).filter(Boolean)[0];
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.patch(`/channels/${channel.id}`, {
@@ -480,6 +484,9 @@ function EditChannelModal({
             role="dialog"
             aria-modal="true"
             aria-label={`Pengaturan ${channel.name}`}
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
             <form
@@ -499,6 +506,15 @@ function EditChannelModal({
                         <X className="h-4 w-4" />
                     </button>
                 </div>
+
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
 
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">

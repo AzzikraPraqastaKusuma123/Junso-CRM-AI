@@ -12,11 +12,11 @@ const EDITOR_PATH = "/editor/buka";
 const PHONE_WIDTH = 768;
 
 export function isPhoneDevice(): boolean {
+    const hasFinePointer = window.matchMedia("(any-pointer: fine)").matches;
     const touchOnly =
-        window.matchMedia("(pointer: coarse)").matches &&
-        !window.matchMedia("(any-pointer: fine)").matches;
+        window.matchMedia("(pointer: coarse)").matches && !hasFinePointer;
     const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    return touchOnly || phone || window.innerWidth < PHONE_WIDTH;
+    return touchOnly || phone || (!hasFinePointer && window.innerWidth < PHONE_WIDTH);
 }
 
 const ICON_MONITOR = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`;

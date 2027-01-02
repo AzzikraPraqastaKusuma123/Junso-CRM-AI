@@ -26,17 +26,26 @@ export type PlatformWizardItem = {
     connectUrl?: string | null;
     connectLabel?: string;
     missingKeys: string[];
+    /** Alasan sambungan ditolak atau sinkron terus gagal walau token tersimpan. */
+    problem?: string | null;
 };
 
 export function PlatformSetupWizardBar({
     platforms,
+    onSelectSection,
 }: {
     platforms: PlatformWizardItem[];
+    onSelectSection?: (sectionId: string) => void;
 }) {
     const [active, setActive] = useState<PlatformWizardItem | null>(null);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-    const connectedCount = platforms.filter((p) => p.connected).length;
+    const troubled = (p: PlatformWizardItem) =>
+        p.connected && Boolean(p.problem);
+    const healthyCount = platforms.filter(
+        (p) => p.connected && !p.problem,
+    ).length;
+    const troubledCount = platforms.filter(troubled).length;
 
     const copyText = (id: string, text: string) => {
         if (typeof navigator === "undefined" || !navigator.clipboard) return;
@@ -49,10 +58,13 @@ export function PlatformSetupWizardBar({
     const jumpToSection = (sectionId?: string) => {
         setActive(null);
         if (!sectionId || typeof document === "undefined") return;
-        const el = document.getElementById(sectionId);
-        if (el) {
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        onSelectSection?.(sectionId);
+        window.requestAnimationFrame(() => {
+            const el = document.getElementById(sectionId);
+            if (el) {
+                el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+        });
     };
 
     return (
@@ -67,7 +79,10 @@ export function PlatformSetupWizardBar({
                             Panduan Hubungkan Platform (3 Langkah)
                         </h2>
                         <p className="mt-0.5 text-[12.5px] text-text-muted">
-                            {connectedCount} dari {platforms.length} jalur aktif
+                            {healthyCount} dari {platforms.length} jalur sehat
+                            {troubledCount > 0
+                                ? `, ${troubledCount} bermasalah`
+                                : ""}{" "}
                             — klik platform mana pun untuk menyalin URL, cek
                             izin scope, dan sambungkan akun.
                         </p>
@@ -93,35 +108,45 @@ export function PlatformSetupWizardBar({
                                 <div className="flex items-center gap-2">
                                     <span
                                         className={`h-2 w-2 shrink-0 rounded-full ${
-                                            item.connected
-                                                ? "bg-success"
-                                                : item.keysReady
-                                                  ? "bg-amber-500"
-                                                  : "bg-slate-300"
+                                            troubled(item)
+                                                ? "bg-red-500"
+                                                : item.connected
+                                                  ? "bg-success"
+                                                  : item.keysReady
+                                                    ? "bg-amber-500"
+                                                    : "bg-slate-300"
                                         }`}
                                     />
                                     <span className="truncate text-[13.5px] font-semibold text-text-primary group-hover:text-navy">
                                         {item.name}
                                     </span>
                                 </div>
-                                <p className="mt-1 truncate text-[12px] text-text-muted">
-                                    {item.summary}
+                                <p
+                                    className={`mt-1 truncate text-[12px] ${troubled(item) ? "text-red-700" : "text-text-muted"}`}
+                                >
+                                    {troubled(item)
+                                        ? item.problem
+                                        : item.summary}
                                 </p>
                             </div>
                             <span
                                 className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                                    item.connected
-                                        ? "border-emerald-200 bg-emerald-50 text-success"
-                                        : item.keysReady
-                                          ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
-                                          : "border-border-subtle bg-surface-muted text-text-secondary"
+                                    troubled(item)
+                                        ? "border-red-200 bg-red-50 text-red-700"
+                                        : item.connected
+                                          ? "border-emerald-200 bg-emerald-50 text-success"
+                                          : item.keysReady
+                                            ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
+                                            : "border-border-subtle bg-surface-muted text-text-secondary"
                                 }`}
                             >
-                                {item.connected
-                                    ? "Aktif"
-                                    : item.keysReady
-                                      ? "Perlu OAuth"
-                                      : "Siapkan"}
+                                {troubled(item)
+                                    ? "Bermasalah"
+                                    : item.connected
+                                      ? "Aktif"
+                                      : item.keysReady
+                                        ? "Perlu OAuth"
+                                        : "Siapkan"}
                                 <ChevronRight className="h-3 w-3" />
                             </span>
                         </button>
@@ -161,6 +186,17 @@ export function PlatformSetupWizardBar({
                         </div>
 
                         <div className="mt-4 space-y-4 text-[13px]">
+                            {troubled(active) && (
+                                <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-[12.5px] text-red-800">
+                                    <p className="font-semibold">
+                                        Token tersimpan, tetapi sambungan
+                                        bermasalah
+                                    </p>
+                                    <p className="mt-1 break-words">
+                                        {active.problem}
+                                    </p>
+                                </div>
+                            )}
                             {/* Langkah 1 */}
                             <div className="rounded-lg border border-border-subtle p-3.5">
                                 <p className="font-semibold text-text-primary">
@@ -186,7 +222,8 @@ export function PlatformSetupWizardBar({
                                                     }
                                                     className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-border-subtle bg-surface px-2 text-[11.5px] font-medium text-text-primary hover:bg-surface-muted"
                                                 >
-                                                    {copiedKey === "redirect" ? (
+                                                    {copiedKey ===
+                                                    "redirect" ? (
                                                         <>
                                                             <Check className="h-3 w-3 text-success" />
                                                             Tersalin
@@ -238,7 +275,8 @@ export function PlatformSetupWizardBar({
                                     {active.scopes.length > 0 && (
                                         <div>
                                             <span className="text-[11.5px] font-medium text-text-muted">
-                                                Izin / Scope yang Direkomendasikan
+                                                Izin / Scope yang
+                                                Direkomendasikan
                                             </span>
                                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                                                 {active.scopes.map((sc) => (

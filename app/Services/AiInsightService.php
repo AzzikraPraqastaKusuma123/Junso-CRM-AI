@@ -38,7 +38,7 @@ class AiInsightService
 
         $provider = (string) $this->settings->get('ai_provider');
         $apiKey = (string) $this->settings->get('ai_api_key');
-        $model = (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite';
+        $model = (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash-lite';
 
         $context = $this->buildCustomerContext($customer, $includeFinancials);
         $result = null;
@@ -76,17 +76,28 @@ class AiInsightService
      * @param  array<string, mixed>  $metrics
      * @return array{provider: string, headline: string, highlights: list<string>, action_items: list<string>}
      */
-    public function generateExecutiveSummary(array $metrics, bool $fresh = false): array
+    public function generateExecutiveSummary(array $metrics, bool $fresh = false, bool $allowLive = true): array
     {
-        // Ringkasan disimpan per isi metrik: membuka Beranda tidak lagi menunggu Gemini
-        // (±10-17 detik) dan tidak membakar token selama angka bisnisnya belum berubah.
-        $key = 'ai:exec_summary:'.md5((string) json_encode([$metrics, $this->settings->get('ai_provider'), $this->settings->get('ai_model')]));
+        // Kunci cache distabilkan per slot 30 menit + provider/model agar 1 pesanan baru
+        // tidak memicu pemanggilan Gemini berulang kali. Saat membuka GET /owner ($allowLive=false),
+        // jangan pernah memblokir render halaman 10-20 detik menunggu API Gemini eksternal.
+        $bucket = (int) floor(now()->timestamp / 1800);
+        $key = 'ai:exec_summary:'.md5((string) json_encode([
+            $bucket,
+            $this->settings->get('ai_provider'),
+            $this->settings->get('ai_model'),
+            $metrics['top_channel'] ?? '',
+            (int) ($metrics['total_orders'] ?? 0) > 0 ? 1 : 0,
+        ]));
         if (! $fresh && is_array($cached = Cache::get($key))) {
             return $cached;
         }
 
+        if (! $allowLive) {
+            return $this->localExecutiveSummary($metrics);
+        }
+
         $result = $this->buildExecutiveSummary($metrics);
-        // Hasil fallback lokal (Gemini gagal) disimpan singkat agar dicoba ulang lebih cepat.
         Cache::put($key, $result, now()->addMinutes($result['provider'] === 'local' ? 10 : 60));
 
         return $result;
@@ -100,9 +111,9 @@ class AiInsightService
     {
         $provider = (string) $this->settings->get('ai_provider');
         $apiKey = (string) $this->settings->get('ai_api_key');
-        $model = (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite';
+        $model = (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash-lite';
 
-        if ($provider === 'gemini' && $apiKey !== '') {
+        if ($provider === 'gemini' && $apiKey !== '' && ! ($this->tokens->budgetStatus()['exceeded'] ?? false)) {
             $core = JunsoMarketingBrain::platformCore('dashboard', true);
             $prompt = $core."\n\nSusun ringkasan eksekutif bisnis skincare pria JUNSO berdasarkan metrik JSON di bawah ini. Balas JSON murni dengan kunci headline (string 1 kalimat keputusan utama), highlights (array 3 string bukti kunci), action_items (array 3 string prioritas tindakan lengkap PIC peran dan tenggat).\n\n".json_encode($metrics, JSON_UNESCAPED_UNICODE);
             $raw = $this->callGeminiRaw($apiKey, $model, $prompt, 'dashboard.summary');
@@ -116,6 +127,15 @@ class AiInsightService
             }
         }
 
+        return $this->localExecutiveSummary($metrics);
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @return array{provider: string, headline: string, highlights: list<string>, action_items: list<string>}
+     */
+    private function localExecutiveSummary(array $metrics): array
+    {
         $readyToShip = (int) ($metrics['ready_to_ship'] ?? 0);
         $lowStock = (int) ($metrics['low_stock_count'] ?? 0);
         $atRisk = (int) ($metrics['at_risk_count'] ?? 0);
@@ -271,12 +291,48 @@ class AiInsightService
      */
     public function promptJson(string $prompt, string $feature): ?array
     {
-        $apiKey = (string) $this->settings->get('ai_api_key');
-        if ((string) $this->settings->get('ai_provider') !== 'gemini' || $apiKey === '') {
+        $provider = strtolower(trim((string) $this->settings->get('ai_provider')));
+        $apiKey = trim((string) $this->settings->get('ai_api_key'));
+        if ($apiKey === '' || ($this->tokens->budgetStatus()['exceeded'] ?? false)) {
             return null;
         }
 
-        return $this->callGeminiRaw($apiKey, (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite', $prompt, $feature);
+        if ($provider === 'gemini') {
+            return $this->callGeminiRaw($apiKey, (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash-lite', $prompt, $feature);
+        }
+
+        if ($provider === 'openai') {
+            $model = (string) $this->settings->get('ai_model') ?: 'gpt-4o-mini';
+            $t0 = hrtime(true);
+            try {
+                $res = Http::timeout(25)->withToken($apiKey)->acceptJson()->post('https://api.openai.com/v1/chat/completions', [
+                    'model' => $model,
+                    'response_format' => ['type' => 'json_object'],
+                    'messages' => [
+                        ['role' => 'system', 'content' => 'Balas HANYA dengan satu objek JSON valid.'],
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                ]);
+                $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+                if ($res->failed()) {
+                    $this->tokens->recordAiUsage('openai', $model, $feature, 'failed', 0, 0, 0, 0, $ms, $res->status(), (string) ($res->json('error.message') ?? 'HTTP '.$res->status()));
+
+                    return null;
+                }
+                $usage = $this->tokens->extractOpenAiTokens((array) $res->json());
+                $this->tokens->recordAiUsage('openai', $model, $feature, 'success', $usage['prompt'], $usage['output'], 0, $usage['total'], $ms, $res->status());
+                $decoded = json_decode(trim((string) $res->json('choices.0.message.content', '')), true);
+
+                return is_array($decoded) ? $decoded : null;
+            } catch (Throwable $e) {
+                $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+                $this->tokens->recordAiUsage('openai', $model, $feature, 'failed', 0, 0, 0, 0, $ms, null, $e->getMessage());
+
+                return null;
+            }
+        }
+
+        return null;
     }
 
     private function callGeminiRaw(string $apiKey, string $model, string $prompt, string $feature = 'customer.insight'): ?array

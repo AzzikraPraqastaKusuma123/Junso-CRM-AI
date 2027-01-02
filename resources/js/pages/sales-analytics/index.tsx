@@ -17,6 +17,7 @@ import {
     Video,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useAccess } from "@/components/activity-feed";
 import { openAssistantPanel } from "@/components/assistant-blocks";
 import {
     confirmDelete,
@@ -286,6 +287,7 @@ export default function SalesAnalyticsIndex(props: Props) {
     } = props;
 
     const { auth } = usePage<SharedProps>().props;
+    const { guard } = useAccess();
     const canManageTargets =
         auth.user?.role === "owner" || auth.user?.role === "administrator";
     const [tab, setTab] = useState<Tab>(filters.tab);
@@ -386,7 +388,11 @@ export default function SalesAnalyticsIndex(props: Props) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setLiveModal("new")}
+                                onClick={() =>
+                                    guard("sales.manage", () =>
+                                        setLiveModal("new"),
+                                    )
+                                }
                                 className={btn.secondary}
                             >
                                 <Radio />
@@ -394,7 +400,11 @@ export default function SalesAnalyticsIndex(props: Props) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setContentModal("new")}
+                                onClick={() =>
+                                    guard("sales.manage", () =>
+                                        setContentModal("new"),
+                                    )
+                                }
                                 className={btn.secondary}
                             >
                                 <Video />
@@ -402,7 +412,11 @@ export default function SalesAnalyticsIndex(props: Props) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setImportOpen(true)}
+                                onClick={() =>
+                                    guard("sales.manage", () =>
+                                        setImportOpen(true),
+                                    )
+                                }
                                 className={btn.secondary}
                             >
                                 <FileSpreadsheet />
@@ -1468,7 +1482,7 @@ function LiveTab({
                                         {r.platform}
                                         {r.source === "api" && (
                                             <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
-                                                Sinkron API
+                                                Sinkron Otomatis
                                             </span>
                                         )}
                                         {r.source === "csv" && " · impor file"}
@@ -1674,8 +1688,8 @@ function ContentTab({
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
             Video yang tampil baru dari <b>TikTok Shop</b>. Agar semua video
             akun TikTok, termasuk yang tanpa keranjang, ikut masuk tabel,
-            minta Administrator menghubungkan akun di{" "}
-            <span className="font-semibold">Setelan API → Konten TikTok</span>.
+            minta Administrator menghubungkan akun{" "}
+            <span className="font-semibold">Konten TikTok</span> di pengaturan sistem.
         </div>
     );
 

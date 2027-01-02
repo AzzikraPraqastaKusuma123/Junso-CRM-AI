@@ -232,6 +232,10 @@ class WaGroupBotTest extends TestCase
 
         $this->actingAs($admin)
             ->post('/admin/wa-groups/config', ['wa_group_enabled' => true, 'wa_group_provider' => 'fonnte', 'wa_group_reply_mode' => 'mention_or_question', 'wa_group_webhook_secret' => 'kunci-baru'])
+            ->assertSessionHasErrors('wa_group_webhook_secret');
+
+        $this->actingAs($admin)
+            ->post('/admin/wa-groups/config', ['wa_group_enabled' => true, 'wa_group_provider' => 'fonnte', 'wa_group_reply_mode' => 'mention_or_question', 'wa_group_webhook_secret' => str_repeat('a1', 16)])
             ->assertSessionHasNoErrors();
     }
 

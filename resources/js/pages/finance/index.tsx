@@ -12,8 +12,10 @@ import {
     Upload,
     X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAccess } from "@/components/activity-feed";
 import { BlendedRoasPanel } from "@/components/blended-roas-panel";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import {
     btn,
     InfoTip,
@@ -23,6 +25,7 @@ import {
     Tabs,
     WorkflowStepsBar,
 } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { channelBadgeClass, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -164,32 +167,54 @@ export default function FinanceErpIndex() {
             ]),
         ),
     );
+    useEffect(() => {
+        setCostDrafts(
+            Object.fromEntries(
+                skuProfitability.map((s) => [
+                    s.id,
+                    {
+                        cost_price: s.raw_cost_price,
+                        packaging_cost: s.raw_packaging_cost,
+                    },
+                ]),
+            ),
+        );
+    }, [skuProfitability]);
     const [savingCosts, setSavingCosts] = useState(false);
     const [reconcilingTikTok, setReconcilingTikTok] = useState(false);
     const [reconcilingShopee, setReconcilingShopee] = useState(false);
+    const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(
+        null,
+    );
+    const { guard } = useAccess();
+    const confirmDialog = useConfirmDialog();
 
     const reconcileTikTokFinance = () => {
-        router.post(
-            "/finance/reconcile-tiktok",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setReconcilingTikTok(true),
-                onFinish: () => setReconcilingTikTok(false),
-            },
-        );
+        guard("finance.manage", () => {
+            router.post(
+                "/finance/reconcile-tiktok",
+                {},
+                {
+                    preserveScroll: true,
+                    onStart: () => setReconcilingTikTok(true),
+                    onFinish: () => setReconcilingTikTok(false),
+                },
+            );
+        });
     };
 
     const reconcileShopeeFinance = () => {
-        router.post(
-            "/finance/reconcile-shopee",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setReconcilingShopee(true),
-                onFinish: () => setReconcilingShopee(false),
-            },
-        );
+        guard("finance.manage", () => {
+            router.post(
+                "/finance/reconcile-shopee",
+                {},
+                {
+                    preserveScroll: true,
+                    onStart: () => setReconcilingShopee(true),
+                    onFinish: () => setReconcilingShopee(false),
+                },
+            );
+        });
     };
 
     const switchPeriod = (nextPeriod: string) => {
@@ -201,26 +226,29 @@ export default function FinanceErpIndex() {
     };
 
     const saveAllCosts = () => {
-        const items = Object.entries(costDrafts).map(([id, vals]) => ({
-            id: Number(id),
-            cost_price: Math.max(0, Number(vals.cost_price) || 0),
-            packaging_cost: Math.max(0, Number(vals.packaging_cost) || 0),
-        }));
+        guard("finance.manage", () => {
+            const items = Object.entries(costDrafts).map(([id, vals]) => ({
+                id: Number(id),
+                cost_price: Math.max(0, Number(vals.cost_price) || 0),
+                packaging_cost: Math.max(0, Number(vals.packaging_cost) || 0),
+            }));
 
-        router.put(
-            "/finance/sku-costs",
-            { items },
-            {
-                preserveScroll: true,
-                onStart: () => setSavingCosts(true),
-                onFinish: () => setSavingCosts(false),
-            },
-        );
+            router.put(
+                "/finance/sku-costs",
+                { items },
+                {
+                    preserveScroll: true,
+                    onStart: () => setSavingCosts(true),
+                    onFinish: () => setSavingCosts(false),
+                },
+            );
+        });
     };
 
     return (
         <>
             <Head title="Keuangan" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4 sm:space-y-6">
                 <PageHeader
@@ -957,16 +985,41 @@ export default function FinanceErpIndex() {
                                                 </span>
                                                 <button
                                                     type="button"
+                                                    disabled={deletingExpenseId === exp.id}
                                                     onClick={() =>
-                                                        router.delete(
-                                                            `/finance/expenses/${exp.id}`,
-                                                            {
-                                                                preserveScroll: true,
-                                                            },
-                                                        )
+                                                        guard("finance.manage", () => {
+                                                            void confirmDialog
+                                                                .ask({
+                                                                    title: "Hapus Catatan Pengeluaran",
+                                                                    message: `Hapus catatan biaya "${exp.title}" (${formatRupiah(exp.amount)})? Tindakan ini tidak bisa dibatalkan.`,
+                                                                    confirmLabel:
+                                                                        "Hapus Catatan",
+                                                                    danger: true,
+                                                                })
+                                                                .then((ok) => {
+                                                                    if (!ok) {
+                                                                        return;
+                                                                    }
+                                                                    router.delete(
+                                                                        `/finance/expenses/${exp.id}`,
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                            onStart: () =>
+                                                                                setDeletingExpenseId(
+                                                                                    exp.id,
+                                                                                ),
+                                                                            onFinish: () =>
+                                                                                setDeletingExpenseId(
+                                                                                    null,
+                                                                                ),
+                                                                        },
+                                                                    );
+                                                                });
+                                                        })
                                                     }
                                                     title="Hapus catatan"
-                                                    className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                                                    aria-label={`Hapus catatan ${exp.title}`}
+                                                    className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </button>
@@ -1051,6 +1104,9 @@ function AddExpenseModal({
         note: "",
     });
 
+    useModalBehavior(true, onClose);
+    const errorMsg = Object.values(form.errors).filter(Boolean)[0];
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.transform((data) => ({
@@ -1068,6 +1124,9 @@ function AddExpenseModal({
             role="dialog"
             aria-modal="true"
             aria-label="Catat Biaya dan Iklan"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
             <form
@@ -1090,6 +1149,15 @@ function AddExpenseModal({
                         <X className="h-4 w-4" />
                     </button>
                 </div>
+
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>

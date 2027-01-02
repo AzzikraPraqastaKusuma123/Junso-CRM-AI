@@ -61,12 +61,13 @@ class AttendanceController extends Controller
     {
         $user = $request->user();
         $canReview = $this->attendance->canReview($user);
+        $canViewTeam = $this->attendance->canViewTeam($user);
         $canManage = $this->attendance->canManage($user);
         $isSubject = $this->attendance->isSubject($user);
 
         $tabs = array_values(array_filter([
             $isSubject ? 'saya' : null,
-            $canReview ? 'tim' : null,
+            $canViewTeam ? 'tim' : null,
             $canManage ? 'kontrol' : null,
         ]));
         $tab = in_array($request->query('tab'), $tabs, true) ? (string) $request->query('tab') : ($tabs[0] ?? 'saya');
@@ -77,10 +78,10 @@ class AttendanceController extends Controller
             'tabs' => $tabs,
             'month' => $month->format('Y-m'),
             'serverNow' => $this->attendance->now()->toIso8601String(),
-            'access' => ['review' => $canReview, 'manage' => $canManage, 'subject' => $isSubject, 'admin' => $this->attendance->isAdmin($user)],
+            'access' => ['review' => $canReview, 'team' => $canViewTeam, 'manage' => $canManage, 'subject' => $isSubject, 'admin' => $this->attendance->isAdmin($user)],
             'rules' => $this->publicRules(),
             'me' => $isSubject && $tab === 'saya' ? $this->mine($user, $month) : null,
-            'team' => $canReview && $tab === 'tim' ? $this->team($request, $month) : null,
+            'team' => $canViewTeam && $tab === 'tim' ? $this->team($request, $month) : null,
             'control' => $canManage && $tab === 'kontrol' ? $this->control($request) : null,
         ]);
     }
@@ -124,11 +125,16 @@ class AttendanceController extends Controller
             'mode' => ['nullable', 'in:office,field,wfh'],
             'reason' => ['nullable', 'string', 'max:300'],
             'device' => ['nullable', 'string', 'max:64'],
+            'as_user' => ['nullable', 'integer'],
         ], [
             'photo.required' => 'Foto absen wajib diambil dari kamera.',
             'photo.mimes' => 'Foto harus berupa gambar JPG, PNG, atau WEBP.',
             'photo.max' => 'Foto terlalu besar. Coba ambil ulang.',
         ]);
+
+        if (($switched = $this->accountSwitched($request)) !== null) {
+            return $switched;
+        }
 
         $data['in_app'] = str_contains((string) $request->userAgent(), 'JunsoNotAndroid/');
         $data['device_label'] = AttendanceSecurityService::deviceLabel($request->userAgent(), $data['in_app'] ? 'android' : (string) ($data['source'] ?? 'browser'));
@@ -159,7 +165,11 @@ class AttendanceController extends Controller
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'as_user' => ['nullable', 'integer'],
         ]);
+        if (($switched = $this->accountSwitched($request)) !== null) {
+            return $switched;
+        }
         try {
             $record = $this->attendance->checkOut($request->user(), $data, $request->file('photo'));
         } catch (AttendanceException $e) {
@@ -177,6 +187,23 @@ class AttendanceController extends Controller
         }
 
         return response()->json(['message' => 'Absen pulang tersimpan pukul '.$view['check_out'].' WIB.'.$extra, 'record' => $view, 'live' => false]);
+    }
+
+    /**
+     * Halaman absen menyebut akun yang sedang tampil. Bila sesi di HP ini ternyata sudah milik akun lain,
+     * misalnya setelah keluar lalu masuk akun lain, absen ditolak supaya tidak tercatat di akun yang salah.
+     */
+    private function accountSwitched(Request $request): ?JsonResponse
+    {
+        $shown = $request->input('as_user');
+        if ($shown === null || $shown === '' || (int) $shown === (int) $request->user()->id) {
+            return null;
+        }
+
+        return response()->json([
+            'message' => 'Akun yang masuk di HP ini sudah berganti, jadi absen belum disimpan. Halaman dimuat ulang, cek nama akun lalu absen lagi.',
+            'reason' => 'akun_berganti',
+        ], 409);
     }
 
     /** Tantangan gerakan acak untuk foto absen masuk, diambil setiap kali kamera dibuka. */
@@ -260,7 +287,7 @@ class AttendanceController extends Controller
     /** Foto acuan wajah: pemiliknya, Owner, dan reviewer. */
     public function facePhoto(Request $request, User $user): BinaryFileResponse
     {
-        abort_unless((int) $user->id === (int) $request->user()->id || $this->attendance->canReview($request->user()), 403);
+        abort_unless((int) $user->id === (int) $request->user()->id || $this->attendance->canViewTeam($request->user()), 403);
 
         return $this->file($this->security()->facePath($user));
     }
@@ -360,7 +387,7 @@ class AttendanceController extends Controller
     public function photo(Request $request, AttendanceRecord $record, string $kind): BinaryFileResponse
     {
         $user = $request->user();
-        abort_unless((int) $record->user_id === (int) $user->id || $this->attendance->canReview($user), 403);
+        abort_unless((int) $record->user_id === (int) $user->id || $this->attendance->canViewTeam($user), 403);
         $path = $kind === 'out' ? $record->check_out_photo_path : $record->check_in_photo_path;
 
         return $this->file($path);
@@ -376,7 +403,7 @@ class AttendanceController extends Controller
 
     public function reference(Request $request, AttendanceLocation $location): BinaryFileResponse
     {
-        abort_unless($this->attendance->canManage($request->user()) || $this->attendance->canReview($request->user()), 403);
+        abort_unless($this->attendance->canManage($request->user()) || $this->attendance->canViewTeam($request->user()), 403);
         $paths = $location->referencePaths();
 
         return $this->file($paths[max(0, $request->integer('i'))] ?? null);
@@ -415,7 +442,7 @@ class AttendanceController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        abort_unless($this->attendance->canReview($request->user()), 403);
+        abort_unless($this->attendance->canViewTeam($request->user()), 403);
         $month = $this->monthParam($request);
         $userId = $request->integer('user') ?: null;
         $records = AttendanceRecord::query()->with(['user:id,name', 'location:id,name'])
@@ -474,7 +501,7 @@ class AttendanceController extends Controller
     {
         $viewer = $request->user();
         $canManage = $this->attendance->canManage($viewer);
-        $canReview = $this->attendance->canReview($viewer);
+        $canReview = $this->attendance->canViewTeam($viewer);
         $isSubject = $this->attendance->isSubject($viewer);
         $cfg = $this->settings->all();
 
@@ -552,7 +579,7 @@ class AttendanceController extends Controller
     /** Peta langsung semua karyawan untuk Owner dan reviewer, diperbarui halaman tiap 15 detik. */
     public function liveBoard(Request $request): JsonResponse
     {
-        abort_unless($this->attendance->canReview($request->user()), 403);
+        abort_unless($this->attendance->canViewTeam($request->user()), 403);
 
         return response()->json($this->live->board());
     }
@@ -561,7 +588,7 @@ class AttendanceController extends Controller
     public function recap(Request $request, User $user): JsonResponse
     {
         $viewer = $request->user();
-        abort_unless((int) $viewer->id === (int) $user->id || $this->attendance->canReview($viewer), 403);
+        abort_unless((int) $viewer->id === (int) $user->id || $this->attendance->canViewTeam($viewer), 403);
         $month = $this->attendance->today()->startOfMonth();
         if (is_string($request->query('bulan')) && preg_match('/^\d{4}-\d{2}$/', (string) $request->query('bulan')) === 1) {
             $month = Carbon::createFromFormat('Y-m-d', $request->query('bulan').'-01', AttendanceService::TZ)->startOfDay();
@@ -574,7 +601,7 @@ class AttendanceController extends Controller
     public function story(Request $request, User $user): JsonResponse
     {
         $viewer = $request->user();
-        abort_unless((int) $viewer->id === (int) $user->id || $this->attendance->canReview($viewer), 403);
+        abort_unless((int) $viewer->id === (int) $user->id || $this->attendance->canViewTeam($viewer), 403);
         $date = $this->attendance->today();
         if (is_string($request->query('tanggal')) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('tanggal')) === 1) {
             $date = Carbon::parse((string) $request->query('tanggal'), AttendanceService::TZ)->startOfDay();
@@ -637,6 +664,7 @@ class AttendanceController extends Controller
             'evidence_min_score' => ['nullable', 'in:60,100'],
             'require_face' => ['boolean'],
             'checkout_photo' => ['boolean'],
+            'checkout_ai' => ['boolean'],
             'notify_enabled' => ['boolean'],
             'reminder_in' => ['required', 'date_format:H:i'],
             'recap_time' => ['required', 'date_format:H:i'],
@@ -905,6 +933,7 @@ class AttendanceController extends Controller
             ];
         }, $this->attendance->board($date));
 
+        $reviewer = $this->attendance->canReview($request->user());
         $pending = AttendanceRecord::query()->with(['user:id,name', 'location:id,name'])->where('review_status', 'pending')
             ->orderByDesc('attendance_date')->limit(50)->get();
         $requests = AttendanceRequest::query()->with('user:id,name')->where('status', 'pending')->orderBy('start_date')->limit(50)->get();
@@ -917,8 +946,10 @@ class AttendanceController extends Controller
             'holiday' => $this->attendance->holiday($date)?->name,
             'board' => $board,
             'recap' => $this->attendance->dailyRecapText($date),
-            'pending' => $pending->map(fn (AttendanceRecord $r): array => $this->recordView($r, true))->all(),
-            'requests' => $requests->map(fn (AttendanceRequest $r): array => $this->requestView($r))->all(),
+            // Pemegang izin Lihat absensi tim tidak melihat antrean keputusan.
+            'pending' => $reviewer ? $pending->map(fn (AttendanceRecord $r): array => $this->recordView($r, true))->all() : [],
+            'requests' => $reviewer ? $requests->map(fn (AttendanceRequest $r): array => $this->requestView($r))->all() : [],
+            'can_review' => $reviewer,
             'recent_requests' => $recentRequests->map(fn (AttendanceRequest $r): array => $this->requestView($r))->all(),
             'stats' => $this->insight->monthStats($month),
             'patterns' => $this->insight->patterns($month),
@@ -934,7 +965,7 @@ class AttendanceController extends Controller
                 ->map(fn (AttendanceWarning $w): array => $this->warningView($w))->all(),
             'leaderboard' => $this->pet->enabled() ? $this->pet->leaderboard($month) : [],
             'focus_user' => $request->integer('karyawan') ?: null,
-            'checkout_fixes' => $this->security()->pendingCheckoutFixes(),
+            'checkout_fixes' => $reviewer ? $this->security()->pendingCheckoutFixes() : [],
             'can_secure' => $this->canSecure($request->user()),
             'excel_export' => $this->excelMeta($month, $request->user(), isEmployeeView: false),
         ];
@@ -1096,6 +1127,7 @@ class AttendanceController extends Controller
             'failed_attempts' => (int) (($r->ai_raw_json ?? [])['failed_attempts'] ?? 0),
             'device_state' => ($r->ai_raw_json ?? [])['device_state'] ?? null,
             'device_label' => ($r->ai_raw_json ?? [])['device_label'] ?? null,
+            'device_shared_with' => $withUser ? array_values((array) (($r->ai_raw_json ?? [])['device_shared_with'] ?? [])) : [],
             'has_device' => $withUser && strlen((string) $r->check_in_device) === 64,
             'device_registered' => isset(($r->ai_raw_json ?? [])['device_registered_at']),
             'face_set' => isset(($r->ai_raw_json ?? [])['face_reference_set_at']),

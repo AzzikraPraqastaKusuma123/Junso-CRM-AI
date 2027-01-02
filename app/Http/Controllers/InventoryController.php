@@ -48,7 +48,7 @@ class InventoryController extends Controller
         $eventMap = $eventWarehouse?->qtyMap() ?? [];
 
         $skus = MasterSku::query()
-            ->with(['listings.channel:id,code,name', 'bundleItems.component:id,sku,name,stock_on_hand'])
+            ->with(['listings.channel:id,code,name', 'bundleItems.component:id,sku,name,stock_on_hand,cost_price,packaging_cost'])
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('sku', 'like', "%{$search}%")
@@ -272,7 +272,7 @@ class InventoryController extends Controller
             'accounting_codes' => ['nullable', 'array'],
             'accounting_codes.*' => ['nullable', 'string', 'max:32'],
             'bundle_items' => ['array'],
-            'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
+            'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'distinct', \Illuminate\Validation\Rule::exists('master_skus', 'id')->where('is_bundle', false)],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
             'warehouse_stocks' => ['nullable', 'array'],
             'warehouse_stocks.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
@@ -377,7 +377,7 @@ class InventoryController extends Controller
             'accounting_codes' => ['nullable', 'array'],
             'accounting_codes.*' => ['nullable', 'string', 'max:32'],
             'bundle_items' => ['nullable', 'array'],
-            'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
+            'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'distinct', \Illuminate\Validation\Rule::exists('master_skus', 'id')->where('is_bundle', false)],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
             'warehouse_stocks' => ['nullable', 'array'],
             'warehouse_stocks.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
@@ -393,6 +393,10 @@ class InventoryController extends Controller
             ? (bool) $validated['is_bundle']
             : $masterSku->is_bundle;
 
+        if ($isBundle && $masterSku->usedInBundles()->exists()) {
+            return back()->with('error', 'SKU ini sedang dipakai sebagai komponen di dalam paket bundle lain sehingga tidak bisa diubah menjadi bundle.');
+        }
+
         DB::transaction(function () use ($masterSku, $validated, $isBundle): void {
             $payload = [
                 'name' => $validated['name'],
@@ -402,6 +406,9 @@ class InventoryController extends Controller
                 'is_active' => (bool) $validated['is_active'],
                 'is_bundle' => $isBundle,
             ];
+            if ($isBundle && ! $masterSku->is_bundle) {
+                $payload['stock_on_hand'] = 0;
+            }
 
             if (array_key_exists('accurate_code', $validated)) {
                 $payload['accurate_code'] = trim((string) $validated['accurate_code']) !== ''
@@ -630,6 +637,7 @@ class InventoryController extends Controller
         if (($validated['relink_orders'] ?? true) && trim((string) $listing->external_sku) !== '') {
             $relinkedCount = OmnichannelOrderItem::query()
                 ->where('sku', $listing->external_sku)
+                ->whereHas('order', fn ($q) => $q->where('channel_id', $listing->channel_id))
                 ->where(function ($q) use ($targetSku): void {
                     $q->whereNull('master_sku_id')->orWhere('master_sku_id', '!=', $targetSku->id);
                 })

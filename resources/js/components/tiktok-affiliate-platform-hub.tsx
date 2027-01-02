@@ -55,6 +55,9 @@ import { openAssistantPanel } from "@/components/assistant-blocks";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
+const apiFetch = (input: RequestInfo | URL, init?: RequestInit) =>
+    window.fetch(input, { credentials: "same-origin", ...init });
+
 export type PlatformTabKey =
     | "open"
     | "target"
@@ -543,7 +546,7 @@ export function TikTokAffiliatePlatformHub({
     // Muat data bootstrap (produk TikTok JUNSO dan daftar kreator CRM) 1x saat komponen tampil.
     const loadBootstrap = useCallback(async () => {
         try {
-            const res = await fetch("/affiliates/tiktok-platform/bootstrap", {
+            const res = await apiFetch("/affiliates/tiktok-platform/bootstrap", {
                 headers: { Accept: "application/json" },
             });
             if (!res.ok) return;
@@ -599,7 +602,7 @@ export function TikTokAffiliatePlatformHub({
             const qs = searchTerm.trim()
                 ? `?search=${encodeURIComponent(searchTerm.trim())}`
                 : "";
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/open-collaborations${qs}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -632,7 +635,7 @@ export function TikTokAffiliatePlatformHub({
                 if (keyword.trim()) params.set("keyword", keyword.trim());
                 if (freeSampleOnly)
                     params.set("free_sample", "WITH_FREE_SAMPLE");
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/target-collaborations?${params.toString()}`,
                     { headers: { Accept: "application/json" } },
                 );
@@ -661,7 +664,7 @@ export function TikTokAffiliatePlatformHub({
         setSampleLoading(true);
         setSampleError(null);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/sample-applications?status=${encodeURIComponent(statusFilter)}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -715,7 +718,7 @@ export function TikTokAffiliatePlatformHub({
                 if (opts?.sortBy) params.set("sort_by", opts.sortBy);
                 if (opts?.pageToken) params.set("page_token", opts.pageToken);
                 if (opts?.searchKey) params.set("search_key", opts.searchKey);
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/creators/discover?${params.toString()}`,
                     { headers: { Accept: "application/json" } },
                 );
@@ -755,7 +758,7 @@ export function TikTokAffiliatePlatformHub({
             try {
                 const params = new URLSearchParams({ status });
                 if (search.trim()) params.set("search", search.trim());
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/orders?${params.toString()}`,
                     { headers: { Accept: "application/json" } },
                 );
@@ -790,7 +793,7 @@ export function TikTokAffiliatePlatformHub({
             if (unique.length === 0) return;
             setHydratingPreviews(true);
             try {
-                const res = await fetch(
+                const res = await apiFetch(
                     "/affiliates/tiktok-platform/conversations/hydrate-previews",
                     {
                         method: "POST",
@@ -861,7 +864,7 @@ export function TikTokAffiliatePlatformHub({
             setInboxLoading(true);
             setInboxError(null);
             try {
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/conversations?status=${filter}${fresh ? "&fresh=1" : ""}`,
                     { headers: { Accept: "application/json" } },
                 );
@@ -950,7 +953,7 @@ export function TikTokAffiliatePlatformHub({
                     params.set("creator_im_id", target.creator_im_id);
                 }
                 const qs = params.toString();
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/conversations/${encodeURIComponent(conversationId)}/messages${qs ? `?${qs}` : ""}`,
                     { headers: { Accept: "application/json" } },
                 );
@@ -1090,7 +1093,7 @@ export function TikTokAffiliatePlatformHub({
         async (conversationId: string, silent = false) => {
             setMarkingRead(true);
             try {
-                const res = await fetch(
+                const res = await apiFetch(
                     `/affiliates/tiktok-platform/conversations/${encodeURIComponent(conversationId)}/read`,
                     {
                         method: "POST",
@@ -1161,7 +1164,7 @@ export function TikTokAffiliatePlatformHub({
         }
         setOpenSaving(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/open-collaborations",
                 {
                     method: "POST",
@@ -1202,9 +1205,16 @@ export function TikTokAffiliatePlatformHub({
     };
 
     const handleDeleteOpenCollab = async (productId: string) => {
+        if (
+            !window.confirm(
+                "Keluarkan produk ini dari Open Collaboration TikTok Shop? Kreator tidak lagi dapat mengambil komisi terbuka untuk produk ini.",
+            )
+        ) {
+            return;
+        }
         setOpenDeletingId(productId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/open-collaborations/${encodeURIComponent(productId)}`,
                 {
                     method: "DELETE",
@@ -1257,7 +1267,7 @@ export function TikTokAffiliatePlatformHub({
         setTargetSaving(true);
         setTargetCreatedLink(null);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/target-collaborations",
                 {
                     method: "POST",
@@ -1319,7 +1329,7 @@ export function TikTokAffiliatePlatformHub({
     ) => {
         setSampleBusyId(applicationId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/sample-applications/${encodeURIComponent(applicationId)}/review`,
                 {
                     method: "POST",
@@ -1356,7 +1366,7 @@ export function TikTokAffiliatePlatformHub({
     const handleImportCreator = async (creator: DiscoveredCreatorItem) => {
         setImportingHandle(creator.username);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/creators/import",
                 {
                     method: "POST",
@@ -1409,7 +1419,7 @@ export function TikTokAffiliatePlatformHub({
         if (!creatorIdentifier.trim()) return;
         setStartingChat(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/conversations",
                 {
                     method: "POST",
@@ -1448,7 +1458,7 @@ export function TikTokAffiliatePlatformHub({
         setSendingMsg(true);
         const textToSend = composerText.trim();
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/conversations/${encodeURIComponent(selectedConvId)}/messages`,
                 {
                     method: "POST",
@@ -1496,7 +1506,7 @@ export function TikTokAffiliatePlatformHub({
         setSampleRuleError(null);
         setSampleRuleLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/open-collaborations/sample-rules?product_ids=${encodeURIComponent(item.product_id)}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -1533,7 +1543,7 @@ export function TikTokAffiliatePlatformHub({
     }) => {
         setSampleRuleSaving(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/open-collaborations/sample-rules",
                 {
                     method: "POST",
@@ -1577,7 +1587,7 @@ export function TikTokAffiliatePlatformHub({
         setOpenCreatorsError(null);
         setOpenCreatorsLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/open-collaborations/creators?product_id=${encodeURIComponent(item.product_id)}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -1609,7 +1619,7 @@ export function TikTokAffiliatePlatformHub({
     ) => {
         setRemovingOpenCreatorId(creatorOpenId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/open-collaborations/${encodeURIComponent(openCollaborationId)}/remove-creator`,
                 {
                     method: "POST",
@@ -1656,7 +1666,7 @@ export function TikTokAffiliatePlatformHub({
         setTargetDetailError(null);
         setTargetDetailLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -1680,7 +1690,7 @@ export function TikTokAffiliatePlatformHub({
     const handleGenerateTargetLink = async (collaborationId: string) => {
         setGeneratingLinkId(collaborationId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}/link`,
                 {
                     method: "POST",
@@ -1730,7 +1740,7 @@ export function TikTokAffiliatePlatformHub({
     ) => {
         setTargetUpdating(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
                 {
                     method: "PUT",
@@ -1770,7 +1780,7 @@ export function TikTokAffiliatePlatformHub({
     const handleDeleteTargetCollab = async (collaborationId: string) => {
         setDeletingTargetId(collaborationId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
                 {
                     method: "DELETE",
@@ -1820,7 +1830,7 @@ export function TikTokAffiliatePlatformHub({
         setFulfillmentError(null);
         setFulfillmentLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/sample-applications/${encodeURIComponent(app.application_id)}/fulfillments`,
                 { headers: { Accept: "application/json" } },
             );
@@ -1854,7 +1864,7 @@ export function TikTokAffiliatePlatformHub({
         setPerfError(null);
         setPerfLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/creators/${encodeURIComponent(cid)}/performance`,
                 { headers: { Accept: "application/json" } },
             );
@@ -1898,7 +1908,7 @@ export function TikTokAffiliatePlatformHub({
         }
         setSendingMsg(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/tiktok-platform/conversations/${encodeURIComponent(selectedConvId)}/messages`,
                 {
                     method: "POST",
@@ -1944,7 +1954,7 @@ export function TikTokAffiliatePlatformHub({
             const lastCreatorMsg = [...messages]
                 .reverse()
                 .find((m) => m.sender_role === "CREATOR");
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/inbox/ai-reply",
                 {
                     method: "POST",
@@ -1978,7 +1988,7 @@ export function TikTokAffiliatePlatformHub({
     const handleSyncAffiliateOrders = async () => {
         setOrdersSyncing(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 "/affiliates/tiktok-platform/orders/sync",
                 {
                     method: "POST",
@@ -2144,7 +2154,8 @@ export function TikTokAffiliatePlatformHub({
                     <button
                         type="button"
                         onClick={() => setBanner(null)}
-                        className="rounded p-0.5 hover:bg-black/5"
+                        aria-label="Tutup pemberitahuan"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
                     >
                         <X className="h-3.5 w-3.5" />
                     </button>
@@ -2912,6 +2923,7 @@ export function TikTokAffiliatePlatformHub({
                                                 {targetProducts.length > 1 && (
                                                     <button
                                                         type="button"
+                                                        aria-label="Hapus produk dari daftar target"
                                                         onClick={() =>
                                                             setTargetProducts(
                                                                 (prev) =>
@@ -2925,7 +2937,7 @@ export function TikTokAffiliatePlatformHub({
                                                                     ),
                                                             )
                                                         }
-                                                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50"
                                                     >
                                                         <X className="h-4 w-4" />
                                                     </button>

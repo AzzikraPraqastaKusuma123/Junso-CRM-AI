@@ -33,8 +33,8 @@ class LivePulseController extends Controller
         /** @var User $user */
         $user = $request->user();
         $role = $user->userRole();
-        $canSeeAlerts = in_array($role, [UserRole::Owner, UserRole::Administrator], true);
-        $canSeeWa = $canSeeAlerts || WaGroupStaff::isCs($user);
+        $canSeeAlerts = $role === UserRole::Administrator;
+        $canSeeWa = in_array($role, [UserRole::Owner, UserRole::Administrator], true) || WaGroupStaff::isCs($user);
 
         $latestNotMsgId = 0;
         $latestTaskId = 0;
@@ -45,19 +45,14 @@ class LivePulseController extends Controller
         $activeLiveCount = 0;
         $apkVersionCode = 0;
 
-        // Gabungkan 4 agregat utama dalam 1 query agar tidak membebani koneksi database.
+        // Batasi ruang NOT ke tugas/DM yang memang bisa dilihat pengguna ini agar DM pribadi orang lain
+        // tidak memicu seluruh browser & HP tim melakukan reload serentak.
         try {
-            $row = DB::selectOne(
-                'SELECT
-                    (SELECT MAX(id) FROM daily_task_messages) AS max_not_msg_id,
-                    (SELECT MAX(id) FROM daily_tasks) AS max_task_id,
-                    (SELECT MAX(id) FROM activity_events) AS max_activity_id,
-                    (SELECT COUNT(*) FROM live_sessions WHERE is_live = 1) AS active_live_count'
-            );
-            $latestNotMsgId = (int) ($row->max_not_msg_id ?? 0);
-            $latestTaskId = (int) ($row->max_task_id ?? 0);
-            $latestActivityId = (int) ($row->max_activity_id ?? 0);
-            $activeLiveCount = (int) ($row->active_live_count ?? 0);
+            $visibleTaskIds = DailyTask::query()->visibleTo($user)->select('id');
+            $latestTaskId = (int) (clone $visibleTaskIds)->max('id');
+            $latestNotMsgId = (int) DailyTaskMessage::query()->whereIn('daily_task_id', $visibleTaskIds)->max('id');
+            $latestActivityId = (int) ActivityEvent::query()->visibleTo($user)->max('id');
+            $activeLiveCount = (int) LiveSession::query()->where('is_live', true)->count();
         } catch (Throwable) {
             try {
                 $latestNotMsgId = (int) DailyTaskMessage::query()->max('id');

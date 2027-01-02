@@ -16,6 +16,7 @@ import type { ComposerPrefill } from "@/components/not/upload-composer";
 import { PlatformGlyph } from "@/components/not/upload-preview";
 import type { PlatformKey, Props } from "@/components/not/upload-shared";
 import { Segmented, btn } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 
 /** Kalender Upload Konten: jadwal seluruh tim per hari, minggu, dan bulan, dalam WIB. */
 
@@ -341,7 +342,7 @@ export function UploadCalendar({ data, onCreate, onManage }: { data: Props; onCr
             {canUpload && (
                 <button
                     type="button"
-                    className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white shadow-lg sm:hidden"
+                    className="fixed left-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white shadow-lg sm:hidden"
                     aria-label="Buat konten"
                     onClick={() => create(isPast(anchor) ? today : anchor)}
                 >
@@ -356,8 +357,20 @@ export function UploadCalendar({ data, onCreate, onManage }: { data: Props; onCr
 
 /* -------------------------- Potongan -------------------------- */
 
+function statusStyle(status: string) {
+    return (
+        (STATUS as Record<string, (typeof STATUS)[keyof typeof STATUS]>)[
+            status
+        ] ?? {
+            label: status || "Terjadwal",
+            dot: "bg-slate-400",
+            chip: "border-border-subtle bg-surface-muted text-text-secondary",
+        }
+    );
+}
+
 function Chip({ e, onOpen, compact = false }: { e: CalEvent; onOpen: (e: CalEvent) => void; compact?: boolean }) {
-    const s = STATUS[e.status];
+    const s = statusStyle(e.status);
     return (
         <button
             type="button"
@@ -378,7 +391,7 @@ function Chip({ e, onOpen, compact = false }: { e: CalEvent; onOpen: (e: CalEven
 }
 
 function Row({ e, onOpen }: { e: CalEvent; onOpen: (e: CalEvent) => void }) {
-    const s = STATUS[e.status];
+    const s = statusStyle(e.status);
     return (
         <button
             type="button"
@@ -442,7 +455,7 @@ function MonthView({
             <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">
                 <div className="grid grid-cols-7 border-b border-border-subtle bg-surface-muted/50">
                     {DAYS.map((d, i) => (
-                        <div key={d} className={`px-2 py-2 text-center text-[11.5px] font-semibold tracking-wide uppercase ${i === 6 ? "text-red-600" : "text-text-muted"}`}>
+                        <div key={d} className={`px-0.5 py-2 text-center text-[11px] font-semibold tracking-wide uppercase sm:px-2 sm:text-[11.5px] ${i === 6 ? "text-red-600" : "text-text-muted"}`}>
                             {d}
                         </div>
                     ))}
@@ -491,7 +504,7 @@ function MonthView({
                                                 e.stopPropagation();
                                                 onCreate(d);
                                             }}
-                                            className="hidden h-6 w-6 items-center justify-center rounded-md text-text-muted opacity-0 transition group-hover:opacity-100 hover:bg-[#E9EDF7] hover:text-navy focus-visible:opacity-100 md:flex"
+                                            className="hidden h-7 w-7 items-center justify-center rounded-md text-text-muted transition hover:bg-[#E9EDF7] hover:text-navy focus-visible:opacity-100 md:flex [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                                         >
                                             <Plus className="h-4 w-4" />
                                         </button>
@@ -501,7 +514,7 @@ function MonthView({
                                 {list.length > 0 && (
                                     <div className="mt-1 flex flex-wrap justify-center gap-0.5 md:hidden">
                                         {list.slice(0, 6).map((e) => (
-                                            <span key={e.id} className={`h-1.5 w-1.5 rounded-full ${STATUS[e.status].dot}`} />
+                                            <span key={e.id} className={`h-1.5 w-1.5 rounded-full ${statusStyle(e.status).dot}`} />
                                         ))}
                                         {list.length > 6 && <span className="text-[9px] leading-none text-text-muted">+{list.length - 6}</span>}
                                     </div>
@@ -651,7 +664,7 @@ function WeekView({ days, today, byDay, canUpload, isPast, onOpen, onCreate, onD
 }
 
 function WeekCard({ e, onOpen }: { e: CalEvent; onOpen: (e: CalEvent) => void }) {
-    const s = STATUS[e.status];
+    const s = statusStyle(e.status);
     return (
         <button type="button" onClick={() => onOpen(e)} className={`block w-full rounded-lg border p-1.5 text-left transition hover:brightness-95 ${s.chip}`}>
             <span className="flex items-center gap-1.5 text-[11.5px]">
@@ -711,7 +724,7 @@ function DayView({
                                         type="button"
                                         onClick={() => onCreate(date, h)}
                                         className={`flex w-full items-center gap-1.5 rounded-lg px-2 py-2 text-[12px] text-text-muted transition hover:bg-[#E9EDF7] hover:text-navy ${
-                                            list.length ? "" : "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                            list.length ? "" : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
                                         }`}
                                     >
                                         <Plus className="h-3.5 w-3.5" />
@@ -728,11 +741,12 @@ function DayView({
 }
 
 function EventDrawer({ event: e, canEdit, onClose, onManage }: { event: CalEvent; canEdit: boolean; onClose: () => void; onManage: () => void }) {
-    const s = STATUS[e.status];
+    useModalBehavior(true, onClose);
+    const s = statusStyle(e.status);
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40" role="dialog" aria-modal="true" aria-labelledby="cal-drawer-title" onClick={onClose}>
             <aside
-                className="flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface shadow-lg max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88vh] max-sm:rounded-t-[12px] max-sm:border-t max-sm:border-l-0"
+                className="flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface shadow-lg max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88dvh] max-sm:rounded-t-[12px] max-sm:border-t max-sm:border-l-0"
                 onClick={(ev) => ev.stopPropagation()}
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">

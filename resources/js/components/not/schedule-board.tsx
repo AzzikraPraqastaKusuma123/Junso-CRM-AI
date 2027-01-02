@@ -5,8 +5,10 @@ import {
     CalendarDays,
     ChartGantt,
     Check,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
+    ChevronUp,
     Clapperboard,
     Clock,
     ExternalLink,
@@ -220,6 +222,31 @@ export function formatRange(start: string, end: string): string {
     return `${formatDay(start)} sampai ${formatDay(end)}`;
 }
 
+function formatCompactRange(start: string, end: string): string {
+    if (start === end) return formatDay(start);
+    const a = toDate(start);
+    const b = toDate(end);
+    if (a.getUTCMonth() === b.getUTCMonth()) {
+        return `${a.getUTCDate()}–${b.getUTCDate()} ${MONTH_SHORT[b.getUTCMonth()]}`;
+    }
+    return `${formatDay(start)} – ${formatDay(end)}`;
+}
+
+function formatClockDot(time?: string | null): string {
+    if (!time) return "";
+    return time.replace(":", ".");
+}
+
+function platformShortLabel(name: string): string {
+    const low = name.toLowerCase();
+    if (low === "instagram") return "IG";
+    if (low === "facebook") return "FB";
+    if (low === "tiktok") return "TikTok";
+    if (low === "threads") return "Threads";
+    if (low === "youtube") return "YT";
+    return name;
+}
+
 export function formatTimeRange(
     startTime?: string | null,
     dueTime?: string | null,
@@ -235,19 +262,19 @@ export function formatTimeRange(
 // ---------------------------------------------------------------------------
 
 const STATUS_BAR: Record<TaskStatusCode, string> = {
-    pending: "bg-amber-100 border-amber-300 text-amber-950",
-    in_progress: "bg-sky-100 border-sky-300 text-sky-950",
-    submitted: "bg-indigo-100 border-indigo-300 text-indigo-950",
-    completed: "bg-emerald-100 border-emerald-300 text-emerald-950",
-    revision: "bg-rose-100 border-rose-300 text-rose-950",
+    pending: "bg-amber-50/90 border-amber-300/90 text-amber-950",
+    in_progress: "bg-sky-50/90 border-sky-300/90 text-sky-950",
+    submitted: "bg-indigo-50/95 border-indigo-300/90 text-indigo-950",
+    completed: "bg-emerald-50/90 border-emerald-300/90 text-emerald-950",
+    revision: "bg-rose-50/90 border-rose-300/90 text-rose-950",
 };
 
 const STATUS_SWATCH: Record<TaskStatusCode, string> = {
-    pending: "bg-amber-400",
+    pending: "bg-amber-500",
     in_progress: "bg-sky-500",
     submitted: "bg-indigo-500",
-    completed: "bg-emerald-500",
-    revision: "bg-rose-500",
+    completed: "bg-emerald-600",
+    revision: "bg-rose-600",
 };
 
 const LEGEND: Array<{ status: TaskStatusCode; label: string }> = [
@@ -257,11 +284,6 @@ const LEGEND: Array<{ status: TaskStatusCode; label: string }> = [
     { status: "revision", label: "Revisi" },
     { status: "completed", label: "Selesai" },
 ];
-
-const OVERDUE_STRIPES = {
-    backgroundImage:
-        "repeating-linear-gradient(135deg, rgba(225,29,72,0.16) 0 6px, transparent 6px 12px)",
-};
 
 function isDone(s: TaskStatusCode): boolean {
     return s === "completed" || s === "submitted";
@@ -326,6 +348,7 @@ export function ScheduleBoard({
     const [uploadPlatform, setUploadPlatform] =
         useState<UploadPlatformFilter>("all");
     const [detail, setDetail] = useState<DayDetailModal>(null);
+    const [completingId, setCompletingId] = useState<number | null>(null);
     const canEdit = schedule.can_edit ?? isOwner;
 
     const liveSchedules = schedule.live_schedules ?? [];
@@ -370,11 +393,16 @@ export function ScheduleBoard({
             : 7;
 
     const toggleDone = (item: ScheduleItem) => {
-        if (!item.can_act || isDone(item.status)) return;
+        if (!item.can_act || isDone(item.status) || completingId === item.id) return;
         router.patch(
             `/tasks/${item.id}/status`,
             { status: isOwner ? "completed" : "submitted" },
-            { preserveScroll: true, preserveState: true },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setCompletingId(item.id),
+                onFinish: () => setCompletingId(null),
+            },
         );
     };
 
@@ -402,52 +430,59 @@ export function ScheduleBoard({
     const weekEndIso = addDays(schedule.from, 6);
     const activeRangeLabel =
         layout === "week"
-            ? `${formatRange(schedule.from, weekEndIso)} ${toDate(weekEndIso).getUTCFullYear()}`
-            : `${formatRange(schedule.from, schedule.to)} ${toDate(schedule.to).getUTCFullYear()}`;
+            ? `${formatCompactRange(schedule.from, weekEndIso)} ${toDate(weekEndIso).getUTCFullYear()}`
+            : `${formatCompactRange(schedule.from, schedule.to)} ${toDate(schedule.to).getUTCFullYear()}`;
+    const coreWorkCount =
+        schedule.items.length +
+        liveSchedules.length +
+        contentPlans.length +
+        uploadSchedules.length;
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            {/* Baris 1: Navigasi tanggal, sakelar Gabung/Kotak/Timeline, rentang Timeline, dan Input Jadwal */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() =>
-                            go({ from: addDays(schedule.from, -step) })
-                        }
-                        aria-label="Sebelumnya"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:border-navy/35 hover:text-navy"
-                    >
-                        <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => go({ from: schedule.today })}
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
-                    >
-                        Minggu ini
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() =>
-                            go({ from: addDays(schedule.from, step) })
-                        }
-                        aria-label="Berikutnya"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted transition-colors hover:border-navy/35 hover:text-navy"
-                    >
-                        <ChevronRight className="h-4 w-4" />
-                    </button>
-                    <p className="ml-1.5 text-sm font-semibold text-text-primary tabular-nums">
+        <div className="flex min-h-0 flex-1 flex-col bg-surface-muted/40">
+            {/* Baris 1: Navigasi tanggal, sakelar tampilan, rentang, dan tombol utama */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center overflow-hidden rounded-lg border border-border-subtle bg-surface">
+                        <button
+                            type="button"
+                            onClick={() =>
+                                go({ from: addDays(schedule.from, -step) })
+                            }
+                            aria-label="Sebelumnya"
+                            className="inline-flex h-8 w-8 items-center justify-center text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => go({ from: schedule.today })}
+                            className="h-8 border-x border-border-subtle px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                        >
+                            Minggu ini
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() =>
+                                go({ from: addDays(schedule.from, step) })
+                            }
+                            aria-label="Berikutnya"
+                            className="inline-flex h-8 w-8 items-center justify-center text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </button>
+                    </div>
+                    <h2 className="text-[14px] font-semibold tracking-tight text-text-primary tabular-nums">
                         {activeRangeLabel}
-                    </p>
+                    </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {/* Sakelar 3 tampilan: Gabung Sekaligus, Kotak 7 Hari, Timeline */}
+                    {/* Sakelar 3 tampilan: Gabung, 7 Hari, Timeline */}
                     <div
                         role="group"
                         aria-label="Mode tampilan Not Timeline"
-                        className="inline-flex rounded-xl border border-border-subtle bg-surface-muted/70 p-0.5"
+                        className="inline-flex rounded-lg border border-border-subtle bg-surface-muted/80 p-0.5"
                     >
                         {(
                             [
@@ -458,7 +493,7 @@ export function ScheduleBoard({
                                 },
                                 {
                                     v: "week",
-                                    l: "Kotak 7 Hari",
+                                    l: "7 Hari",
                                     icon: CalendarDays,
                                 },
                                 {
@@ -475,10 +510,10 @@ export function ScheduleBoard({
                                     key={opt.v}
                                     type="button"
                                     onClick={() => setLayout(opt.v)}
-                                    className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] transition-colors ${
                                         active
-                                            ? "bg-navy text-white shadow-2xs"
-                                            : "text-text-muted hover:text-text-primary"
+                                            ? "bg-surface font-semibold text-navy ring-1 ring-border-subtle"
+                                            : "font-medium text-text-muted hover:text-text-primary"
                                     }`}
                                 >
                                     <Icon className="h-3.5 w-3.5" />
@@ -489,23 +524,26 @@ export function ScheduleBoard({
                     </div>
 
                     {(layout === "both" || layout === "timeline") && (
-                        <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted/70 p-0.5">
+                        <div className="inline-flex rounded-lg border border-border-subtle bg-surface-muted/80 p-0.5">
                             {[
-                                { v: 7, l: "1 minggu" },
-                                { v: 14, l: "2 minggu" },
-                                { v: 31, l: "1 bulan" },
+                                { v: 7, l: "1 minggu", short: "1 Mg" },
+                                { v: 14, l: "2 minggu", short: "2 Mg" },
+                                { v: 31, l: "1 bulan", short: "1 Bln" },
                             ].map((o) => (
                                 <button
                                     key={o.v}
                                     type="button"
                                     onClick={() => go({ span: o.v })}
-                                    className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                                    className={`h-7 rounded-md px-2.5 text-[12px] transition-colors ${
                                         schedule.span === o.v
-                                            ? "bg-navy text-white shadow-2xs"
-                                            : "text-text-muted hover:text-text-primary"
+                                            ? "bg-surface font-semibold text-navy ring-1 ring-border-subtle"
+                                            : "font-medium text-text-muted hover:text-text-primary"
                                     }`}
                                 >
-                                    {o.l}
+                                    <span className="sm:hidden">{o.short}</span>
+                                    <span className="hidden sm:inline">
+                                        {o.l}
+                                    </span>
                                 </button>
                             ))}
                         </div>
@@ -520,74 +558,131 @@ export function ScheduleBoard({
                                     defaultDate: defaultCreateDate,
                                 })
                             }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-navy px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-[12px] font-semibold text-white transition-colors hover:bg-navy-hover"
                         >
                             <Plus className="h-3.5 w-3.5" />
-                            Input Jadwal
+                            <span>Input Jadwal</span>
                         </button>
                     ) : (
                         <div className="flex items-center gap-1.5">
-                            <span className="inline-flex h-8 items-center gap-1 rounded-xl bg-surface-muted px-2.5 text-[11px] font-semibold text-text-muted">
+                            <span className="inline-flex h-8 items-center gap-1 rounded-lg bg-surface-muted px-2.5 text-[11.5px] font-medium text-text-muted">
                                 <Lock className="h-3 w-3" />
                                 Lihat saja
                             </span>
                             <button
                                 type="button"
                                 onClick={() => requestAccess("schedule.manage")}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-semibold text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
-                                Minta akses
-                                <span className="hidden sm:inline">
-                                    atur jadwal
-                                </span>
+                                <span>Minta akses</span>
                             </button>
                         </div>
                     )}
                 </div>
             </div>
 
-            {/* Baris 2: Filter terpadu lengkap + pintasan grup */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 bg-surface-muted/30 px-3 py-2 sm:px-4">
-                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {/* Baris 2: Filter satu baris rapi (Jadwal Kerja + Aktivitas Grup) & pintasan grup */}
+            <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface-muted/40 px-3 py-1.5 sm:px-4">
+                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
                     {(
                         [
                             {
                                 key: "all",
                                 label: "Semua",
                                 count: totalAll,
+                                dot: null,
                             },
                             {
                                 key: "tasks",
                                 label: "Tugas",
                                 count: schedule.items.length,
+                                dot: "bg-navy",
                             },
                             {
                                 key: "live",
                                 label: "Jadwal LIVE",
                                 count: liveSchedules.length,
+                                dot: "bg-rose-500",
                             },
                             {
                                 key: "content",
-                                label: "Jadwal Konten",
+                                label: "Konten",
                                 count: contentPlans.length,
+                                dot: "bg-violet-600",
                             },
                             {
                                 key: "upload",
-                                label: "Upload Meta dan TikTok",
+                                label: "Upload",
+                                title: "Upload Meta dan TikTok",
                                 count: uploadSchedules.length,
+                                dot: "bg-emerald-600",
                             },
+                        ] as ReadonlyArray<{
+                            key: FocusSection;
+                            label: string;
+                            title?: string;
+                            count: number;
+                            dot: string | null;
+                        }>
+                    ).map((tab) => {
+                        const active = focusSection === tab.key;
+                        return (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                title={tab.title ?? tab.label}
+                                onClick={() => setFocusSection(tab.key)}
+                                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] transition-colors ${
+                                    active
+                                        ? "border-navy bg-navy font-semibold text-white"
+                                        : "border-transparent bg-transparent font-medium text-text-secondary hover:border-border-subtle hover:bg-surface hover:text-text-primary"
+                                }`}
+                            >
+                                {tab.dot && (
+                                    <span
+                                        className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white/80" : tab.dot}`}
+                                    />
+                                )}
+                                <span>{tab.label}</span>
+                                <span
+                                    className={`text-[11px] tabular-nums ${
+                                        active
+                                            ? "text-white/80"
+                                            : "text-text-muted"
+                                    }`}
+                                >
+                                    {tab.count}
+                                </span>
+                            </button>
+                        );
+                    })}
+
+                    <span
+                        aria-hidden="true"
+                        className="mx-1 h-4 w-px shrink-0 bg-border-subtle"
+                    />
+
+                    {(
+                        [
                             {
                                 key: "assistant",
                                 label: "Asisten Junso",
                                 count: assistantReports.length,
+                                dot: "bg-indigo-500",
                             },
                             {
                                 key: "technical",
                                 label: "Masalah Teknis",
                                 count: technicalIssues.length,
+                                dot: "bg-teal-600",
                             },
-                        ] as const
+                        ] as ReadonlyArray<{
+                            key: FocusSection;
+                            label: string;
+                            count: number;
+                            dot: string;
+                        }>
                     ).map((tab) => {
                         const active = focusSection === tab.key;
                         return (
@@ -595,18 +690,21 @@ export function ScheduleBoard({
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setFocusSection(tab.key)}
-                                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] transition-colors ${
                                     active
-                                        ? "border-navy bg-navy text-white shadow-2xs"
-                                        : "border-border-subtle bg-surface text-text-secondary hover:border-navy/30 hover:text-text-primary"
+                                        ? "border-navy bg-navy font-semibold text-white"
+                                        : "border-transparent bg-transparent font-medium text-text-secondary hover:border-border-subtle hover:bg-surface hover:text-text-primary"
                                 }`}
                             >
+                                <span
+                                    className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white/80" : tab.dot}`}
+                                />
                                 <span>{tab.label}</span>
                                 <span
-                                    className={`rounded-full px-1.5 py-px text-[10.5px] font-semibold tabular-nums ${
+                                    className={`text-[11px] tabular-nums ${
                                         active
-                                            ? "bg-white/15 text-white"
-                                            : "bg-surface-muted text-text-muted"
+                                            ? "text-white/80"
+                                            : "text-text-muted"
                                     }`}
                                 >
                                     {tab.count}
@@ -617,7 +715,7 @@ export function ScheduleBoard({
 
                     {focusSection === "upload" &&
                         uploadSchedules.length > 0 && (
-                            <div className="ml-1 flex items-center gap-1 border-l border-border-subtle pl-2">
+                            <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-border-subtle pl-2">
                                 {(
                                     [
                                         { k: "all", l: "Semua" },
@@ -631,9 +729,9 @@ export function ScheduleBoard({
                                         key={p.k}
                                         type="button"
                                         onClick={() => setUploadPlatform(p.k)}
-                                        className={`h-7 shrink-0 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                                        className={`h-6 shrink-0 rounded-md px-2 text-[11px] font-medium transition-colors ${
                                             uploadPlatform === p.k
-                                                ? "bg-indigo-100 text-navy ring-1 ring-navy/25"
+                                                ? "bg-indigo-50 text-navy ring-1 ring-navy/25"
                                                 : "bg-surface text-text-muted ring-1 ring-border-subtle hover:text-text-primary"
                                         }`}
                                     >
@@ -645,7 +743,7 @@ export function ScheduleBoard({
 
                     {focusSection === "assistant" &&
                         assistantReports.length > 0 && (
-                            <div className="ml-1 flex items-center gap-1 border-l border-border-subtle pl-2">
+                            <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-border-subtle pl-2">
                                 {(
                                     [
                                         { k: "all", l: "Semua" },
@@ -659,9 +757,9 @@ export function ScheduleBoard({
                                         key={c.k}
                                         type="button"
                                         onClick={() => setAiCategory(c.k)}
-                                        className={`h-7 shrink-0 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                                        className={`h-6 shrink-0 rounded-md px-2 text-[11px] font-medium transition-colors ${
                                             aiCategory === c.k
-                                                ? "bg-indigo-100 text-navy ring-1 ring-navy/25"
+                                                ? "bg-indigo-50 text-navy ring-1 ring-navy/25"
                                                 : "bg-surface text-text-muted ring-1 ring-border-subtle hover:text-text-primary"
                                         }`}
                                     >
@@ -670,25 +768,23 @@ export function ScheduleBoard({
                                 ))}
                             </div>
                         )}
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    {showTasks && schedule.items.length > 0 && <Legend />}
-                    <div className="flex items-center gap-1.5">
+                    {/* Pintasan grup pada layar sempit agar selalu mudah dijangkau */}
+                    <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-border-subtle pl-2 lg:hidden">
                         {schedule.assistant_room_id && (
                             <button
                                 type="button"
                                 onClick={() =>
                                     onOpenTask(schedule.assistant_room_id!)
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 text-[11px] font-medium text-text-secondary"
                             >
                                 <GroupRoomAvatar
                                     type="daily_assistant"
-                                    size={16}
+                                    size={14}
                                 />
-                                <span>Asisten Junso</span>
-                                <ArrowUpRight className="h-3 w-3 opacity-70" />
+                                <span>Grup Asisten</span>
+                                <ArrowUpRight className="h-3 w-3 opacity-60" />
                             </button>
                         )}
                         {schedule.technical_room_id && (
@@ -697,45 +793,80 @@ export function ScheduleBoard({
                                 onClick={() =>
                                     onOpenTask(schedule.technical_room_id!)
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-teal-600/40 hover:text-teal-800"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 text-[11px] font-medium text-text-secondary"
                             >
                                 <GroupRoomAvatar
                                     type="tech_support"
-                                    size={16}
+                                    size={14}
                                 />
-                                <span>Masalah Teknis</span>
-                                <ArrowUpRight className="h-3 w-3 opacity-70" />
+                                <span>Grup Teknis</span>
+                                <ArrowUpRight className="h-3 w-3 opacity-60" />
                             </button>
                         )}
                     </div>
                 </div>
+
+                {/* Pintasan grup pada desktop: sejajar rapi di kanan */}
+                <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+                    {schedule.assistant_room_id && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                onOpenTask(schedule.assistant_room_id!)
+                            }
+                            title="Buka ruang obrolan Asisten Junso"
+                            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                        >
+                            <GroupRoomAvatar
+                                type="daily_assistant"
+                                size={15}
+                            />
+                            <span>Asisten Junso</span>
+                            <ArrowUpRight className="h-3 w-3 text-text-muted" />
+                        </button>
+                    )}
+                    {schedule.technical_room_id && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                onOpenTask(schedule.technical_room_id!)
+                            }
+                            title="Buka ruang obrolan Masalah Teknis"
+                            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-teal-600/40 hover:text-teal-800"
+                        >
+                            <GroupRoomAvatar type="tech_support" size={15} />
+                            <span>Masalah Teknis</span>
+                            <ArrowUpRight className="h-3 w-3 text-text-muted" />
+                        </button>
+                    )}
+                </div>
             </div>
 
             {layout === "both" ? (
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-surface-muted/30 p-3 sm:p-4">
-                    {/* Bagian 1: Kotak 7 Hari Mingguan */}
-                    <section className="rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
-                            <div className="flex items-center gap-2">
-                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-navy/10 text-navy">
-                                    <CalendarDays className="h-4 w-4" />
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4">
+                    {/* Bagian 1: Kalender 7 Hari */}
+                    <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5 sm:px-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-[13px] font-semibold text-text-primary">
+                                    Kalender 7 Hari
+                                </h3>
+                                <span className="text-[12px] text-text-muted tabular-nums">
+                                    {formatCompactRange(
+                                        schedule.from,
+                                        weekEndIso,
+                                    )}
                                 </span>
-                                <div>
-                                    <h2 className="text-xs font-semibold text-text-primary sm:text-[13px]">
-                                        Jadwal Mingguan (Kotak 7 Hari)
-                                    </h2>
-                                    <p className="text-[11px] text-text-muted">
-                                        {formatRange(schedule.from, weekEndIso)}{" "}
-                                        · Tugas NOT, LIVE, Konten, Upload Meta
-                                        dan TikTok, Asisten Junso, dan Masalah
-                                        Teknis
-                                    </p>
-                                </div>
+                                {focusSection === "all" && (
+                                    <span className="hidden text-[11.5px] text-text-muted sm:inline">
+                                        {coreWorkCount} jadwal kerja
+                                    </span>
+                                )}
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setLayout("week")}
-                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
                             >
                                 <span>Fokus 7 Hari</span>
                                 <ArrowUpRight className="h-3 w-3" />
@@ -767,39 +898,34 @@ export function ScheduleBoard({
                         />
                     </section>
 
-                    {/* Bagian 2: Timeline Gantt Lini Masa Terpadu */}
-                    <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
-                            <div className="flex items-center gap-2">
-                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-navy">
-                                    <ChartGantt className="h-4 w-4" />
+                    {/* Bagian 2: Lini Masa Terpadu (Gantt) */}
+                    <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5 sm:px-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-[13px] font-semibold text-text-primary">
+                                    Lini Masa
+                                </h3>
+                                <span className="text-[12px] text-text-muted">
+                                    {schedule.span === 7
+                                        ? "1 minggu"
+                                        : schedule.span === 14
+                                          ? "2 minggu"
+                                          : "1 bulan"}
                                 </span>
-                                <div>
-                                    <h2 className="text-xs font-semibold text-text-primary sm:text-[13px]">
-                                        Timeline Lini Masa Terpadu (
-                                        {schedule.span === 7
-                                            ? "1 Minggu"
-                                            : schedule.span === 14
-                                              ? "2 Minggu"
-                                              : "1 Bulan"}
-                                        )
-                                    </h2>
-                                    <p className="text-[11px] text-text-muted">
-                                        Pantau alur kerja harian lintas tim,
-                                        slot LIVE, produksi konten, jadwal
-                                        upload, dan laporan dalam satu garis
-                                        waktu
-                                    </p>
-                                </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setLayout("timeline")}
-                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
-                            >
-                                <span>Fokus Timeline</span>
-                                <ArrowUpRight className="h-3 w-3" />
-                            </button>
+                            <div className="flex items-center gap-3">
+                                {showTasks && schedule.items.length > 0 && (
+                                    <Legend />
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setLayout("timeline")}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                                >
+                                    <span>Fokus Timeline</span>
+                                    <ArrowUpRight className="h-3 w-3" />
+                                </button>
+                            </div>
                         </div>
                         <TimelineView
                             embedded
@@ -854,31 +980,38 @@ export function ScheduleBoard({
                     onEdit={(item) => setModal({ kind: "edit", item })}
                 />
             ) : (
-                <TimelineView
-                    schedule={schedule}
-                    canEdit={canEdit}
-                    focusSection={focusSection}
-                    showTasks={showTasks}
-                    showLive={showLive}
-                    showContent={showContent}
-                    showUpload={showUpload}
-                    showAssistant={showAssistant}
-                    showTechnical={showTechnical}
-                    liveSchedules={liveSchedules}
-                    contentPlans={contentPlans}
-                    uploadSchedules={filteredUploads}
-                    assistantReports={filteredAiReports}
-                    technicalIssues={technicalIssues}
-                    onOpenTask={onOpenTask}
-                    onOpenDetail={setDetail}
-                    onCreate={() =>
-                        setModal({
-                            kind: "create",
-                            defaultDate: defaultCreateDate,
-                        })
-                    }
-                    onEdit={(item) => setModal({ kind: "edit", item })}
-                />
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+                    {showTasks && schedule.items.length > 0 && (
+                        <div className="hidden items-center justify-end border-b border-border-subtle bg-surface-muted/30 px-4 py-1.5 xl:flex">
+                            <Legend />
+                        </div>
+                    )}
+                    <TimelineView
+                        schedule={schedule}
+                        canEdit={canEdit}
+                        focusSection={focusSection}
+                        showTasks={showTasks}
+                        showLive={showLive}
+                        showContent={showContent}
+                        showUpload={showUpload}
+                        showAssistant={showAssistant}
+                        showTechnical={showTechnical}
+                        liveSchedules={liveSchedules}
+                        contentPlans={contentPlans}
+                        uploadSchedules={filteredUploads}
+                        assistantReports={filteredAiReports}
+                        technicalIssues={technicalIssues}
+                        onOpenTask={onOpenTask}
+                        onOpenDetail={setDetail}
+                        onCreate={() =>
+                            setModal({
+                                kind: "create",
+                                defaultDate: defaultCreateDate,
+                            })
+                        }
+                        onEdit={(item) => setModal({ kind: "edit", item })}
+                    />
+                </div>
             )}
 
             {/* Panel detail bersama saat laporan Asisten Junso atau Masalah Teknis diklik dari Minggu Ini maupun Timeline */}
@@ -1333,23 +1466,20 @@ export function ScheduleBoard({
 
 function Legend() {
     return (
-        <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-text-muted xl:flex">
+        <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted xl:flex">
             {LEGEND.map((l) => (
                 <span
                     key={l.status}
                     className="inline-flex items-center gap-1.5"
                 >
                     <span
-                        className={`h-2.5 w-2.5 rounded-sm ${STATUS_SWATCH[l.status]}`}
+                        className={`h-2 w-2 rounded-full ${STATUS_SWATCH[l.status]}`}
                     />
                     {l.label}
                 </span>
             ))}
             <span className="inline-flex items-center gap-1.5">
-                <span
-                    className="h-2.5 w-2.5 rounded-sm border border-rose-300"
-                    style={OVERDUE_STRIPES}
-                />
+                <span className="h-2 w-2 rounded-full border border-rose-500 bg-rose-100" />
                 Terlambat
             </span>
         </div>
@@ -1357,7 +1487,7 @@ function Legend() {
 }
 
 // ---------------------------------------------------------------------------
-// Minggu Ini: 7 kotak harian (Senin sampai Minggu) berisi Tugas, Asisten Junso, dan Masalah Teknis.
+// Kalender 7 Hari (Senin sampai Minggu): jadwal kerja di atas, log grup terkelompok rapi.
 // ---------------------------------------------------------------------------
 
 function assistantKindBadge(kind: string): string {
@@ -1377,20 +1507,20 @@ function assistantKindBadge(kind: string): string {
     }
 }
 
-function assistantCardAccent(kind: string): string {
+function assistantKindDot(kind: string): string {
     switch (kind) {
         case "daily_report":
-            return "border-l-navy border-indigo-200/80 bg-indigo-50/35 hover:border-indigo-300 hover:bg-indigo-50/75";
+            return "bg-navy";
         case "evening_recap":
-            return "border-l-slate-500 border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100/70";
+            return "bg-slate-500";
         case "live":
-            return "border-l-rose-500 border-rose-200/80 bg-rose-50/35 hover:border-rose-300 hover:bg-rose-50/75";
+            return "bg-rose-500";
         case "content":
-            return "border-l-sky-600 border-sky-200/80 bg-sky-50/35 hover:border-sky-300 hover:bg-sky-50/75";
+            return "bg-sky-600";
         case "stock":
-            return "border-l-amber-500 border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80";
+            return "bg-amber-500";
         default:
-            return "border-l-navy/60 border-border-subtle bg-surface-muted/35 hover:border-navy/35 hover:bg-surface-muted/70";
+            return "bg-indigo-500";
     }
 }
 
@@ -1416,36 +1546,51 @@ function assistantExcerpt(rep: ScheduleAssistantReport): string {
         first === normTitle || first.startsWith(normTitle)
             ? lines.slice(1)
             : lines;
-    return bodyLines.slice(0, 2).join(" · ");
+    return bodyLines.slice(0, 2).join(" ");
 }
 
-function uploadPlatformAccent(platform: string): string {
+function summarizeAssistantGroup(items: ScheduleAssistantReport[]): string {
+    if (items.length === 0) return "";
+    const counts = new Map<string, number>();
+    for (const item of items) {
+        const key = item.kind_label || item.title;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (counts.size === 1) {
+        return items[0].title;
+    }
+    return Array.from(counts.entries())
+        .slice(0, 2)
+        .map(([label, n]) => (n > 1 ? `${n} ${label}` : label))
+        .join(", ");
+}
+
+function uploadPlatformDot(platform: string): string {
     switch (platform.toLowerCase()) {
         case "instagram":
-            return "border-l-fuchsia-600 border-fuchsia-200/80 bg-fuchsia-50/35 hover:border-fuchsia-300 hover:bg-fuchsia-50/75";
+            return "bg-fuchsia-600";
         case "facebook":
-            return "border-l-blue-600 border-blue-200/80 bg-blue-50/35 hover:border-blue-300 hover:bg-blue-50/75";
+            return "bg-blue-600";
         case "threads":
-            return "border-l-slate-800 border-slate-300/80 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-100/80";
+            return "bg-slate-800";
         case "tiktok":
-            return "border-l-emerald-600 border-emerald-200/80 bg-emerald-50/35 hover:border-emerald-300 hover:bg-emerald-50/75";
+            return "bg-emerald-600";
         default:
-            return "border-l-navy border-indigo-200/80 bg-indigo-50/35 hover:border-indigo-300";
+            return "bg-navy";
     }
 }
 
-function uploadPlatformBadge(platform: string): string {
-    switch (platform.toLowerCase()) {
-        case "instagram":
-            return "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800";
-        case "facebook":
-            return "border-blue-200 bg-blue-50 text-blue-800";
-        case "threads":
-            return "border-slate-300 bg-slate-100 text-slate-800";
-        case "tiktok":
-            return "border-emerald-200 bg-emerald-50 text-emerald-800";
+function uploadStatusText(status: string): string {
+    switch (status.toLowerCase()) {
+        case "published":
+            return "text-emerald-700";
+        case "failed":
+            return "text-accent";
+        case "publishing":
+        case "processing":
+            return "text-sky-700";
         default:
-            return "border-indigo-200 bg-indigo-50 text-navy";
+            return "text-amber-700";
     }
 }
 
@@ -1570,6 +1715,10 @@ function WeekView({
         return map;
     }, [technicalIssues]);
 
+    const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+    const toggleExpanded = (key: string) =>
+        setExpandedMap((prev) => ({ ...prev, [key]: !prev[key] }));
+
     // Di HP hari-hari tersusun ke bawah: langsung tampilkan hari ini (hanya pada mode fokus 7 hari).
     useEffect(() => {
         if (embedded) return;
@@ -1602,16 +1751,24 @@ function WeekView({
         return isPast ? "Tidak ada aktivitas" : "Belum ada jadwal";
     };
 
+    const groupLogsInAllMode = focusSection === "all";
+
     return (
         <div
             ref={scrollRef}
             className={
                 embedded
-                    ? "p-3"
-                    : "relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-muted/30 p-3 sm:p-4"
+                    ? "p-3 xl:p-0"
+                    : "relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-muted/40 p-3 sm:p-4"
             }
         >
-            <div className="grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">
+            <div
+                className={`grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7 xl:gap-0 xl:divide-x xl:divide-border-subtle ${
+                    embedded
+                        ? ""
+                        : "xl:overflow-hidden xl:rounded-[10px] xl:border xl:border-border-subtle xl:bg-surface"
+                }`}
+            >
                 {days.map((day) => {
                     const dayTasks = showTasks
                         ? schedule.items.filter(
@@ -1633,15 +1790,20 @@ function WeekView({
                     const dayTech = showTechnical
                         ? (techByDay.get(day) ?? [])
                         : [];
-                    const totalEntries =
+                    const coreCount =
                         dayTasks.length +
                         dayLives.length +
                         dayContents.length +
-                        dayUploads.length +
-                        dayAi.length +
-                        dayTech.length;
+                        dayUploads.length;
+                    const totalEntries =
+                        coreCount + dayAi.length + dayTech.length;
+                    const dow = dayOfWeek(day);
+                    const isWeekend = dow === 0 || dow === 6;
                     const isToday = day === schedule.today;
                     const isPast = day < schedule.today;
+                    const dateObj = toDate(day);
+                    const dayNum = dateObj.getUTCDate();
+                    const monthShort = MONTH_SHORT[dateObj.getUTCMonth()];
                     const doneCount = dayTasks.filter((it) =>
                         isDone(it.status),
                     ).length;
@@ -1655,87 +1817,124 @@ function WeekView({
                     const headerCountText = onlyTasks
                         ? `${doneCount}/${dayTasks.length}`
                         : `${totalEntries}`;
-                    const headerTitle = `${dayTasks.length} tugas · ${dayLives.length} LIVE · ${dayContents.length} konten · ${dayUploads.length} upload · ${dayAi.length} Asisten Junso · ${dayTech.length} masalah teknis`;
+                    const headerTitle = `${dayTasks.length} tugas, ${dayLives.length} LIVE, ${dayContents.length} konten, ${dayUploads.length} upload, ${dayAi.length} Asisten Junso, ${dayTech.length} masalah teknis`;
+
+                    const aiOpen = !!expandedMap[`${day}:ai`];
+                    const techOpen = !!expandedMap[`${day}:tech`];
+                    const aiShowAll = !!expandedMap[`${day}:ai-all`];
+                    const techShowAll = !!expandedMap[`${day}:tech-all`];
+                    const visibleAiItems =
+                        aiShowAll || dayAi.length <= 6
+                            ? dayAi
+                            : dayAi.slice(0, 5);
+                    const visibleTechItems =
+                        techShowAll || dayTech.length <= 6
+                            ? dayTech
+                            : dayTech.slice(0, 5);
 
                     return (
                         <section
                             key={day}
                             data-today={isToday ? "1" : undefined}
-                            className={`flex flex-col overflow-hidden rounded-xl border bg-surface shadow-2xs ${
+                            className={`flex min-w-0 flex-col overflow-hidden rounded-[10px] border xl:rounded-none xl:border-0 ${
                                 embedded
-                                    ? "min-h-[190px] xl:min-h-[300px] xl:max-h-[440px]"
-                                    : "min-h-[200px] xl:min-h-[460px] xl:max-h-[680px]"
+                                    ? "min-h-[140px] xl:min-h-[260px]"
+                                    : "min-h-[160px] xl:min-h-[420px]"
                             } ${
                                 isToday
-                                    ? "border-navy shadow-[0_0_0_1px_var(--color-navy)]"
-                                    : "border-border-subtle"
+                                    ? "border-navy/40 bg-indigo-50/[0.22]"
+                                    : isWeekend
+                                      ? "border-border-subtle bg-surface-muted/25"
+                                      : "border-border-subtle bg-surface"
                             }`}
                         >
+                            {/* Kepala hari bersih dan terukur */}
                             <header
-                                className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 ${
+                                className={`flex shrink-0 flex-col gap-1 border-b border-border-subtle px-2.5 py-2.5 ${
                                     isToday
-                                        ? "border-navy/20 bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50"
+                                        ? "border-t-2 border-t-navy bg-indigo-50/55"
+                                        : isWeekend
+                                          ? "bg-surface-muted/50"
+                                          : "bg-surface"
                                 }`}
                             >
-                                <div className="min-w-0">
-                                    <p
-                                        className={`truncate text-xs font-semibold ${isToday ? "text-white" : "text-text-primary"}`}
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span
+                                        className={`truncate text-[11px] ${
+                                            isToday
+                                                ? "font-semibold text-navy"
+                                                : "font-medium text-text-muted"
+                                        }`}
                                     >
-                                        {DAY_LONG[dayOfWeek(day)]}
-                                        {isToday && " · Hari ini"}
-                                    </p>
-                                    <p
-                                        className={`text-[11px] ${isToday ? "text-white/75" : "text-text-muted"}`}
-                                    >
-                                        {formatDay(day)}
-                                    </p>
+                                        {DAY_LONG[dow]}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                        {totalEntries > 0 && (
+                                            <span
+                                                title={headerTitle}
+                                                className={`rounded-md px-1.5 py-px text-[10.5px] font-semibold tabular-nums ${
+                                                    isToday
+                                                        ? "bg-navy/10 text-navy"
+                                                        : "bg-surface-muted text-text-muted"
+                                                }`}
+                                            >
+                                                {headerCountText}
+                                            </span>
+                                        )}
+                                        {canEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onCreateForDay(day)
+                                                }
+                                                aria-label={`Tambah jadwal ${DAY_LONG[dow]} ${formatDay(day)}`}
+                                                title="Tambah jadwal di hari ini"
+                                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+                                            >
+                                                <Plus className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-1">
-                                    {totalEntries > 0 && (
-                                        <span
-                                            title={headerTitle}
-                                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                                isToday
-                                                    ? "bg-white/15 text-white"
-                                                    : "bg-surface text-text-secondary ring-1 ring-border-subtle"
-                                            }`}
-                                        >
-                                            {headerCountText}
-                                        </span>
-                                    )}
-                                    {canEdit && (
-                                        <button
-                                            type="button"
-                                            onClick={() => onCreateForDay(day)}
-                                            aria-label={`Tambah jadwal ${DAY_LONG[dayOfWeek(day)]} ${formatDay(day)}`}
-                                            title="Tambah jadwal di hari ini"
-                                            className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition ${
-                                                isToday
-                                                    ? "bg-white/15 text-white hover:bg-white/25"
-                                                    : "border border-border-subtle bg-surface text-text-muted hover:border-navy hover:text-navy"
-                                            }`}
-                                        >
-                                            <Plus className="h-3.5 w-3.5" />
-                                        </button>
+                                <div className="flex items-baseline gap-1.5">
+                                    {isToday ? (
+                                        <>
+                                            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-navy px-1.5 text-[12px] font-semibold text-white tabular-nums">
+                                                {dayNum}
+                                            </span>
+                                            <span className="text-[11px] font-medium text-navy">
+                                                Hari ini
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span className="text-[15px] leading-6 font-semibold text-text-primary tabular-nums">
+                                                {dayNum}
+                                            </span>
+                                            <span className="text-[11px] text-text-muted">
+                                                {monthShort}
+                                            </span>
+                                        </>
                                     )}
                                 </div>
                             </header>
 
-                            <ul className="flex-1 space-y-2 overflow-y-auto p-2">
+                            <ul className="flex flex-1 flex-col gap-1.5 p-2">
                                 {totalEntries === 0 ? (
-                                    <li className="flex h-full min-h-[120px] flex-col items-center justify-center gap-1.5 px-2 py-6 text-center text-[11px] text-text-muted">
-                                        <span>{emptyLabel(isPast)}</span>
+                                    <li className="flex flex-1 flex-col items-center justify-center gap-1.5 px-2 py-7 text-center">
+                                        <span className="text-[11.5px] text-text-muted/75">
+                                            {emptyLabel(isPast)}
+                                        </span>
                                         {canEdit && showTasks && (
                                             <button
                                                 type="button"
                                                 onClick={() =>
                                                     onCreateForDay(day)
                                                 }
-                                                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy hover:bg-indigo-50/50"
+                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-navy/80 transition-colors hover:bg-indigo-50 hover:text-navy"
                                             >
                                                 <Plus className="h-3 w-3" />
-                                                Tambah jadwal
+                                                <span>Tambah</span>
                                             </button>
                                         )}
                                     </li>
@@ -1759,12 +1958,11 @@ function WeekView({
                                             return (
                                                 <li
                                                     key={`task-${it.id}`}
-                                                    className={`group rounded-lg border px-2 py-1.5 ${STATUS_BAR[it.status]}`}
-                                                    style={
+                                                    className={`group rounded-lg border px-2.5 py-2 transition-colors ${
                                                         it.is_overdue
-                                                            ? OVERDUE_STRIPES
-                                                            : undefined
-                                                    }
+                                                            ? "border-rose-300 bg-rose-50/45 hover:border-rose-400"
+                                                            : "border-border-subtle bg-surface hover:border-navy/35"
+                                                    }`}
                                                 >
                                                     <div className="flex items-start gap-2">
                                                         <button
@@ -1788,10 +1986,10 @@ function WeekView({
                                                                       ? "Tandai selesai"
                                                                       : "Hanya penerima atau Owner yang bisa menandai"
                                                             }
-                                                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                                                                 done
                                                                     ? "border-emerald-600 bg-emerald-600 text-white"
-                                                                    : "border-current/40 bg-white/80 hover:border-current disabled:opacity-50"
+                                                                    : "border-slate-300 bg-surface hover:border-navy disabled:opacity-45"
                                                             }`}
                                                         >
                                                             {done && (
@@ -1807,23 +2005,50 @@ function WeekView({
                                                             }
                                                             className="min-w-0 flex-1 text-left"
                                                         >
+                                                            <div className="flex items-center justify-between gap-1.5">
+                                                                <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-text-muted">
+                                                                    <span
+                                                                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                                                            it.is_overdue
+                                                                                ? "bg-accent"
+                                                                                : STATUS_SWATCH[
+                                                                                      it
+                                                                                          .status
+                                                                                  ]
+                                                                        }`}
+                                                                    />
+                                                                    <span
+                                                                        className={`truncate ${it.is_overdue ? "font-semibold text-accent" : ""}`}
+                                                                    >
+                                                                        {it.is_overdue
+                                                                            ? "Terlambat"
+                                                                            : it.status_label}
+                                                                    </span>
+                                                                </span>
+                                                                {timeText && (
+                                                                    <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+                                                                        {formatClockDot(
+                                                                            it.start_time ??
+                                                                                it.due_time,
+                                                                        )}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <p
-                                                                className={`line-clamp-2 text-xs font-semibold ${done ? "line-through opacity-70" : ""}`}
+                                                                className={`mt-1 line-clamp-2 text-[12px] leading-snug font-semibold ${
+                                                                    done
+                                                                        ? "text-text-muted line-through"
+                                                                        : "text-text-primary"
+                                                                }`}
                                                             >
                                                                 {it.title}
                                                             </p>
-                                                            {timeText && (
-                                                                <p className="mt-0.5 inline-flex items-center gap-1 rounded bg-white/65 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
-                                                                    <Clock className="h-2.5 w-2.5 shrink-0" />
-                                                                    {timeText}
-                                                                </p>
-                                                            )}
-                                                            <p className="mt-0.5 truncate text-[11px] opacity-80">
+                                                            <p className="mt-1 truncate text-[11px] text-text-muted">
                                                                 {
                                                                     it.assignee_name
                                                                 }
                                                                 {totalDays > 1
-                                                                    ? ` · hari ${dayIndex}/${totalDays}`
+                                                                    ? ` (${dayIndex}/${totalDays})`
                                                                     : ""}
                                                             </p>
                                                         </button>
@@ -1835,7 +2060,7 @@ function WeekView({
                                                                 }
                                                                 aria-label="Atur jadwal dan jam"
                                                                 title="Edit jadwal dan jam"
-                                                                className="rounded p-0.5 opacity-75 hover:bg-black/5 hover:opacity-100 lg:opacity-0 lg:group-hover:opacity-70"
+                                                                className="rounded p-1 text-text-muted opacity-70 transition-opacity hover:bg-surface-muted hover:text-navy lg:opacity-0 lg:group-hover:opacity-100"
                                                             >
                                                                 <Pencil className="h-3 w-3" />
                                                             </button>
@@ -1856,26 +2081,28 @@ function WeekView({
                                                             item: lv,
                                                         })
                                                     }
-                                                    className="group block w-full rounded-lg border border-rose-200/85 border-l-[3px] border-l-rose-600 bg-rose-50/40 px-2.5 py-2 text-left transition-all hover:border-rose-400 hover:bg-rose-50/80 hover:shadow-2xs"
+                                                    className="group block w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-rose-300 hover:bg-rose-50/25"
                                                 >
                                                     <div className="flex items-center justify-between gap-1.5">
-                                                        <span className="inline-flex max-w-[68%] items-center gap-1 truncate rounded-md border border-rose-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-rose-700">
-                                                            <Radio className="h-2.5 w-2.5 shrink-0" />
+                                                        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-rose-700">
+                                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
                                                             <span className="truncate">
                                                                 {lv.lane_label}
                                                             </span>
                                                         </span>
-                                                        <span className="shrink-0 text-[10px] font-semibold text-rose-700 tabular-nums">
-                                                            {lv.start_time}
+                                                        <span className="shrink-0 text-[10.5px] font-medium text-text-muted tabular-nums">
+                                                            {formatClockDot(
+                                                                lv.start_time,
+                                                            )}
                                                         </span>
                                                     </div>
-                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-rose-800">
+                                                    <p className="mt-1 line-clamp-2 text-[12px] leading-snug font-semibold text-text-primary group-hover:text-navy">
                                                         {lv.host_name}
                                                     </p>
-                                                    <p className="mt-0.5 truncate text-[10px] text-text-secondary">
+                                                    <p className="mt-0.5 truncate text-[11px] text-text-muted">
                                                         {lv.time_label}
                                                         {lv.location
-                                                            ? ` · ${lv.location}`
+                                                            ? ` — ${lv.location}`
                                                             : ""}
                                                     </p>
                                                 </button>
@@ -1893,40 +2120,52 @@ function WeekView({
                                                             item: cp,
                                                         })
                                                     }
-                                                    className="group block w-full rounded-lg border border-violet-200/85 border-l-[3px] border-l-violet-600 bg-violet-50/35 px-2.5 py-2 text-left transition-all hover:border-violet-400 hover:bg-violet-50/80 hover:shadow-2xs"
+                                                    className="group block w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-violet-300 hover:bg-violet-50/25"
                                                 >
                                                     <div className="flex items-center justify-between gap-1.5">
-                                                        <span className="inline-flex max-w-[66%] items-center gap-1 truncate rounded-md border border-violet-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-violet-800">
-                                                            <Clapperboard className="h-2.5 w-2.5 shrink-0" />
+                                                        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-violet-700">
+                                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-600" />
                                                             <span className="truncate">
                                                                 Konten
                                                             </span>
                                                         </span>
                                                         {cp.approval_status && (
                                                             <span
-                                                                className={`shrink-0 rounded px-1 py-px text-[9.5px] font-semibold ${
+                                                                className={`shrink-0 text-[10px] font-semibold ${
                                                                     cp.approval_status ===
                                                                     "APPROVED"
-                                                                        ? "bg-emerald-100 text-emerald-800"
-                                                                        : "bg-amber-100 text-amber-800"
+                                                                        ? "text-success"
+                                                                        : "text-amber-700"
                                                                 }`}
                                                             >
                                                                 {cp.approval_status ===
                                                                 "APPROVED"
-                                                                    ? "OK"
+                                                                    ? "Disetujui"
                                                                     : "Revisi"}
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-violet-900">
+                                                    <p className="mt-1 line-clamp-2 text-[12px] leading-snug font-semibold text-text-primary group-hover:text-navy">
                                                         {cp.title}
                                                     </p>
-                                                    <p className="mt-0.5 truncate text-[10px] text-text-secondary">
-                                                        {cp.creator_name}
-                                                        {cp.platforms.length > 0
-                                                            ? ` · ${cp.platforms.slice(0, 2).join(", ")}`
-                                                            : ""}
-                                                    </p>
+                                                    <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-text-muted">
+                                                        <span className="min-w-0 truncate">
+                                                            {cp.creator_name}
+                                                        </span>
+                                                        {cp.platforms.length >
+                                                            0 && (
+                                                            <span className="shrink-0 text-[10px] font-medium text-text-secondary">
+                                                                {cp.platforms
+                                                                    .slice(0, 2)
+                                                                    .map(
+                                                                        platformShortLabel,
+                                                                    )
+                                                                    .join(
+                                                                        ", ",
+                                                                    )}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </button>
                                             </li>
                                         ))}
@@ -1942,30 +2181,34 @@ function WeekView({
                                                             item: up,
                                                         })
                                                     }
-                                                    className={`group block w-full rounded-lg border border-l-[3px] px-2.5 py-2 text-left transition-all hover:shadow-2xs ${uploadPlatformAccent(up.platform)}`}
+                                                    className="group block w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-navy/35 hover:bg-surface-muted/40"
                                                 >
                                                     <div className="flex items-center justify-between gap-1.5">
-                                                        <span
-                                                            className={`inline-flex max-w-[68%] items-center gap-1 truncate rounded-md border px-1.5 py-px text-[10px] font-semibold ${uploadPlatformBadge(up.platform)}`}
-                                                        >
-                                                            <UploadCloud className="h-2.5 w-2.5 shrink-0" />
+                                                        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-text-secondary">
+                                                            <span
+                                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${uploadPlatformDot(up.platform)}`}
+                                                            />
                                                             <span className="truncate">
-                                                                {up.platform_label}
+                                                                {
+                                                                    up.platform_label
+                                                                }
                                                             </span>
                                                         </span>
-                                                        <span className="shrink-0 text-[10px] font-semibold text-text-muted tabular-nums">
-                                                            {up.time_wib}
+                                                        <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">
+                                                            {formatClockDot(
+                                                                up.time_wib,
+                                                            )}
                                                         </span>
                                                     </div>
-                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-navy">
+                                                    <p className="mt-1 line-clamp-2 text-[12px] leading-snug font-semibold text-text-primary group-hover:text-navy">
                                                         {up.title}
                                                     </p>
-                                                    <div className="mt-1 flex items-center justify-between gap-1">
-                                                        <span className="truncate text-[10px] text-text-muted">
+                                                    <div className="mt-1 flex items-center justify-between gap-1.5 text-[10.5px]">
+                                                        <span className="truncate text-text-muted">
                                                             {up.format_label}
                                                         </span>
                                                         <span
-                                                            className={`shrink-0 rounded border px-1 py-px text-[9.5px] font-semibold ${uploadStatusBadge(up.status)}`}
+                                                            className={`shrink-0 font-semibold ${uploadStatusText(up.status)}`}
                                                         >
                                                             {up.status_label}
                                                         </span>
@@ -1974,107 +2217,413 @@ function WeekView({
                                             </li>
                                         ))}
 
-                                        {/* 5. Laporan Grup Asisten Junso pada hari ini */}
-                                        {dayAi.map((rep) => {
-                                            const excerpt =
-                                                assistantExcerpt(rep);
-                                            return (
-                                                <li key={`ai-${rep.id}`}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            onOpenDetail({
-                                                                kind: "assistant",
-                                                                item: rep,
-                                                            })
-                                                        }
-                                                        className={`group block w-full rounded-lg border border-l-[3px] px-2.5 py-2 text-left transition-all hover:shadow-2xs ${assistantCardAccent(rep.kind)}`}
-                                                    >
-                                                        <div className="flex items-center justify-between gap-1.5">
-                                                            <span
-                                                                className={`inline-flex max-w-[74%] items-center gap-1 truncate rounded-md border px-1.5 py-px text-[10px] font-semibold ${assistantKindBadge(rep.kind)}`}
-                                                            >
-                                                                <GroupRoomAvatar
-                                                                    type="daily_assistant"
-                                                                    size={12}
-                                                                />
-                                                                <span className="truncate">
-                                                                    {
-                                                                        rep.kind_label
-                                                                    }
-                                                                </span>
-                                                            </span>
-                                                            <span className="shrink-0 text-[10px] font-medium text-text-muted tabular-nums">
-                                                                {rep.time_wib}
-                                                            </span>
-                                                        </div>
-                                                        <p className="mt-1.5 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-navy">
-                                                            {rep.title}
-                                                        </p>
-                                                        {excerpt !== "" && (
-                                                            <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-text-secondary">
-                                                                {excerpt}
-                                                            </p>
-                                                        )}
-                                                    </button>
-                                                </li>
-                                            );
-                                        })}
-
-                                        {/* 3. Laporan Grup Masalah Teknis pada hari ini */}
-                                        {dayTech.map((iss) => (
-                                            <li key={`tech-${iss.id}`}>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        onOpenDetail({
-                                                            kind: "technical",
-                                                            item: iss,
-                                                        })
+                                        {/* 5. Laporan Grup Asisten Junso */}
+                                        {dayAi.length > 0 &&
+                                            (groupLogsInAllMode ? (
+                                                <li
+                                                    className={
+                                                        coreCount > 0
+                                                            ? "mt-0.5 border-t border-border-subtle/70 pt-1.5"
+                                                            : ""
                                                     }
-                                                    className="group block w-full rounded-lg border border-teal-200/85 border-l-[3px] border-l-teal-600 bg-teal-50/40 px-2.5 py-2 text-left transition-all hover:border-teal-400 hover:bg-teal-50/80 hover:shadow-2xs"
                                                 >
-                                                    <div className="flex items-center justify-between gap-1.5">
-                                                        <span className="inline-flex max-w-[74%] items-center gap-1 truncate rounded-md border border-teal-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-teal-800">
-                                                            <GroupRoomAvatar
-                                                                type="tech_support"
-                                                                size={12}
-                                                            />
-                                                            <span className="truncate">
-                                                                Masalah Teknis
-                                                            </span>
-                                                        </span>
-                                                        <span className="shrink-0 text-[10px] font-medium text-text-muted tabular-nums">
-                                                            {iss.time_wib}
-                                                        </span>
-                                                    </div>
-                                                    <div className="mt-1.5 flex items-center gap-1">
-                                                        <span className="truncate text-[11.5px] font-semibold text-text-primary">
-                                                            {iss.sender_name}
-                                                        </span>
-                                                        <span
-                                                            className={`shrink-0 rounded border px-1 py-px text-[9.5px] font-semibold ${techRoleBadge(iss.sender_role)}`}
-                                                        >
-                                                            {
-                                                                iss.sender_role_label
+                                                    <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface-muted/45">
+                                                        <button
+                                                            type="button"
+                                                            aria-expanded={
+                                                                aiOpen
                                                             }
-                                                        </span>
-                                                    </div>
-                                                    <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-text-secondary">
-                                                        {iss.message}
-                                                    </p>
-                                                    {iss.has_attachment && (
-                                                        <span className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded bg-white/80 px-1.5 py-px text-[10px] text-teal-800">
-                                                            <Paperclip className="h-2.5 w-2.5 shrink-0" />
-                                                            <span className="truncate">
-                                                                {iss.attachment_name ||
-                                                                    "Lampiran"}
+                                                            onClick={() =>
+                                                                toggleExpanded(
+                                                                    `${day}:ai`,
+                                                                )
+                                                            }
+                                                            className="flex w-full items-start justify-between gap-1.5 px-2.5 py-2 text-left transition-colors hover:bg-surface-muted/80"
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <GroupRoomAvatar
+                                                                        type="daily_assistant"
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                    />
+                                                                    <span className="truncate text-[11px] font-semibold text-text-primary">
+                                                                        Asisten
+                                                                        Junso
+                                                                    </span>
+                                                                    <span className="shrink-0 rounded bg-surface px-1.5 py-px text-[10px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
+                                                                        {
+                                                                            dayAi.length
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                                {!aiOpen && (
+                                                                    <p className="mt-1 truncate text-[10.5px] text-text-muted">
+                                                                        {summarizeAssistantGroup(
+                                                                            dayAi,
+                                                                        )}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                            <span className="mt-0.5 shrink-0 text-text-muted">
+                                                                {aiOpen ? (
+                                                                    <ChevronUp className="h-3.5 w-3.5" />
+                                                                ) : (
+                                                                    <ChevronDown className="h-3.5 w-3.5" />
+                                                                )}
                                                             </span>
-                                                        </span>
+                                                        </button>
+
+                                                        {aiOpen && (
+                                                            <div className="divide-y divide-border-subtle/70 border-t border-border-subtle bg-surface">
+                                                                {visibleAiItems.map(
+                                                                    (rep) => (
+                                                                        <button
+                                                                            key={`ai-row-${rep.id}`}
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                onOpenDetail(
+                                                                                    {
+                                                                                        kind: "assistant",
+                                                                                        item: rep,
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                            className="block w-full px-2.5 py-1.5 text-left transition-colors hover:bg-surface-muted/60"
+                                                                        >
+                                                                            <div className="flex items-center justify-between gap-1.5">
+                                                                                <span className="inline-flex min-w-0 items-center gap-1.5 text-[10px] font-medium text-text-muted">
+                                                                                    <span
+                                                                                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${assistantKindDot(rep.kind)}`}
+                                                                                    />
+                                                                                    <span className="truncate">
+                                                                                        {
+                                                                                            rep.kind_label
+                                                                                        }
+                                                                                    </span>
+                                                                                </span>
+                                                                                <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+                                                                                    {formatClockDot(
+                                                                                        rep.time_wib,
+                                                                                    )}
+                                                                                </span>
+                                                                            </div>
+                                                                            <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug font-medium text-text-primary">
+                                                                                {
+                                                                                    rep.title
+                                                                                }
+                                                                            </p>
+                                                                        </button>
+                                                                    ),
+                                                                )}
+                                                                {dayAi.length >
+                                                                    6 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            toggleExpanded(
+                                                                                `${day}:ai-all`,
+                                                                            )
+                                                                        }
+                                                                        className="w-full px-2.5 py-1.5 text-center text-[11px] font-medium text-navy hover:bg-indigo-50/60"
+                                                                    >
+                                                                        {aiShowAll
+                                                                            ? "Tampilkan lebih sedikit"
+                                                                            : `Lihat ${dayAi.length - 5} lainnya`}
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ) : (
+                                                <>
+                                                    {visibleAiItems.map(
+                                                        (rep) => {
+                                                            const excerpt =
+                                                                assistantExcerpt(
+                                                                    rep,
+                                                                );
+                                                            return (
+                                                                <li
+                                                                    key={`ai-${rep.id}`}
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            onOpenDetail(
+                                                                                {
+                                                                                    kind: "assistant",
+                                                                                    item: rep,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="group block w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-navy/35 hover:bg-surface-muted/40"
+                                                                    >
+                                                                        <div className="flex items-center justify-between gap-1.5">
+                                                                            <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-text-secondary">
+                                                                                <span
+                                                                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${assistantKindDot(rep.kind)}`}
+                                                                                />
+                                                                                <span className="truncate">
+                                                                                    {
+                                                                                        rep.kind_label
+                                                                                    }
+                                                                                </span>
+                                                                            </span>
+                                                                            <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">
+                                                                                {formatClockDot(
+                                                                                    rep.time_wib,
+                                                                                )}
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className="mt-1 line-clamp-2 text-[12px] leading-snug font-semibold text-text-primary group-hover:text-navy">
+                                                                            {
+                                                                                rep.title
+                                                                            }
+                                                                        </p>
+                                                                        {excerpt !==
+                                                                            "" && (
+                                                                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-text-muted">
+                                                                                {
+                                                                                    excerpt
+                                                                                }
+                                                                            </p>
+                                                                        )}
+                                                                    </button>
+                                                                </li>
+                                                            );
+                                                        },
                                                     )}
-                                                </button>
-                                            </li>
-                                        ))}
+                                                    {dayAi.length > 6 && (
+                                                        <li>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleExpanded(
+                                                                        `${day}:ai-all`,
+                                                                    )
+                                                                }
+                                                                className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 py-1.5 text-center text-[11px] font-medium text-navy transition-colors hover:bg-indigo-50/70"
+                                                            >
+                                                                {aiShowAll
+                                                                    ? "Tampilkan lebih sedikit"
+                                                                    : `Lihat ${dayAi.length - 5} laporan lainnya`}
+                                                            </button>
+                                                        </li>
+                                                    )}
+                                                </>
+                                            ))}
+
+                                        {/* 6. Laporan Grup Masalah Teknis */}
+                                        {dayTech.length > 0 &&
+                                            (groupLogsInAllMode ? (
+                                                <li
+                                                    className={
+                                                        coreCount > 0 &&
+                                                        dayAi.length === 0
+                                                            ? "mt-0.5 border-t border-border-subtle/70 pt-1.5"
+                                                            : ""
+                                                    }
+                                                >
+                                                    <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface-muted/45">
+                                                        <button
+                                                            type="button"
+                                                            aria-expanded={
+                                                                techOpen
+                                                            }
+                                                            onClick={() =>
+                                                                toggleExpanded(
+                                                                    `${day}:tech`,
+                                                                )
+                                                            }
+                                                            className="flex w-full items-start justify-between gap-1.5 px-2.5 py-2 text-left transition-colors hover:bg-surface-muted/80"
+                                                        >
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <GroupRoomAvatar
+                                                                        type="tech_support"
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                    />
+                                                                    <span className="truncate text-[11px] font-semibold text-text-primary">
+                                                                        Masalah
+                                                                        Teknis
+                                                                    </span>
+                                                                    <span className="shrink-0 rounded bg-surface px-1.5 py-px text-[10px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
+                                                                        {
+                                                                            dayTech.length
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                                {!techOpen && (
+                                                                    <p className="mt-1 truncate text-[10.5px] text-text-muted">
+                                                                        {
+                                                                            dayTech[
+                                                                                dayTech.length -
+                                                                                    1
+                                                                            ]
+                                                                                .sender_name
+                                                                        }
+                                                                        :{" "}
+                                                                        {
+                                                                            dayTech[
+                                                                                dayTech.length -
+                                                                                    1
+                                                                            ]
+                                                                                .message
+                                                                        }
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                            <span className="mt-0.5 shrink-0 text-text-muted">
+                                                                {techOpen ? (
+                                                                    <ChevronUp className="h-3.5 w-3.5" />
+                                                                ) : (
+                                                                    <ChevronDown className="h-3.5 w-3.5" />
+                                                                )}
+                                                            </span>
+                                                        </button>
+
+                                                        {techOpen && (
+                                                            <div className="divide-y divide-border-subtle/70 border-t border-border-subtle bg-surface">
+                                                                {visibleTechItems.map(
+                                                                    (iss) => (
+                                                                        <button
+                                                                            key={`tech-row-${iss.id}`}
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                onOpenDetail(
+                                                                                    {
+                                                                                        kind: "technical",
+                                                                                        item: iss,
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                            className="block w-full px-2.5 py-1.5 text-left transition-colors hover:bg-surface-muted/60"
+                                                                        >
+                                                                            <div className="flex items-center justify-between gap-1.5">
+                                                                                <span className="truncate text-[11px] font-semibold text-text-primary">
+                                                                                    {
+                                                                                        iss.sender_name
+                                                                                    }
+                                                                                </span>
+                                                                                <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
+                                                                                    {formatClockDot(
+                                                                                        iss.time_wib,
+                                                                                    )}
+                                                                                </span>
+                                                                            </div>
+                                                                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-text-secondary">
+                                                                                {
+                                                                                    iss.message
+                                                                                }
+                                                                            </p>
+                                                                            {iss.has_attachment && (
+                                                                                <span className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] text-teal-700">
+                                                                                    <Paperclip className="h-2.5 w-2.5 shrink-0" />
+                                                                                    <span className="truncate">
+                                                                                        {iss.attachment_name ||
+                                                                                            "Lampiran"}
+                                                                                    </span>
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
+                                                                    ),
+                                                                )}
+                                                                {dayTech.length >
+                                                                    6 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            toggleExpanded(
+                                                                                `${day}:tech-all`,
+                                                                            )
+                                                                        }
+                                                                        className="w-full px-2.5 py-1.5 text-center text-[11px] font-medium text-navy hover:bg-indigo-50/60"
+                                                                    >
+                                                                        {techShowAll
+                                                                            ? "Tampilkan lebih sedikit"
+                                                                            : `Lihat ${dayTech.length - 5} pesan lainnya`}
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ) : (
+                                                <>
+                                                    {visibleTechItems.map(
+                                                        (iss) => (
+                                                            <li
+                                                                key={`tech-${iss.id}`}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        onOpenDetail(
+                                                                            {
+                                                                                kind: "technical",
+                                                                                item: iss,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className="group block w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-teal-400 hover:bg-teal-50/25"
+                                                                >
+                                                                    <div className="flex items-center justify-between gap-1.5">
+                                                                        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-teal-700">
+                                                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600" />
+                                                                            <span className="truncate">
+                                                                                {
+                                                                                    iss.sender_name
+                                                                                }
+                                                                            </span>
+                                                                        </span>
+                                                                        <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">
+                                                                            {formatClockDot(
+                                                                                iss.time_wib,
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                    <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-text-primary">
+                                                                        {
+                                                                            iss.message
+                                                                        }
+                                                                    </p>
+                                                                    {iss.has_attachment && (
+                                                                        <span className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-[10px] text-teal-700">
+                                                                            <Paperclip className="h-2.5 w-2.5 shrink-0" />
+                                                                            <span className="truncate">
+                                                                                {iss.attachment_name ||
+                                                                                    "Lampiran"}
+                                                                            </span>
+                                                                        </span>
+                                                                    )}
+                                                                </button>
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                    {dayTech.length > 6 && (
+                                                        <li>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleExpanded(
+                                                                        `${day}:tech-all`,
+                                                                    )
+                                                                }
+                                                                className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 py-1.5 text-center text-[11px] font-medium text-navy transition-colors hover:bg-indigo-50/70"
+                                                            >
+                                                                {techShowAll
+                                                                    ? "Tampilkan lebih sedikit"
+                                                                    : `Lihat ${dayTech.length - 5} pesan lainnya`}
+                                                            </button>
+                                                        </li>
+                                                    )}
+                                                </>
+                                            ))}
                                     </>
                                 )}
                             </ul>
@@ -2190,6 +2739,12 @@ function TimelineView({
     const [nameWidth, setNameWidth] = useState(() =>
         typeof window !== "undefined" && window.innerWidth < 640 ? 128 : 188,
     );
+    const [expandedCells, setExpandedCells] = useState<Record<string, boolean>>(
+        {},
+    );
+    const toggleCell = (key: string) =>
+        setExpandedCells((prev) => ({ ...prev, [key]: !prev[key] }));
+    const maxCellItems = 2;
     useEffect(() => {
         const onResize = () =>
             setNameWidth(window.innerWidth < 640 ? 128 : 188);
@@ -2401,7 +2956,7 @@ function TimelineView({
         <div
             className={
                 embedded
-                    ? "relative overflow-x-auto bg-surface"
+                    ? "relative max-h-[70vh] overflow-auto bg-surface"
                     : "relative min-h-0 flex-1 overflow-auto bg-surface"
             }
         >
@@ -2412,7 +2967,7 @@ function TimelineView({
                 {/* Kepala tanggal sticky */}
                 <div
                     style={{ gridTemplateColumns: gridCols }}
-                    className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface shadow-2xs"
+                    className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface"
                 >
                     <div className="sticky left-0 z-30 flex items-center border-r border-border-subtle bg-surface px-3 py-2 text-[11px] font-semibold text-text-muted">
                         Aktivitas dan Staf
@@ -2426,14 +2981,14 @@ function TimelineView({
                                 key={d}
                                 className={`border-r border-border-subtle/70 py-1.5 text-center ${
                                     isToday
-                                        ? "bg-navy/[0.06]"
+                                        ? "border-t-2 border-t-navy bg-indigo-50/45"
                                         : weekend
-                                          ? "bg-surface-muted/60"
+                                          ? "bg-surface-muted/55"
                                           : ""
                                 }`}
                             >
                                 <p
-                                    className={`text-[10px] ${isToday ? "font-bold text-navy" : "text-text-muted"}`}
+                                    className={`text-[10px] ${isToday ? "font-semibold text-navy" : "text-text-muted"}`}
                                 >
                                     {DAY_SHORT[dow]}
                                 </p>
@@ -2459,13 +3014,13 @@ function TimelineView({
                 {/* 0A. Lini Masa Jadwal LIVE */}
                 {visibleLiveLanes.length > 0 && (
                     <div>
-                        <div className="flex items-center justify-between border-b border-border-subtle bg-rose-50/55 px-3 py-2">
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
-                                <Radio className="h-4 w-4 text-rose-600" />
-                                <span className="text-xs font-semibold text-rose-900">
+                                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                                <span className="text-[12px] font-semibold text-text-primary">
                                     Jadwal LIVE Host
                                 </span>
-                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-rose-700 tabular-nums ring-1 ring-rose-200">
+                                <span className="rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {liveSchedules.length}
                                 </span>
                             </div>
@@ -2478,11 +3033,11 @@ function TimelineView({
                                 className="grid border-b border-border-subtle/70"
                             >
                                 <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
-                                    <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
-                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+                                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-primary">
                                         {lane.label}
                                     </span>
-                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                    <span className="shrink-0 text-[10.5px] font-medium text-text-muted tabular-nums">
                                         {lane.count}
                                     </span>
                                 </div>
@@ -2492,19 +3047,25 @@ function TimelineView({
                                     const weekend = dow === 0 || dow === 6;
                                     const isToday = d === schedule.today;
                                     const list = lane.byDay.get(d) ?? [];
+                                    const cellKey = `live:${lane.key}:${d}`;
+                                    const isOpen = !!expandedCells[cellKey];
+                                    const shown =
+                                        isOpen || list.length <= maxCellItems
+                                            ? list
+                                            : list.slice(0, maxCellItems);
 
                                     return (
                                         <div
                                             key={d}
-                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                            className={`flex min-h-[44px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
                                                 isToday
-                                                    ? "bg-navy/[0.035]"
+                                                    ? "bg-indigo-50/25"
                                                     : weekend
-                                                      ? "bg-surface-muted/35"
+                                                      ? "bg-surface-muted/30"
                                                       : ""
                                             }`}
                                         >
-                                            {list.map((lv) => (
+                                            {shown.map((lv) => (
                                                 <button
                                                     key={lv.id}
                                                     type="button"
@@ -2514,26 +3075,43 @@ function TimelineView({
                                                             item: lv,
                                                         })
                                                     }
-                                                    title={`${lv.time_label} · ${lv.host_name}`}
-                                                    className="w-full rounded-md border border-rose-200 bg-rose-50/90 px-1.5 py-1 text-left text-rose-900 transition-all hover:border-rose-400 hover:bg-rose-100/80 hover:shadow-2xs"
+                                                    title={`${lv.time_label} — ${lv.host_name}`}
+                                                    className="w-full rounded-md border border-rose-200/90 bg-rose-50/75 px-1.5 py-1 text-left text-rose-950 transition-colors hover:border-rose-400 hover:bg-rose-100/75"
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
                                                         <span className="truncate text-[10px] font-semibold tabular-nums">
-                                                            {lv.start_time}
+                                                            {formatClockDot(
+                                                                lv.start_time,
+                                                            )}
                                                         </span>
                                                         {!isDense && (
                                                             <span className="truncate text-[9.5px] opacity-80">
-                                                                {lv.status_label}
+                                                                {
+                                                                    lv.status_label
+                                                                }
                                                             </span>
                                                         )}
                                                     </div>
                                                     {!isDense && (
-                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                        <p className="mt-0.5 truncate text-[10.5px] leading-tight font-medium">
                                                             {lv.host_name}
                                                         </p>
                                                     )}
                                                 </button>
                                             ))}
+                                            {list.length > maxCellItems && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleCell(cellKey)
+                                                    }
+                                                    className="w-full rounded px-1 py-0.5 text-center text-[10px] font-semibold text-navy hover:bg-indigo-50"
+                                                >
+                                                    {isOpen
+                                                        ? "Ringkas"
+                                                        : `+${list.length - maxCellItems} lainnya`}
+                                                </button>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -2542,16 +3120,16 @@ function TimelineView({
                     </div>
                 )}
 
-                {/* 0B. Lini Masa Jadwal Konten (Content Planner) */}
+                {/* 0B. Lini Masa Jadwal Konten */}
                 {visibleContentPlans.length > 0 && (
                     <div>
-                        <div className="flex items-center justify-between border-b border-border-subtle bg-violet-50/55 px-3 py-2">
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
-                                <Clapperboard className="h-4 w-4 text-violet-700" />
-                                <span className="text-xs font-semibold text-violet-950">
-                                    Jadwal Konten (Content Planner)
+                                <span className="h-2 w-2 rounded-full bg-violet-600" />
+                                <span className="text-[12px] font-semibold text-text-primary">
+                                    Jadwal Konten
                                 </span>
-                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-violet-800 tabular-nums ring-1 ring-violet-200">
+                                <span className="rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {visibleContentPlans.length}
                                 </span>
                             </div>
@@ -2599,9 +3177,9 @@ function TimelineView({
                                                 }}
                                                 className={`h-full border-r border-border-subtle/45 ${
                                                     isToday
-                                                        ? "bg-navy/[0.035]"
+                                                        ? "bg-indigo-50/25"
                                                         : weekend
-                                                          ? "bg-surface-muted/35"
+                                                          ? "bg-surface-muted/30"
                                                           : ""
                                                 }`}
                                             />
@@ -2617,10 +3195,10 @@ function TimelineView({
                                             })
                                         }
                                         style={{ gridRow: 1, gridColumn: 1 }}
-                                        className="sticky left-0 z-10 flex h-full items-center gap-1.5 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
+                                        className="sticky left-0 z-10 flex h-full items-center gap-2 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
                                     >
-                                        <span className="h-2 w-2 shrink-0 rounded-full bg-violet-600" />
-                                        <span className="truncate text-xs text-text-primary">
+                                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-600" />
+                                        <span className="truncate text-[12px] text-text-primary">
                                             {cp.title}
                                         </span>
                                     </button>
@@ -2640,8 +3218,8 @@ function TimelineView({
                                                     item: cp,
                                                 })
                                             }
-                                            title={`${cp.title} · ${cp.creator_name} · ${cp.status}`}
-                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 overflow-hidden border border-violet-300 bg-violet-100/90 px-2 text-left text-[11px] font-semibold text-violet-950 shadow-2xs transition-shadow hover:shadow-md ${
+                                            title={`${cp.title} — ${cp.creator_name} (${cp.status})`}
+                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 overflow-hidden border border-violet-300/90 bg-violet-50/90 px-2 text-left text-[11px] font-semibold text-violet-950 transition-colors hover:border-violet-400 hover:bg-violet-100/80 ${
                                                 clippedLeft
                                                     ? "rounded-l-none border-l-0"
                                                     : "rounded-l-md"
@@ -2651,7 +3229,7 @@ function TimelineView({
                                                 {cp.title}
                                             </span>
                                             {!isDense && (
-                                                <span className="ml-auto hidden shrink-0 text-[10px] font-medium opacity-80 sm:inline">
+                                                <span className="ml-auto hidden shrink-0 text-[10px] font-medium opacity-75 sm:inline">
                                                     {cp.creator_name}
                                                 </span>
                                             )}
@@ -2666,13 +3244,13 @@ function TimelineView({
                 {/* 0C. Lini Masa Upload Konten Meta dan TikTok */}
                 {visibleUploadLanes.length > 0 && (
                     <div>
-                        <div className="flex items-center justify-between border-b border-border-subtle bg-emerald-50/55 px-3 py-2">
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
-                                <UploadCloud className="h-4 w-4 text-emerald-700" />
-                                <span className="text-xs font-semibold text-emerald-950">
-                                    Upload Konten Meta dan TikTok
+                                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                                <span className="text-[12px] font-semibold text-text-primary">
+                                    Upload Meta dan TikTok
                                 </span>
-                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-emerald-800 tabular-nums ring-1 ring-emerald-200">
+                                <span className="rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {uploadSchedules.length}
                                 </span>
                             </div>
@@ -2686,12 +3264,12 @@ function TimelineView({
                             >
                                 <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
                                     <span
-                                        className={`h-2 w-2 shrink-0 rounded-full ${lane.dotCls}`}
+                                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${lane.dotCls}`}
                                     />
-                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-primary">
                                         {lane.label}
                                     </span>
-                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                    <span className="shrink-0 text-[10.5px] font-medium text-text-muted tabular-nums">
                                         {lane.count}
                                     </span>
                                 </div>
@@ -2701,19 +3279,25 @@ function TimelineView({
                                     const weekend = dow === 0 || dow === 6;
                                     const isToday = d === schedule.today;
                                     const list = lane.byDay.get(d) ?? [];
+                                    const cellKey = `up:${lane.key}:${d}`;
+                                    const isOpen = !!expandedCells[cellKey];
+                                    const shown =
+                                        isOpen || list.length <= maxCellItems
+                                            ? list
+                                            : list.slice(0, maxCellItems);
 
                                     return (
                                         <div
                                             key={d}
-                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                            className={`flex min-h-[44px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
                                                 isToday
-                                                    ? "bg-navy/[0.035]"
+                                                    ? "bg-indigo-50/25"
                                                     : weekend
-                                                      ? "bg-surface-muted/35"
+                                                      ? "bg-surface-muted/30"
                                                       : ""
                                             }`}
                                         >
-                                            {list.map((up) => (
+                                            {shown.map((up) => (
                                                 <button
                                                     key={up.id}
                                                     type="button"
@@ -2723,26 +3307,43 @@ function TimelineView({
                                                             item: up,
                                                         })
                                                     }
-                                                    title={`${up.time_wib} WIB · ${up.platform_label} (${up.format_label}) · ${up.title}`}
-                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-all hover:shadow-2xs ${lane.pillCls}`}
+                                                    title={`${formatClockDot(up.time_wib)} WIB — ${up.platform_label} (${up.format_label}): ${up.title}`}
+                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-colors ${lane.pillCls}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
                                                         <span className="truncate text-[10px] font-semibold tabular-nums">
-                                                            {up.time_wib}
+                                                            {formatClockDot(
+                                                                up.time_wib,
+                                                            )}
                                                         </span>
                                                         {!isDense && (
                                                             <span className="truncate text-[9.5px] opacity-80">
-                                                                {up.status_label}
+                                                                {
+                                                                    up.status_label
+                                                                }
                                                             </span>
                                                         )}
                                                     </div>
                                                     {!isDense && (
-                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                        <p className="mt-0.5 truncate text-[10.5px] leading-tight font-medium">
                                                             {up.title}
                                                         </p>
                                                     )}
                                                 </button>
                                             ))}
+                                            {list.length > maxCellItems && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleCell(cellKey)
+                                                    }
+                                                    className="w-full rounded px-1 py-0.5 text-center text-[10px] font-semibold text-navy hover:bg-indigo-50"
+                                                >
+                                                    {isOpen
+                                                        ? "Ringkas"
+                                                        : `+${list.length - maxCellItems} lainnya`}
+                                                </button>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -2754,20 +3355,17 @@ function TimelineView({
                 {/* 1. Lini Masa Laporan Asisten Junso */}
                 {visibleAiLanes.length > 0 && (
                     <div>
-                        <div className="flex items-center justify-between border-b border-border-subtle bg-indigo-50/55 px-3 py-2">
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
                                 <GroupRoomAvatar
                                     type="daily_assistant"
-                                    size={20}
+                                    size={18}
                                 />
-                                <span className="text-xs font-semibold text-navy">
+                                <span className="text-[12px] font-semibold text-text-primary">
                                     Asisten Junso
                                 </span>
-                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-navy tabular-nums ring-1 ring-navy/15">
+                                <span className="rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {assistantReports.length}
-                                </span>
-                                <span className="hidden text-[11px] text-text-muted sm:inline">
-                                    · Klik item untuk membaca detail laporan
                                 </span>
                             </div>
                         </div>
@@ -2780,12 +3378,12 @@ function TimelineView({
                             >
                                 <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
                                     <span
-                                        className={`h-2 w-2 shrink-0 rounded-full ${lane.dotCls}`}
+                                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${lane.dotCls}`}
                                     />
-                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-primary">
                                         {lane.label}
                                     </span>
-                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                    <span className="shrink-0 text-[10.5px] font-medium text-text-muted tabular-nums">
                                         {lane.count}
                                     </span>
                                 </div>
@@ -2795,19 +3393,25 @@ function TimelineView({
                                     const weekend = dow === 0 || dow === 6;
                                     const isToday = d === schedule.today;
                                     const list = lane.byDay.get(d) ?? [];
+                                    const cellKey = `ai:${lane.key}:${d}`;
+                                    const isOpen = !!expandedCells[cellKey];
+                                    const shown =
+                                        isOpen || list.length <= maxCellItems
+                                            ? list
+                                            : list.slice(0, maxCellItems);
 
                                     return (
                                         <div
                                             key={d}
-                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                            className={`flex min-h-[44px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
                                                 isToday
-                                                    ? "bg-navy/[0.035]"
+                                                    ? "bg-indigo-50/25"
                                                     : weekend
-                                                      ? "bg-surface-muted/35"
+                                                      ? "bg-surface-muted/30"
                                                       : ""
                                             }`}
                                         >
-                                            {list.map((rep) => (
+                                            {shown.map((rep) => (
                                                 <button
                                                     key={rep.id}
                                                     type="button"
@@ -2817,12 +3421,14 @@ function TimelineView({
                                                             item: rep,
                                                         })
                                                     }
-                                                    title={`${rep.time_wib} WIB · ${rep.title}`}
-                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-all hover:shadow-2xs ${lane.pillCls}`}
+                                                    title={`${formatClockDot(rep.time_wib)} WIB — ${rep.title}`}
+                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-colors ${lane.pillCls}`}
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
                                                         <span className="truncate text-[10px] font-semibold tabular-nums">
-                                                            {rep.time_wib}
+                                                            {formatClockDot(
+                                                                rep.time_wib,
+                                                            )}
                                                         </span>
                                                         {!isDense && (
                                                             <span className="truncate text-[9.5px] opacity-80">
@@ -2831,12 +3437,25 @@ function TimelineView({
                                                         )}
                                                     </div>
                                                     {!isDense && (
-                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                        <p className="mt-0.5 truncate text-[10.5px] leading-tight font-medium">
                                                             {rep.title}
                                                         </p>
                                                     )}
                                                 </button>
                                             ))}
+                                            {list.length > maxCellItems && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        toggleCell(cellKey)
+                                                    }
+                                                    className="w-full rounded px-1 py-0.5 text-center text-[10px] font-semibold text-navy hover:bg-indigo-50"
+                                                >
+                                                    {isOpen
+                                                        ? "Ringkas"
+                                                        : `+${list.length - maxCellItems} lainnya`}
+                                                </button>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -2848,16 +3467,16 @@ function TimelineView({
                 {/* 2. Lini Masa Masalah Teknis */}
                 {visibleTechCount > 0 && (
                     <div>
-                        <div className="flex items-center justify-between border-b border-border-subtle bg-teal-50/55 px-3 py-2">
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
                                 <GroupRoomAvatar
                                     type="tech_support"
-                                    size={20}
+                                    size={18}
                                 />
-                                <span className="text-xs font-semibold text-teal-900">
+                                <span className="text-[12px] font-semibold text-text-primary">
                                     Masalah Teknis
                                 </span>
-                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-teal-800 tabular-nums ring-1 ring-teal-200">
+                                <span className="rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {visibleTechCount}
                                 </span>
                             </div>
@@ -2868,11 +3487,11 @@ function TimelineView({
                             className="grid border-b border-border-subtle/70"
                         >
                             <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
-                                <span className="h-2 w-2 shrink-0 rounded-full bg-teal-600" />
-                                <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600" />
+                                <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-primary">
                                     Laporan Kendala IT
                                 </span>
-                                <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                <span className="shrink-0 text-[10.5px] font-medium text-text-muted tabular-nums">
                                     {visibleTechCount}
                                 </span>
                             </div>
@@ -2882,19 +3501,25 @@ function TimelineView({
                                 const weekend = dow === 0 || dow === 6;
                                 const isToday = d === schedule.today;
                                 const list = techByDay.get(d) ?? [];
+                                const cellKey = `tech:${d}`;
+                                const isOpen = !!expandedCells[cellKey];
+                                const shown =
+                                    isOpen || list.length <= maxCellItems
+                                        ? list
+                                        : list.slice(0, maxCellItems);
 
                                 return (
                                     <div
                                         key={d}
-                                        className={`flex min-h-[48px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                        className={`flex min-h-[44px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
                                             isToday
-                                                ? "bg-navy/[0.035]"
+                                                ? "bg-indigo-50/25"
                                                 : weekend
-                                                  ? "bg-surface-muted/35"
+                                                  ? "bg-surface-muted/30"
                                                   : ""
                                         }`}
                                     >
-                                        {list.map((iss) => (
+                                        {shown.map((iss) => (
                                             <button
                                                 key={iss.id}
                                                 type="button"
@@ -2904,25 +3529,40 @@ function TimelineView({
                                                         item: iss,
                                                     })
                                                 }
-                                                title={`${iss.sender_name} (${iss.time_wib} WIB): ${iss.message}`}
-                                                className="w-full rounded-md border border-teal-200 bg-teal-50/90 px-1.5 py-1 text-left text-teal-900 transition-all hover:border-teal-400 hover:bg-teal-100/80 hover:shadow-2xs"
+                                                title={`${iss.sender_name} (${formatClockDot(iss.time_wib)} WIB): ${iss.message}`}
+                                                className="w-full rounded-md border border-teal-200/90 bg-teal-50/75 px-1.5 py-1 text-left text-teal-950 transition-colors hover:border-teal-400 hover:bg-teal-100/75"
                                             >
                                                 <div className="flex items-center justify-between gap-1">
                                                     <span className="truncate text-[10px] font-semibold tabular-nums">
-                                                        {iss.time_wib}
+                                                        {formatClockDot(
+                                                            iss.time_wib,
+                                                        )}
                                                     </span>
                                                     {iss.has_attachment && (
                                                         <Paperclip className="h-2.5 w-2.5 shrink-0 opacity-75" />
                                                     )}
                                                 </div>
                                                 {!isDense && (
-                                                    <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                    <p className="mt-0.5 truncate text-[10.5px] leading-tight font-medium">
                                                         {iss.sender_name}:{" "}
                                                         {iss.message}
                                                     </p>
                                                 )}
                                             </button>
                                         ))}
+                                        {list.length > maxCellItems && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    toggleCell(cellKey)
+                                                }
+                                                className="w-full rounded px-1 py-0.5 text-center text-[10px] font-semibold text-navy hover:bg-indigo-50"
+                                            >
+                                                {isOpen
+                                                    ? "Ringkas"
+                                                    : `+${list.length - maxCellItems} lainnya`}
+                                            </button>
+                                        )}
                                     </div>
                                 );
                             })}
@@ -2933,12 +3573,12 @@ function TimelineView({
                 {/* 3. Lini Masa Jadwal Tugas per Staf (Gantt Grid Penuh) */}
                 {groups.map(([name, items]) => (
                     <div key={name}>
-                        <div className="flex items-center border-b border-border-subtle bg-surface-muted/75 px-3 py-1.5">
+                        <div className="flex items-center border-b border-border-subtle bg-surface-muted/70 px-3 py-2">
                             <div className="sticky left-3 flex items-center gap-2">
-                                <span className="truncate text-xs font-semibold text-text-primary">
+                                <span className="truncate text-[12px] font-semibold text-text-primary">
                                     {name}
                                 </span>
-                                <span className="shrink-0 rounded-full bg-surface px-1.5 text-[10px] font-semibold text-text-muted tabular-nums ring-1 ring-border-subtle">
+                                <span className="shrink-0 rounded-md bg-surface px-1.5 py-px text-[10.5px] font-semibold text-text-secondary tabular-nums ring-1 ring-border-subtle">
                                     {items.length}
                                 </span>
                             </div>
@@ -2989,9 +3629,9 @@ function TimelineView({
                                                 }}
                                                 className={`h-full border-r border-border-subtle/45 ${
                                                     isToday
-                                                        ? "bg-navy/[0.035]"
+                                                        ? "bg-indigo-50/25"
                                                         : weekend
-                                                          ? "bg-surface-muted/35"
+                                                          ? "bg-surface-muted/30"
                                                           : ""
                                                 }`}
                                             />
@@ -3003,13 +3643,17 @@ function TimelineView({
                                         type="button"
                                         onClick={() => onOpenTask(it.id)}
                                         style={{ gridRow: 1, gridColumn: 1 }}
-                                        className="sticky left-0 z-10 flex h-full items-center gap-1.5 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
+                                        className="sticky left-0 z-10 flex h-full items-center gap-2 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
                                     >
                                         <span
-                                            className={`h-2 w-2 shrink-0 rounded-full ${STATUS_SWATCH[it.status]}`}
+                                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                                it.is_overdue
+                                                    ? "bg-accent"
+                                                    : STATUS_SWATCH[it.status]
+                                            }`}
                                         />
                                         <span
-                                            className={`truncate text-xs text-text-primary ${done ? "line-through opacity-60" : ""}`}
+                                            className={`truncate text-[12px] text-text-primary ${done ? "text-text-muted line-through" : ""}`}
                                         >
                                             {it.title}
                                         </span>
@@ -3026,18 +3670,17 @@ function TimelineView({
                                         <button
                                             type="button"
                                             onClick={() => onOpenTask(it.id)}
-                                            title={`${it.title} · ${formatRange(it.start_date, it.end_date)}${timeText ? ` (${timeText})` : ""} · ${it.status_label}`}
+                                            title={`${it.title} — ${formatRange(it.start_date, it.end_date)}${timeText ? ` (${timeText})` : ""} (${it.status_label})`}
                                             aria-label={`${it.title}, ${formatRange(it.start_date, it.end_date)}, ${it.status_label}`}
-                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition-shadow hover:shadow-md focus:ring-2 focus:ring-navy/40 focus:outline-none ${STATUS_BAR[it.status]} ${
+                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-semibold transition-colors hover:border-navy/45 focus:ring-2 focus:ring-navy/30 focus:outline-none ${
+                                                it.is_overdue
+                                                    ? "border-rose-400 bg-rose-50 text-rose-950"
+                                                    : STATUS_BAR[it.status]
+                                            } ${
                                                 clippedLeft
                                                     ? "rounded-l-none border-l-0"
                                                     : "rounded-l-md"
                                             } ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-md"}`}
-                                            style={
-                                                it.is_overdue
-                                                    ? OVERDUE_STRIPES
-                                                    : undefined
-                                            }
                                         >
                                             <span className="truncate">
                                                 {it.title}
@@ -3247,7 +3890,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                 onChange={(e) => setTitle(e.target.value)}
                                 placeholder="Contoh: Briefing Tim Live dan Cek Stok Gudang"
                                 required={isCreate && !description.trim()}
-                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                className="min-h-[40px] w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:min-h-[36px] sm:text-[13px]"
                             />
                         </label>
                         <label className="block">
@@ -3259,7 +3902,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Catatan tambahan untuk staf yang bertugas..."
-                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:text-[13px]"
                             />
                         </label>
                     </>
@@ -3279,7 +3922,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                     setEnd(e.target.value);
                             }}
                             required
-                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                            className="min-h-[40px] w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:min-h-[36px] sm:text-[13px]"
                         />
                     </label>
                     <label className="block">
@@ -3292,7 +3935,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             min={start}
                             onChange={(e) => setEnd(e.target.value)}
                             required
-                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                            className="min-h-[40px] w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:min-h-[36px] sm:text-[13px]"
                         />
                     </label>
 
@@ -3304,7 +3947,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             type="time"
                             value={startTime}
                             onChange={(e) => setStartTime(e.target.value)}
-                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                            className="min-h-[40px] w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:min-h-[36px] sm:text-[13px]"
                         />
                     </label>
                     <label className="block">
@@ -3315,7 +3958,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             type="time"
                             value={due}
                             onChange={(e) => setDue(e.target.value)}
-                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                            className="min-h-[40px] w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[15px] outline-none focus:border-navy focus:ring-2 focus:ring-navy/10 sm:min-h-[36px] sm:text-[13px]"
                         />
                     </label>
                 </div>

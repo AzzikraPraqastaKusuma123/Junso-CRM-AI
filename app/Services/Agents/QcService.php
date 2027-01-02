@@ -185,7 +185,8 @@ class QcService
             throw new RuntimeException('Serah-terima hanya untuk paket yang sudah lolos QC.');
         }
         $scan = $this->cleanAwb($scannedAwb);
-        if (! $scan || ($package->awb_expected && $scan !== $package->awb_expected)) {
+        $expected = $package->awb_expected ?: $package->awb_scanned;
+        if (! $scan || ($expected && $scan !== $expected)) {
             $this->hold($package, $user, 'Resi saat serah-terima tidak cocok dengan resi pesanan');
 
             throw new RuntimeException('Resi saat serah-terima tidak cocok. Paket ditahan QC.');
@@ -555,7 +556,11 @@ class QcService
             $raw = (array) ($order->raw_payload ?? []);
             $deadline = $this->unixTime($raw['rts_sla_time'] ?? null) ?? $this->unixTime($raw['shipping_due_time'] ?? null);
             $entered = CarbonImmutable::instance($order->ordered_at);
-            $live = LiveSession::query()->where('started_at', '<=', $entered)->where('ended_at', '>=', $entered)->value('id');
+            $live = LiveSession::query()
+                ->where('started_at', '<=', $entered)
+                ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $entered))
+                ->orderByDesc('started_at')
+                ->value('id');
 
             $this->create([
                 'source' => $live ? 'tiktok_live' : 'tiktok',
@@ -671,8 +676,12 @@ class QcService
     private function nextCode(): string
     {
         $prefix = 'QC-'.CarbonImmutable::now('Asia/Jakarta')->format('ymd').'-';
-        $last = QcPackage::query()->where('internal_code', 'like', $prefix.'%')->orderByDesc('internal_code')->value('internal_code');
-        $n = $last ? ((int) substr((string) $last, -3)) + 1 : 1;
+        $last = QcPackage::query()
+            ->where('internal_code', 'like', $prefix.'%')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->value('internal_code');
+        $n = $last ? ((int) substr((string) $last, strlen($prefix))) + 1 : 1;
 
         return $prefix.str_pad((string) $n, 3, '0', STR_PAD_LEFT);
     }

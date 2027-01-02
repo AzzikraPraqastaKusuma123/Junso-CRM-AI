@@ -1,4 +1,5 @@
 import { Head, router } from "@inertiajs/react";
+import { useEffect, useRef } from "react";
 import { ControlPanel } from "@/components/attendance/control-panel";
 import { MyPanel } from "@/components/attendance/my-panel";
 import { TeamPanel } from "@/components/attendance/team-panel";
@@ -11,8 +12,45 @@ const TAB_LABELS = {
     kontrol: "Kontrol Absensi",
 } as const;
 
+/** Data absen di layar dianggap basi setelah 1 menit tidak dibuka. */
+const STALE_MS = 60_000;
+
 export default function AttendanceIndex(props: PageProps) {
     const { tab, tabs } = props;
+
+    // Saat aplikasi HP atau tab browser dibuka lagi, baca ulang absen dari server
+    // supaya yang tampil selalu data terbaru milik akun yang sedang masuk.
+    const loadedAt = useRef(0);
+    useEffect(() => {
+        loadedAt.current = Date.now();
+    }, [props.serverNow]);
+    useEffect(() => {
+        const only =
+            tab === "saya"
+                ? ["me", "serverNow"]
+                : tab === "tim"
+                  ? ["team", "serverNow"]
+                  : null;
+        if (!only) return;
+        const refresh = () => {
+            if (document.visibilityState !== "visible") return;
+            if (Date.now() - loadedAt.current < STALE_MS) return;
+            loadedAt.current = Date.now();
+            router.reload({ only });
+        };
+        const onShow = (e: PageTransitionEvent) => {
+            if (e.persisted) {
+                loadedAt.current = 0;
+                refresh();
+            }
+        };
+        document.addEventListener("visibilitychange", refresh);
+        window.addEventListener("pageshow", onShow);
+        return () => {
+            document.removeEventListener("visibilitychange", refresh);
+            window.removeEventListener("pageshow", onShow);
+        };
+    }, [tab]);
 
     return (
         <>

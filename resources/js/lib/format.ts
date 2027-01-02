@@ -1,9 +1,15 @@
 export function formatRupiah(value: number | null | undefined): string {
-    return 'Rp ' + Number(value ?? 0).toLocaleString('id-ID');
+    const n = Number(value ?? 0);
+    if (!Number.isFinite(n)) {
+        return 'Rp 0';
+    }
+
+    return 'Rp ' + n.toLocaleString('id-ID');
 }
 
 export function formatRupiahCompact(value: number | null | undefined): string {
-    const n = Number(value ?? 0);
+    const raw = Number(value ?? 0);
+    const n = Number.isFinite(raw) ? raw : 0;
     const abs = Math.abs(n);
     const sign = n < 0 ? '-' : '';
 
@@ -25,7 +31,13 @@ export function formatDateTime(value: string | null | undefined): string {
         return '—';
     }
 
-    return new Date(value).toLocaleString('id-ID', {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) {
+        return '—';
+    }
+
+    return d.toLocaleString('id-ID', {
+        timeZone: 'Asia/Jakarta',
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -34,13 +46,68 @@ export function formatDateTime(value: string | null | undefined): string {
     });
 }
 
+export function humanAuditEvent(event: string): { label: string; tone: string } {
+    switch (event.toLowerCase()) {
+        case 'login_success':
+            return {
+                label: 'Berhasil Masuk',
+                tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+            };
+        case 'captcha_failed':
+            return {
+                label: 'Salah CAPTCHA',
+                tone: 'border-amber-200 bg-amber-50 text-amber-800',
+            };
+        case 'locked_out':
+            return {
+                label: 'Terkunci Sementara',
+                tone: 'border-rose-200 bg-rose-50 text-rose-700',
+            };
+        case 'login_failed':
+            return {
+                label: 'Sandi Salah',
+                tone: 'border-rose-200 bg-rose-50 text-rose-700',
+            };
+        case 'inactive_blocked':
+            return {
+                label: 'Akun Nonaktif',
+                tone: 'border-rose-200 bg-rose-50 text-rose-700',
+            };
+        case 'not_app_blocked':
+            return {
+                label: 'Ditolak di Aplikasi HP',
+                tone: 'border-amber-200 bg-amber-50 text-amber-800',
+            };
+        case 'password_changed':
+            return {
+                label: 'Ganti Sandi',
+                tone: 'border-indigo-200 bg-indigo-50 text-navy',
+            };
+        case 'logout':
+            return {
+                label: 'Keluar',
+                tone: 'border-border-subtle bg-surface-muted text-text-secondary',
+            };
+        default:
+            return {
+                label: event.replace(/_/g, ' '),
+                tone: 'border-border-subtle bg-surface-muted text-text-primary',
+            };
+    }
+}
+
 export function formatGrowth(value: number | null | undefined): string {
     if (value === null || value === undefined) {
         return '—';
     }
 
-    const prefix = value > 0 ? '+' : '';
-    return `${prefix}${value.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
+    const n = Number(value);
+    if (!Number.isFinite(n)) {
+        return '—';
+    }
+
+    const prefix = n > 0 ? '+' : '';
+    return `${prefix}${n.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
 }
 
 export function channelBadgeClass(code: string | null | undefined): string {

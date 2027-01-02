@@ -158,7 +158,7 @@ class DashboardController extends Controller
 
         $dailyTaskOverview = $this->collectDailyTasksPreview($request->user(), $canViewFinancials);
 
-        $summary = $ai->generateExecutiveSummary($metrics['summary_input']);
+        $summary = $ai->generateExecutiveSummary($metrics['summary_input'], fresh: false, allowLive: false);
 
         return Inertia::render('owner/dashboard', [
             'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
@@ -639,15 +639,18 @@ class DashboardController extends Controller
      */
     private function sumWindowStats(Carbon $startUtc, ?Carbon $endUtc): array
     {
-        $query = OmnichannelOrder::query()
+        $agg = OmnichannelOrder::query()
             ->whereIn('status_unified', self::PAID_STATUSES)
+            ->where('is_sample', false)
             ->where('ordered_at', '>=', $startUtc)
-            ->when($endUtc !== null, fn (Builder $q) => $q->where('ordered_at', '<', $endUtc));
+            ->when($endUtc !== null, fn (Builder $q) => $q->where('ordered_at', '<', $endUtc))
+            ->selectRaw('COALESCE(SUM(gross_amount), 0) as gross, COALESCE(SUM(net_payout), 0) as net, COUNT(*) as orders')
+            ->first();
 
         return [
-            'gross' => (int) (clone $query)->sum('gross_amount'),
-            'net' => (int) (clone $query)->sum('net_payout'),
-            'orders' => (int) (clone $query)->where('is_sample', false)->count(),
+            'gross' => (int) ($agg?->gross ?? 0),
+            'net' => (int) ($agg?->net ?? 0),
+            'orders' => (int) ($agg?->orders ?? 0),
         ];
     }
 

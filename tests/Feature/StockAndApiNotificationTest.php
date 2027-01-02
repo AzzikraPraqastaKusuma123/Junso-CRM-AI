@@ -74,7 +74,9 @@ class StockAndApiNotificationTest extends TestCase
 
         $alert = SystemAlert::query()->where('code', ApiConnectionMonitorService::ALERT_CODE)->open()->first();
         $this->assertNotNull($alert);
-        $this->assertGreaterThanOrEqual(2, ActivityEvent::query()->where('module', 'Koneksi API')->count());
+        $apiEvents = ActivityEvent::query()->where('module', 'Koneksi API')->get();
+        $this->assertCount(1, $apiEvents);
+        $this->assertSame(UserRole::Administrator->value, $apiEvents->first()->target_role);
 
         // Konfigurasi & hubungkan seluruh 8 API
         foreach ([
@@ -152,6 +154,7 @@ class StockAndApiNotificationTest extends TestCase
         ]);
 
         $admin = User::factory()->create(['role' => UserRole::Administrator->value]);
+        $owner = User::factory()->create(['role' => UserRole::Owner->value]);
         $karyawan = User::factory()->create(['role' => UserRole::Karyawan->value]);
 
         $this->actingAs($admin)
@@ -164,12 +167,22 @@ class StockAndApiNotificationTest extends TestCase
                 ->where('apiConnectionStatus.total', 8)
             );
 
+        $this->actingAs($owner)
+            ->get('/owner')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('stockAlerts.out_of_stock_count', 1)
+                ->where('apiConnectionStatus', null)
+                ->where('adminAlerts', null)
+            );
+
         $this->actingAs($karyawan)
             ->get('/karyawan')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('stockAlerts.out_of_stock_count', 1)
                 ->where('apiConnectionStatus', null)
+                ->where('adminAlerts', null)
             );
     }
 
@@ -177,5 +190,64 @@ class StockAndApiNotificationTest extends TestCase
     {
         $this->artisan('crm:check-stock-alerts')->assertSuccessful();
         $this->artisan('crm:check-api-connections --silent')->assertSuccessful();
+    }
+
+    public function test_bell_notifications_are_isolated_by_role_and_sanitize_api_wording_for_non_admins(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Administrator->value]);
+        $owner = User::factory()->create(['role' => UserRole::Owner->value]);
+        $karyawan = User::factory()->create(['role' => UserRole::Karyawan->value]);
+
+        ActivityEvent::query()->create([
+            'actor_id' => null,
+            'module' => 'Koneksi API',
+            'action' => 'api.incomplete.test',
+            'message' => 'Koneksi API TikTok belum lengkap di Setelan API.',
+            'link' => '/settings',
+            'target_role' => UserRole::Administrator->value,
+        ]);
+        ActivityEvent::query()->create([
+            'actor_id' => null,
+            'module' => 'Keuangan',
+            'action' => 'finance.expenses.store',
+            'message' => 'Biaya iklan bulan ini tercatat Rp 2.500.000.',
+            'link' => '/finance',
+            'target_role' => UserRole::Owner->value,
+        ]);
+        ActivityEvent::query()->create([
+            'actor_id' => null,
+            'module' => 'Pesanan',
+            'action' => 'orders.incoming',
+            'message' => 'Pesanan baru masuk via API TikTok Shop.',
+            'public_message' => 'Pesanan baru masuk via API TikTok Shop.',
+            'link' => '/orders',
+        ]);
+
+        $adminModules = ActivityEvent::query()->visibleTo($admin)->pluck('module')->all();
+        $ownerEvents = ActivityEvent::query()->visibleTo($owner)->get();
+        $staffEvents = ActivityEvent::query()->visibleTo($karyawan)->get();
+
+        // Admin hanya menerima notifikasi teknis/sistem, bukan broadcast pesanan atau keuangan Owner.
+        $this->assertContains('Koneksi API', $adminModules);
+        $this->assertNotContains('Keuangan', $adminModules);
+        $this->assertNotContains('Pesanan', $adminModules);
+
+        // Owner menerima Keuangan & Pesanan, tidak menerima Koneksi API, dan teks API disamarkan.
+        $this->assertContains('Keuangan', $ownerEvents->pluck('module')->all());
+        $this->assertContains('Pesanan', $ownerEvents->pluck('module')->all());
+        $this->assertNotContains('Koneksi API', $ownerEvents->pluck('module')->all());
+        foreach ($ownerEvents as $ev) {
+            $this->assertStringNotContainsString('API', $ev->messageFor($owner));
+            $this->assertStringNotContainsString('API', $ev->moduleFor($owner));
+        }
+
+        // Karyawan hanya menerima Pesanan, tidak menerima Koneksi API maupun Keuangan, dan bebas teks API.
+        $this->assertContains('Pesanan', $staffEvents->pluck('module')->all());
+        $this->assertNotContains('Keuangan', $staffEvents->pluck('module')->all());
+        $this->assertNotContains('Koneksi API', $staffEvents->pluck('module')->all());
+        foreach ($staffEvents as $ev) {
+            $this->assertStringNotContainsString('API', $ev->messageFor($karyawan));
+            $this->assertStringNotContainsString('API', $ev->moduleFor($karyawan));
+        }
     }
 }

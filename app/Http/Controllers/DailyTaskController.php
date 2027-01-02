@@ -1061,7 +1061,12 @@ class DailyTaskController extends Controller
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
             'title' => ['nullable', 'string', 'max:140'],
             'recipient_ids' => ['nullable', 'array'],
-            'recipient_ids.*' => ['integer', 'exists:users,id'],
+            'recipient_ids.*' => [
+                'integer',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value]),
+            ],
         ]);
 
         $scope = (string) ($validated['scope'] ?? 'today');
@@ -1086,6 +1091,7 @@ class DailyTaskController extends Controller
         if ($recIds->isNotEmpty()) {
             $peers = User::query()
                 ->where('is_active', true)
+                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
                 ->whereIn('id', $recIds->all())
                 ->get()
                 ->keyBy('id');
@@ -1162,6 +1168,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        abort_unless($user->userRole() === UserRole::Owner, 403, 'Hanya Owner yang dapat menempel atau melepas Note di banner karyawan.');
         $this->ensureVisible($user, $dailyTask);
         abort_if($dailyTask->is_system_room, 403, 'Ruang chat Semua Orang sudah terpasang permanen.');
         $nextPinned = !$dailyTask->is_pinned_note;
@@ -2663,10 +2670,13 @@ class DailyTaskController extends Controller
         // Kirim ulang setelah koneksi putus: bila pesan ini ternyata sudah tersimpan, kembalikan yang itu.
         return Cache::lock("{$sendKey}:lock", 120)->block(20, function () use ($request, $user, $dailyTask, $allowAdmin, $sendKey): RedirectResponse|JsonResponse {
             $sentIds = Cache::get($sendKey);
+            if (is_array($sentIds)) {
+                return $request->expectsJson()
+                    ? $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $sentIds, null, 'Pesan berhasil dikirim.')
+                    : back()->with('success', 'Pesan berhasil dikirim.');
+            }
 
-            return is_array($sentIds) && $request->expectsJson()
-                ? $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $sentIds, null, 'Pesan berhasil dikirim.')
-                : $this->appendMessageOnce($request, $user, $dailyTask, $allowAdmin);
+            return $this->appendMessageOnce($request, $user, $dailyTask, $allowAdmin);
         });
     }
 
@@ -2994,11 +3004,17 @@ class DailyTaskController extends Controller
             ->whereIn('id', $ids)
             ->delete();
 
-        $latestRemaining = (int) ($task->messages()->max('id') ?? 0);
-        DailyTaskRead::query()
+        $affectedReads = DailyTaskRead::query()
             ->where('daily_task_id', $task->id)
             ->whereIn('last_read_message_id', $ids)
-            ->update(['last_read_message_id' => $latestRemaining > 0 ? $latestRemaining : null]);
+            ->get(['id', 'last_read_message_id']);
+
+        foreach ($affectedReads as $read) {
+            $prevId = (int) ($task->messages()->where('id', '<', (int) $read->last_read_message_id)->max('id') ?? 0);
+            DailyTaskRead::query()
+                ->whereKey($read->id)
+                ->update(['last_read_message_id' => $prevId > 0 ? $prevId : null]);
+        }
 
         // Jika pesan yang dihapus terhubung ke NOT hasil instruksi/promote:
         // hapus NOT-nya bila seluruh pesan sumbernya sudah hilang, atau bersihkan lampiran salinannya bila parsial.

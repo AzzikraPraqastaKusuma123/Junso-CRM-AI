@@ -1198,7 +1198,7 @@ export function PetCard({
                                                 ? "Ketuk Lagi (2/3)"
                                                 : "Pecahkan Telur"}
                                     </button>
-                                ) : (
+                                ) : pet.can_preview_states ? (
                                     <div className="flex flex-wrap justify-center gap-2 pt-0.5 min-[380px]:justify-start">
                                         <button
                                             type="button"
@@ -1215,7 +1215,7 @@ export function PetCard({
                                             Pratinjau netes
                                         </button>
                                     </div>
-                                )}
+                                ) : null}
                             </div>
                         </div>
 

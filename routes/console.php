@@ -43,6 +43,12 @@ Artisan::command('crm:sync-all', function (
     SystemAlertService $alerts,
     TikTokAffiliateSyncService $affiliateSync,
 ): void {
+    if (\App\Support\PlatformCallGuard::active()) {
+        $this->info(\App\Support\PlatformCallGuard::message());
+
+        return;
+    }
+
     $sync->ensureDefaultChannels();
 
     foreach (Channel::query()->where('is_active', true)->get() as $channel) {
@@ -72,53 +78,15 @@ Artisan::command('crm:sync-all', function (
             if ($channel->code === ChannelCode::WebJunso) {
                 $sync->syncCustomersFromWeb($channel);
             }
-            $res = $sync->syncOrders($channel);
-            $this->info("[{$channel->code->value}] synced {$res['synced']} orders.");
+            $since = $sync->ordersSince($channel);
+            $res = $sync->syncOrders($channel, $since);
+            $mode = $since === null ? 'penuh' : 'sejak '.$since->toIso8601String();
+            $this->info("[{$channel->code->value}] synced {$res['synced']} orders ({$mode}).");
         } catch (Throwable $e) {
             $this->warn("[{$channel->code->value}] failed: {$e->getMessage()}");
         }
-
-        if (
-            $channel->code === ChannelCode::TikTok
-            && $tiktok->isConfigured($channel)
-            && (bool) $settings->get('tiktok_auto_sync_analytics')
-        ) {
-            try {
-                $analytics = $sync->syncTikTokAnalytics($channel, 29);
-                $this->info("[tiktok.analytics] synced {$analytics['live_synced']} live & {$analytics['video_synced']} video.");
-            } catch (Throwable $e) {
-                $this->warn("[tiktok.analytics] failed: {$e->getMessage()}");
-            }
-
-            try {
-                $officialHistSyncedAt = CrmSetting::get('tiktok_official_history_synced_at');
-                if (! $officialHistSyncedAt || Carbon::parse($officialHistSyncedAt)->lt(now()->subHours(6))) {
-                    $offHist = $sync->syncTikTokOfficialHistory($channel, 360);
-                    $this->info("[tiktok.official_history] chunks={$offHist['chunks_scanned']} videos={$offHist['videos_synced']} lives={$offHist['lives_synced']} oldest={$offHist['oldest_date']}");
-                }
-            } catch (Throwable $e) {
-                $this->warn("[tiktok.official_history] failed: {$e->getMessage()}");
-            }
-
-            try {
-                $histSyncedAt = CrmSetting::get('tiktok_affiliate_history_synced_at');
-                if (! $histSyncedAt || Carbon::parse($histSyncedAt)->lt(now()->subHours(6))) {
-                    $hist = $sync->syncTikTokAffiliateHistory($channel, 360);
-                    $this->info("[tiktok.affiliate_history] chunks={$hist['chunks_scanned']} videos={$hist['videos_synced']} lives={$hist['lives_synced']} oldest={$hist['oldest_date']}");
-                }
-            } catch (Throwable $e) {
-                $this->warn("[tiktok.affiliate_history] failed: {$e->getMessage()}");
-            }
-
-            try {
-                $aff = $affiliateSync->sync(30, false);
-                $this->info('[tiktok.affiliate] ok='.($aff['ok'] ? 'true' : 'false')." synced={$aff['synced']} matched={$aff['matched']}");
-            } catch (Throwable $e) {
-                $this->warn("[tiktok.affiliate] failed: {$e->getMessage()}");
-            }
-        }
     }
-})->purpose('Tarik produk, pelanggan, pesanan, dan analitik TikTok dari seluruh kanal aktif');
+})->purpose('Tarik produk, pelanggan, dan pesanan dari seluruh kanal aktif');
 
 Artisan::command('crm:sync-tiktok-analytics {--days=7 : Rentang hari ke belakang}', function (
     OmnichannelSyncService $sync,
@@ -160,6 +128,12 @@ Artisan::command('crm:refresh-marketplace-tokens', function (
     ShopeeContentLiveService $shopeeMedia,
     SystemAlertService $alerts,
 ): void {
+    if (\App\Support\PlatformCallGuard::active()) {
+        $this->info(\App\Support\PlatformCallGuard::message());
+
+        return;
+    }
+
     $channels = Channel::query()
         ->whereIn('code', [ChannelCode::Shopee->value, ChannelCode::TikTok->value])
         ->where('is_active', true)
@@ -396,39 +370,72 @@ Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $cont
 
 // Catat detak scheduler tiap menit agar Admin/Owner tahu sinkron latar belakang aktif real-time.
 Schedule::call(function (): void {
+    $previous = CrmSetting::get('scheduler_last_heartbeat_at');
     CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
+    try {
+        \App\Support\ScheduleCatchup::recordHeartbeat();
+    } catch (Throwable) {
+    }
+
+    // Cron yang sempat mati lalu hidup lagi dilaporkan ke Administrator, termasuk cron yang
+    // hanya berjalan pada jam tertentu karena kolom jam di hPanel bukan bintang.
+    try {
+        if (is_string($previous) && $previous !== '') {
+            $last = \Illuminate\Support\Carbon::parse($previous);
+            $gap = (int) $last->diffInMinutes(now(), true);
+            if ($gap >= 15) {
+                $wib = fn ($t) => $t->copy()->timezone('Asia/Jakarta')->format('d M H.i');
+                $long = $gap >= 120 ? round($gap / 60, 1).' jam' : $gap.' menit';
+                app(\App\Services\SystemAlertService::class)->report(
+                    code: 'scheduler.gap',
+                    title: 'Cron Job sempat berhenti '.$long,
+                    message: 'Tugas otomatis tidak berjalan dari '.$wib($last).' sampai '.$wib(now()).' WIB. Posting terjadwal, sinkron toko, cek token, dan laporan pada rentang itu tertunda. Bila ini terulang setiap hari pada jam yang sama, kolom jam di Cron Job hPanel kemungkinan bukan bintang: ubah kelima kolom waktu menjadi bintang supaya berjalan setiap menit.',
+                    severity: $gap >= 120 ? \App\Models\SystemAlert::SEVERITY_CRITICAL : \App\Models\SystemAlert::SEVERITY_WARNING,
+                    actionHint: 'Buka hPanel, Tingkat lanjut, Cron Job, lalu pastikan cron Laravel berjalan setiap menit.',
+                    actionUrl: '/admin/run-logs',
+                    context: ['from' => $last->toIso8601String(), 'to' => now()->toIso8601String(), 'minutes' => $gap],
+                );
+            }
+        }
+    } catch (Throwable) {
+        // Detak tetap tercatat walau alarm gagal dibuat.
+    }
 })->everyMinute()->name('crm:scheduler-heartbeat');
 
-Schedule::command('crm:sync-tiktok-content')->everyFiveMinutes()->withoutOverlapping();
+// Seluruh jadwal diberi batas withoutOverlapping pendek (5-30 menit, bukan default 24 jam)
+// dan digeser menitnya (stagger) agar Hostinger shared hosting tidak menumpuk 30+ proses di menit :00.
+Schedule::command('crm:sync-tiktok-content')->cron('2-59/5 * * * *')->withoutOverlapping(8);
 // Posting video Content Planner tepat pada jamnya. Hanya bekerja bila SOCIAL_PUBLISH_ENABLED=true (server hosting).
-Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(30);
-// Tiap jam: cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video yang sudah tidak dibutuhkan.
-Schedule::command('crm:social-maintenance')->hourly()->withoutOverlapping();
-Schedule::command('crm:social-insights')->hourlyAt(20)->withoutOverlapping(30);
-Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
-// Sinkron LIVE/konten TikTok adaptif: tiap 1 menit hanya saat LIVE sedang berlangsung, tiap 5 menit saat tidak ada LIVE.
+Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(20);
+// Tiap jam (menit :11): cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video lama.
+Schedule::command('crm:social-maintenance')->hourlyAt(11)->withoutOverlapping(15);
+Schedule::command('crm:social-insights')->hourlyAt(23)->withoutOverlapping(20);
+Schedule::command('crm:refresh-marketplace-tokens')->cron('4,34 * * * *')->withoutOverlapping(10);
+// Sinkron LIVE/konten TikTok adaptif: tiap 1 menit saat LIVE berlangsung, tiap 5 menit (menit 1,6,11,...) saat idle.
 Schedule::command('crm:sync-tiktok-analytics --days=3')
     ->everyMinute()
-    ->when(fn (): bool => \App\Models\LiveSession::query()->where('is_live', true)->exists() || (now()->minute % 5 === 0))
-    ->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-affiliates --days=30')->everyTenMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-official-history --days=360')->everySixHours()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-affiliate-history --days=360')->everySixHours()->withoutOverlapping();
-Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
-// Sinkron Shopee Video & LIVE adaptif: tiap 1 menit saat ada sesi Shopee LIVE aktif, tiap 5 menit saat idle.
+    ->when(fn (): bool => \App\Models\LiveSession::query()->where('is_live', true)->exists() || (now()->minute % 5 === 1))
+    ->withoutOverlapping(6);
+Schedule::command('crm:sync-tiktok-analytics --days=29')->cron('6,21,36,51 * * * *')->withoutOverlapping(12);
+Schedule::command('crm:sync-tiktok-affiliates --days=30')->cron('8-59/10 * * * *')->withoutOverlapping(10);
+Schedule::command('crm:sync-tiktok-official-history --days=360')->cron('17 */6 * * *')->withoutOverlapping(25);
+Schedule::command('crm:sync-tiktok-affiliate-history --days=360')->cron('37 */6 * * *')->withoutOverlapping(25);
+Schedule::command('crm:sync-all')->cron('0-59/5 * * * *')->withoutOverlapping(8);
+Schedule::command('crm:sync-tiktok-finance')->cron('9,24,39,54 * * * *')->withoutOverlapping(12);
+Schedule::command('crm:sync-shopee-finance')->cron('12,27,42,57 * * * *')->withoutOverlapping(12);
+Schedule::command('crm:sync-shopee-health')->cron('19,49 * * * *')->withoutOverlapping(10);
+// Sinkron Shopee Video & LIVE adaptif: tiap 1 menit saat LIVE aktif, tiap 5 menit (menit 3,8,13,...) saat idle.
 Schedule::command('crm:sync-shopee-media')
     ->everyMinute()
-    ->when(fn (): bool => (int) (CrmSetting::get('shopee_live_active_session_id') ?? 0) > 0 || (now()->minute % 5 === 0))
-    ->withoutOverlapping();
-Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
-// Tim AI Marketing tetap berjalan walau halamannya ditutup.
-Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
+    ->when(fn (): bool => (int) (CrmSetting::get('shopee_live_active_session_id') ?? 0) > 0 || (now()->minute % 5 === 3))
+    ->withoutOverlapping(6);
+Schedule::command('crm:recalculate-rfm')->timezone('Asia/Jakarta')->dailyAt('02:00')->withoutOverlapping(30);
+// Tim AI Marketing tetap berjalan walau halamannya ditutup (dibatasi 15 detik/putaran agar tidak menunda cron lain).
+Schedule::command('crm:ai-marketing-run --seconds=15')->everyMinute()->withoutOverlapping(5);
 // Analisis Link konten video tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:content-link-analyze')->everyMinute()->withoutOverlapping(5);
+// Jadwal Konten NOT: link postingan terisi sendiri dan konten dianalisis AI 24 jam setelah tayang.
+Schedule::command('crm:content-planner-links')->everyFifteenMinutes()->withoutOverlapping(10);
 
 // Pemantauan otomatis stok habis/menipis & status koneksi semua API.
 Artisan::command('crm:check-stock-alerts {--push : Kirim push notifikasi HP untuk stok yang baru menipis/habis}', function (StockAlertService $stockAlerts): void {
@@ -441,8 +448,8 @@ Artisan::command('crm:check-api-connections {--silent : Hanya perbarui Alert Sis
     $this->info("Koneksi API: {$snap['connected_count']}/{$snap['total']} terhubung".($snap['disconnected_count'] > 0 ? ' (belum: '.implode(', ', $snap['disconnected_names']).')' : ' (semua terhubung)').'.');
 })->purpose('Periksa kelengkapan seluruh koneksi API dan kirim pemberitahuan bila ada yang belum terhubung');
 
-Schedule::command('crm:check-stock-alerts --push')->everyFifteenMinutes()->withoutOverlapping();
-Schedule::command('crm:check-api-connections')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('crm:check-stock-alerts --push')->cron('7,22,37,52 * * * *')->withoutOverlapping(10);
+Schedule::command('crm:check-api-connections')->cron('14,44 * * * *')->withoutOverlapping(10);
 
 Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada} {--notify : Kirim notifikasi ke seluruh user sesuai perannya} {--slot=morning : Penanda jadwal notifikasi (morning/evening)}', function (BriefingService $briefings): void {
     $date = $briefings->currentDate();
@@ -461,8 +468,8 @@ try {
 } catch (Throwable) {
     $briefingTime = '07:00';
 }
-Schedule::command('crm:assistant-briefing --force --notify --slot=morning')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
-Schedule::command('crm:assistant-briefing --force --notify --slot=evening')->timezone('Asia/Jakarta')->dailyAt('17:00')->withoutOverlapping();
+Schedule::command('crm:assistant-briefing --force --notify --slot=morning')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping(15);
+Schedule::command('crm:assistant-briefing --force --notify --slot=evening')->timezone('Asia/Jakarta')->dailyAt('17:00')->withoutOverlapping(15);
 
 // Pembersihan log & catatan sementara (pesanan, stok, keuangan, NOT tidak disentuh).
 Artisan::command('crm:prune-logs {--dry-run : Hanya hitung, tidak menghapus}', function (DataRetentionService $retention): void {
@@ -475,7 +482,7 @@ Artisan::command('crm:prune-logs {--dry-run : Hanya hitung, tidak menghapus}', f
     $this->info(($dry ? 'Simulasi: ' : '')."Total {$total} baris lama dibersihkan.");
 })->purpose('Bersihkan log sinkron, notifikasi, dan audit lama agar database tetap ringan');
 
-Schedule::command('crm:prune-logs')->timezone('Asia/Jakarta')->dailyAt('03:00')->withoutOverlapping();
+Schedule::command('crm:prune-logs')->timezone('Asia/Jakarta')->dailyAt('03:00')->withoutOverlapping(20);
 
 // Ringkasan mingguan NOT & chat untuk minggu lalu (Senin–Minggu WIB), disimpan permanen.
 Artisan::command('crm:weekly-recap {--force : Buat ulang walau sudah ada} {--week= : Tanggal mana pun di minggu yang diinginkan (YYYY-MM-DD)}', function (WeeklyRecapService $recaps): void {
@@ -484,7 +491,7 @@ Artisan::command('crm:weekly-recap {--force : Buat ulang walau sudah ada} {--wee
     $this->info("Ringkasan {$recap->label()} siap ({$recap->engine}).");
 })->purpose('Buat ringkasan mingguan NOT & chat (selesai, tertunda, keputusan penting)');
 
-Schedule::command('crm:weekly-recap')->timezone('Asia/Jakarta')->weeklyOn(1, '07:30')->withoutOverlapping();
+Schedule::command('crm:weekly-recap')->timezone('Asia/Jakarta')->weeklyOn(1, '07:30')->withoutOverlapping(20);
 
 // Tutup sesi LIVE yang sudah tidak terlihat di TikTok atau lupa diakhiri manual.
 Artisan::command('crm:live-watch', function (LiveMonitorService $monitor): void {
@@ -495,7 +502,7 @@ Artisan::command('crm:live-watch', function (LiveMonitorService $monitor): void 
     }
 })->purpose('Pengingat jadwal LIVE & rapikan status LIVE yang sudah selesai');
 
-Schedule::command('crm:live-watch')->everyMinute()->withoutOverlapping();
+Schedule::command('crm:live-watch')->everyMinute()->withoutOverlapping(5);
 
 // Backup harian database terkompresi (.sql.gz) jam 02:30 WIB, retensi otomatis 14 hari.
 Artisan::command('crm:backup-database', function (DatabaseBackupService $backups): void {
@@ -504,35 +511,35 @@ Artisan::command('crm:backup-database', function (DatabaseBackupService $backups
     $this->info("Backup {$res['filename']} selesai ({$res['tables_count']} tabel, {$res['rows_count']} baris, {$kb} KB).");
 })->purpose('Buat backup harian database SQL terkompresi (.sql.gz) dengan retensi otomatis 14 hari');
 
-Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:30')->withoutOverlapping();
+Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:30')->withoutOverlapping(30);
 
 // Bot grup WhatsApp: kirim pengumuman terjadwal tiap menit, dan rangkuman 7 hari tiap Senin pagi.
 Schedule::command('crm:wa-group-community announcements')->everyMinute()->withoutOverlapping(10);
 Schedule::command('crm:wa-group-community followup')->everyTwoMinutes()->withoutOverlapping(10);
-Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping();
-// Peringatan proaktif AI asisten tiap 15 menit, jam 07.00 sampai 22.00 WIB.
-Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyFifteenMinutes()->between('07:00', '22:00')->withoutOverlapping(12);
-// Peringatan QC Pesanan tiap 10 menit: menjelang cutoff, serah-terima, dan komplain berulang.
-Schedule::command('crm:qc-watch')->everyTenMinutes()->withoutOverlapping(8);
+Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping(15);
+// Peringatan proaktif AI asisten tiap 15 menit (menit 13,28,43,58), jam 07.00 sampai 22.00 WIB.
+Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->cron('13,28,43,58 7-22 * * *')->withoutOverlapping(12);
+// Peringatan QC Pesanan tiap 10 menit (menit 6,16,...): menjelang cutoff, serah-terima, dan komplain berulang.
+Schedule::command('crm:qc-watch')->cron('6-59/10 * * * *')->withoutOverlapping(8);
 // Jadwal AI tiap menit: draf video, pengumuman LIVE, status, dan lonceng posting. Posting foto, carousel, teks, dan LIVE hanya di hosting.
 Schedule::command('crm:jadwal-ai-sync')->everyMinute()->withoutOverlapping(10);
-Schedule::command('crm:broadcast-publish')->everyMinute()->withoutOverlapping(30);
+Schedule::command('crm:broadcast-publish')->everyMinute()->withoutOverlapping(20);
 // Grup NOT otomatis: tiap menit video baru, link konten, LIVE & aktivitas ke Asisten Harian; Laporan Harian 08.00 & rekap sore 18.00 WIB. (Grup Masalah Teknis khusus chat Admin/Staf IT, Owner & Karyawan tanpa bot).
 Schedule::command('crm:not-groups')->everyMinute()->withoutOverlapping(10);
 Schedule::command('crm:not-groups --daily')->timezone('Asia/Jakarta')->dailyAt('08:00')->withoutOverlapping(10);
 Schedule::command('crm:not-groups --evening')->timezone('Asia/Jakarta')->dailyAt('18:00')->withoutOverlapping(10);
 
 // Google Sheets jadwal konten: tab Meta dan TikTok diisi ulang dari CRM. Diam bila kunci akun layanan belum dipasang.
-Schedule::command('crm:jadwal-sheet')->everyTenMinutes()->withoutOverlapping(10);
-Schedule::command('crm:affiliate-screen')->everyTenMinutes()->withoutOverlapping(8);
+Schedule::command('crm:jadwal-sheet')->cron('9-59/10 * * * *')->withoutOverlapping(10);
+Schedule::command('crm:affiliate-screen')->cron('4-59/10 * * * *')->withoutOverlapping(8);
 
-// Sinkron retur/pembatalan TikTok Shop ke QC & Komplain otomatis tiap jam.
+// Sinkron retur/pembatalan TikTok Shop ke QC & Komplain otomatis tiap jam (menit :43).
 Artisan::command('crm:tiktok-returns-sync {--days=30 : Rentang hari ke belakang}', function (TikTokStoreIntelligenceService $suite): void {
     $res = $suite->syncReturnsToQc((int) $this->option('days'));
     $this->info($res['message']);
 })->purpose('Tarik retur dan pembatalan TikTok Shop ke modul QC dan Komplain');
 
-Schedule::command('crm:tiktok-returns-sync')->hourly()->withoutOverlapping(10);
+Schedule::command('crm:tiktok-returns-sync')->hourlyAt(43)->withoutOverlapping(10);
 
 // Pengingat harian pukul 10.00 WIB ke grup Asisten Junso untuk kreator sampel yang belum upload video.
 Artisan::command('crm:tiktok-sample-reminders {--force : Kirim ulang walaupun hari ini sudah terkirim}', function (TikTokStoreIntelligenceService $suite): void {
@@ -555,24 +562,24 @@ Artisan::command('crm:meta-sync-feeds', function (MetaPlatformSuiteService $meta
     }
 })->purpose('Sinkronkan postingan organik dan video terbaru dari Instagram, Facebook Page, dan Threads');
 
-Schedule::command('crm:meta-sync-feeds')->everyFiveMinutes()->withoutOverlapping(4);
+Schedule::command('crm:meta-sync-feeds')->cron('3,18,33,48 * * * *')->withoutOverlapping(10);
 
 Artisan::command('crm:meta-capi-sync', function (MetaConversionsService $capi): void {
     $res = $capi->syncRecentPaidOrders(7);
     $this->info($res['message']);
 })->purpose('Kirim event Purchase pesanan lunas website junso.id ke Meta Pixel CAPI');
 
-Schedule::command('crm:meta-capi-sync')->everyThirtyMinutes()->withoutOverlapping(10);
+Schedule::command('crm:meta-capi-sync')->cron('16,46 * * * *')->withoutOverlapping(10);
 
-// Sinkron retur Shopee ke modul QC dan antrean inspeksi gudang tiap jam.
+// Sinkron retur Shopee ke modul QC dan antrean inspeksi gudang tiap jam (menit :47).
 Artisan::command('crm:shopee-returns-sync {--days=30 : Rentang hari ke belakang}', function (ReturnInspectionService $returns): void {
     $res = $returns->syncShopeeReturns((int) $this->option('days'));
     $this->info($res['message']);
 })->purpose('Tarik pengajuan retur Shopee ke modul QC dan inspeksi fisik gudang');
 
-Schedule::command('crm:shopee-returns-sync')->hourly()->withoutOverlapping(10);
+Schedule::command('crm:shopee-returns-sync')->hourlyAt(47)->withoutOverlapping(10);
 
-// Sinkron metrik biaya iklan dan GMV TikTok Ads (GMV Max) tiap jam bila kredensial aktif.
+// Sinkron metrik biaya iklan dan GMV TikTok Ads (GMV Max) tiap jam (menit :29) bila kredensial aktif.
 Artisan::command('crm:tiktok-ads-sync {--days=7 : Rentang hari ke belakang}', function (TikTokAdsService $ads): void {
     if (! $ads->isConfigured()) {
         $this->info('[tiktok.ads] dilewati: kredensial TikTok Ads API belum diisi.');
@@ -583,7 +590,7 @@ Artisan::command('crm:tiktok-ads-sync {--days=7 : Rentang hari ke belakang}', fu
     $this->info('[tiktok.ads] '.$res['message']);
 })->purpose('Tarik metrik biaya iklan dan ROAS TikTok Ads / GMV Max');
 
-Schedule::command('crm:tiktok-ads-sync')->hourly()->withoutOverlapping(10);
+Schedule::command('crm:tiktok-ads-sync')->hourlyAt(29)->withoutOverlapping(10);
 
 // Sinkron biaya iklan Meta Ads per kampanye per hari tiap jam bila Ad Account dan akun Meta tersambung.
 Artisan::command('crm:meta-ads-sync {--days=7 : Rentang hari ke belakang}', function (App\Services\MetaAdsSyncService $metaAds): void {
@@ -649,3 +656,24 @@ Artisan::command('crm:attendance-tick', function (App\Services\Attendance\Attend
 })->purpose('Kirim pengingat dan rekap absensi sesuai jam di Kontrol Absensi, lalu tandai Alpha di akhir hari');
 
 Schedule::command('crm:attendance-tick')->everyMinute()->withoutOverlapping(5);
+
+// Pengingat alur macet: rencana konten terlewat, laporan NOT belum disetujui, pendaftar affiliate menumpuk,
+// HPP kosong, keluhan QC lama, pesanan tidak bertambah, dan alarm tanpa penerima. Tiap jenis maksimal sekali sehari.
+Artisan::command('crm:flow-watch', function (App\Services\FlowWatchService $watch): void {
+    $this->info('[alur] '.json_encode($watch->run()));
+})->purpose('Kirim pengingat untuk alur kerja yang macet tanpa ada yang sadar');
+
+Schedule::command('crm:flow-watch')->hourlyAt(41)->withoutOverlapping(10);
+
+// Jadwal susulan: tugas harian dan mingguan yang terlewat karena Cron Job mati atau hanya hidup
+// pada jam tertentu dijalankan satu per satu begitu cron hidup lagi. Harus tetap di baris paling akhir.
+Artisan::command('crm:schedule-catchup', function (Illuminate\Console\Scheduling\Schedule $schedule): void {
+    $ran = \App\Support\ScheduleCatchup::runDue($schedule);
+    if ($ran !== null) {
+        $this->info('[jadwal.susulan] '.$ran);
+    }
+})->purpose('Jalankan tugas harian atau mingguan yang terlewat karena Cron Job sempat mati');
+
+Schedule::command('crm:schedule-catchup')->everyMinute()->withoutOverlapping(60);
+
+\App\Support\ScheduleCatchup::register(app(Illuminate\Console\Scheduling\Schedule::class));

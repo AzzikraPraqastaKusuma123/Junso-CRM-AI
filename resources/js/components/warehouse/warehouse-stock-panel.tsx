@@ -440,249 +440,416 @@ export function WarehouseStockPanel({
                 </div>
 
                 {viewMode === "valuation" && valuationReport ? (
-                    <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                        <table
-                            className={`w-full text-xs ${showCost ? "min-w-[1060px]" : "min-w-[720px]"}`}
-                        >
-                            <thead className="bg-surface-muted text-text-muted">
-                                <tr>
-                                    <th
-                                        rowSpan={2}
-                                        className="sticky left-0 z-10 min-w-[180px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap"
-                                    >
-                                        Nama Barang
-                                    </th>
-                                    <th
-                                        rowSpan={2}
-                                        className="px-3 py-2 text-left font-semibold whitespace-nowrap"
-                                    >
-                                        Kode Barang
-                                    </th>
-                                    <th
-                                        colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
-                                    >
-                                        Saldo Awal
-                                    </th>
-                                    <th
-                                        colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
-                                    >
-                                        Masuk
-                                    </th>
-                                    <th
-                                        colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
-                                    >
-                                        Keluar
-                                    </th>
-                                    <th
-                                        colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
-                                    >
-                                        Saldo Akhir
-                                    </th>
-                                </tr>
-                                <tr className="border-t border-border-subtle">
-                                    {["awal", "masuk", "keluar", "akhir"].map(
-                                        (k) => (
-                                            <SubHeads
-                                                key={k}
-                                                showCost={showCost}
-                                                costLabel="Nilai"
-                                            />
-                                        ),
-                                    )}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle">
-                                {valuationRows.map((r) => (
-                                    <tr
+                    <>
+                        <div className="space-y-2 md:hidden">
+                            {valuationRows.length === 0 ? (
+                                <p className="rounded-xl border border-border-subtle px-3 py-6 text-center text-xs text-text-muted">
+                                    Barang tidak ditemukan.
+                                </p>
+                            ) : (
+                                valuationRows.map((r) => (
+                                    <div
                                         key={r.id}
-                                        className="hover:bg-surface-muted/60"
+                                        className="rounded-xl border border-border-subtle bg-surface p-3 text-xs"
                                     >
-                                        <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 font-medium text-text-primary shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
-                                            {r.name}
-                                        </td>
-                                        <td className="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-text-muted">
-                                            {r.accurate_code}
-                                        </td>
-                                        <TotalCells
-                                            qty={r.opening_qty}
-                                            value={r.opening_value}
-                                            showCost={showCost}
-                                        />
-                                        <TotalCells
-                                            qty={r.in_qty}
-                                            value={r.in_value}
-                                            showCost={showCost}
-                                        />
-                                        <TotalCells
-                                            qty={r.out_qty}
-                                            value={r.out_value}
-                                            showCost={showCost}
-                                        />
-                                        <TotalCells
-                                            qty={r.closing_qty}
-                                            value={r.closing_value}
-                                            showCost={showCost}
-                                            strong
-                                        />
-                                    </tr>
-                                ))}
-                                {valuationRows.length === 0 && (
-                                    <tr>
-                                        <td
-                                            colSpan={99}
-                                            className="px-3 py-6 text-center text-text-muted"
-                                        >
-                                            Barang tidak ditemukan.
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                            <tfoot className="bg-surface-muted font-semibold text-text-primary">
-                                <tr>
-                                    <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
-                                        Total Nama Barang
-                                    </td>
-                                    <td className="px-3 py-2" />
-                                    <TotalCells
-                                        qty={
-                                            valuationReport.totals.opening_qty
-                                        }
-                                        value={
-                                            valuationReport.totals.opening_value
-                                        }
-                                        showCost={showCost}
-                                    />
-                                    <TotalCells
-                                        qty={valuationReport.totals.in_qty}
-                                        value={valuationReport.totals.in_value}
-                                        showCost={showCost}
-                                    />
-                                    <TotalCells
-                                        qty={valuationReport.totals.out_qty}
-                                        value={valuationReport.totals.out_value}
-                                        showCost={showCost}
-                                    />
-                                    <TotalCells
-                                        qty={
-                                            valuationReport.totals.closing_qty
-                                        }
-                                        value={
-                                            valuationReport.totals.closing_value
-                                        }
-                                        showCost={showCost}
-                                    />
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                ) : (
-                <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                    <table
-                        className={`w-full text-xs ${showCost ? "min-w-[1180px]" : "min-w-[820px]"}`}
-                    >
-                        <thead className="bg-surface-muted text-text-muted">
-                            <tr>
-                                <th
-                                    rowSpan={2}
-                                    className="sticky left-0 z-10 min-w-[180px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap"
-                                >
-                                    Nama Barang
-                                </th>
-                                {data.warehouses.map((w) => (
-                                    <th
-                                        key={w.id}
-                                        colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary whitespace-nowrap"
-                                    >
-                                        {w.name}
-                                    </th>
-                                ))}
-                                <th
-                                    colSpan={showCost ? 2 : 1}
-                                    className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
-                                >
-                                    Total
-                                </th>
-                            </tr>
-                            <tr className="border-t border-border-subtle">
-                                {[...data.warehouses, null].map((w, i) => (
-                                    <SubHeads
-                                        key={w?.id ?? `total-${i}`}
-                                        showCost={showCost}
-                                    />
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border-subtle">
-                            {rows.map((r) => (
-                                <tr
-                                    key={r.id}
-                                    className="hover:bg-surface-muted/60"
-                                >
-                                    <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
-                                        <p className="font-medium text-text-primary">
-                                            {r.name}
-                                        </p>
-                                        <p className="text-[11px] text-text-muted">
-                                            {r.accurate_code ?? r.sku}
-                                            {r.category_name
-                                                ? ` · ${r.category_name}`
-                                                : ""}
-                                        </p>
-                                    </td>
-                                    {data.warehouses.map((w) => (
-                                        <Cells
-                                            key={w.id}
-                                            qty={r.qty[w.code] ?? 0}
-                                            cost={r.cost_price}
-                                            showCost={showCost}
-                                        />
-                                    ))}
-                                    <Cells
-                                        qty={r.total_qty}
-                                        cost={r.cost_price}
-                                        showCost={showCost}
-                                        strong
-                                    />
-                                </tr>
-                            ))}
-                            {rows.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={99}
-                                        className="px-3 py-6 text-center text-text-muted"
-                                    >
-                                        Barang tidak ditemukan.
-                                    </td>
-                                </tr>
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-text-primary">
+                                                    {r.name}
+                                                </p>
+                                                <p className="font-mono text-[11px] text-text-muted">
+                                                    {r.accurate_code}
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 text-right tabular-nums">
+                                                <span className="inline-flex rounded-md bg-navy/[0.08] px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                                    Akhir {qtyFmt(r.closing_qty)}
+                                                </span>
+                                                {showCost && r.closing_value !== null && (
+                                                    <p className="mt-0.5 text-[11px] font-semibold text-text-primary">
+                                                        {formatRupiah(r.closing_value)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-border-subtle pt-2 text-[11px] tabular-nums">
+                                            <div className="rounded-lg bg-surface-muted/60 px-2 py-1.5">
+                                                <p className="text-text-muted">Awal</p>
+                                                <p className="font-semibold text-text-primary">
+                                                    {qtyFmt(r.opening_qty)}
+                                                </p>
+                                                {showCost && r.opening_value !== null && (
+                                                    <p className="truncate text-[10px] text-text-muted">
+                                                        {formatRupiah(r.opening_value)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="rounded-lg bg-surface-muted/60 px-2 py-1.5">
+                                                <p className="text-text-muted">Masuk</p>
+                                                <p className="font-semibold text-emerald-700">
+                                                    +{qtyFmt(r.in_qty)}
+                                                </p>
+                                                {showCost && r.in_value !== null && (
+                                                    <p className="truncate text-[10px] text-text-muted">
+                                                        {formatRupiah(r.in_value)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="rounded-lg bg-surface-muted/60 px-2 py-1.5">
+                                                <p className="text-text-muted">Keluar</p>
+                                                <p className="font-semibold text-danger">
+                                                    -{qtyFmt(r.out_qty)}
+                                                </p>
+                                                {showCost && r.out_value !== null && (
+                                                    <p className="truncate text-[10px] text-text-muted">
+                                                        {formatRupiah(r.out_value)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))
                             )}
-                        </tbody>
-                        <tfoot className="bg-surface-muted font-semibold text-text-primary">
-                            <tr>
-                                <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
-                                    Total Nama Barang
-                                </td>
-                                {data.warehouses.map((w) => (
-                                    <TotalCells
-                                        key={w.id}
-                                        qty={w.total_qty}
-                                        value={w.total_value}
-                                        showCost={showCost}
-                                    />
-                                ))}
-                                <TotalCells
-                                    qty={data.total_qty}
-                                    value={data.total_value}
-                                    showCost={showCost}
-                                />
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                            <div className="rounded-xl border border-navy/20 bg-surface-muted p-3 text-xs font-semibold text-text-primary tabular-nums">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span>Total Saldo Akhir</span>
+                                    <span>
+                                        {qtyFmt(valuationReport.totals.closing_qty)}
+                                        {showCost &&
+                                            valuationReport.totals.closing_value !== null &&
+                                            ` · ${formatRupiah(valuationReport.totals.closing_value)}`}
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-[11px] font-normal text-text-muted">
+                                    Awal {qtyFmt(valuationReport.totals.opening_qty)} · Masuk +
+                                    {qtyFmt(valuationReport.totals.in_qty)} · Keluar -
+                                    {qtyFmt(valuationReport.totals.out_qty)}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
+                            <table
+                                className={`w-full text-xs ${showCost ? "min-w-[1060px]" : "min-w-[720px]"}`}
+                            >
+                                <thead className="bg-surface-muted text-text-muted">
+                                    <tr>
+                                        <th
+                                            rowSpan={2}
+                                            className="sticky left-0 z-10 min-w-[140px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold whitespace-nowrap shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] lg:min-w-[180px]"
+                                        >
+                                            Nama Barang
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="px-3 py-2 text-left font-semibold whitespace-nowrap"
+                                        >
+                                            Kode Barang
+                                        </th>
+                                        <th
+                                            colSpan={showCost ? 2 : 1}
+                                            className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        >
+                                            Saldo Awal
+                                        </th>
+                                        <th
+                                            colSpan={showCost ? 2 : 1}
+                                            className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        >
+                                            Masuk
+                                        </th>
+                                        <th
+                                            colSpan={showCost ? 2 : 1}
+                                            className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        >
+                                            Keluar
+                                        </th>
+                                        <th
+                                            colSpan={showCost ? 2 : 1}
+                                            className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        >
+                                            Saldo Akhir
+                                        </th>
+                                    </tr>
+                                    <tr className="border-t border-border-subtle">
+                                        {["awal", "masuk", "keluar", "akhir"].map(
+                                            (k) => (
+                                                <SubHeads
+                                                    key={k}
+                                                    showCost={showCost}
+                                                    costLabel="Nilai"
+                                                />
+                                            ),
+                                        )}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border-subtle">
+                                    {valuationRows.map((r) => (
+                                        <tr
+                                            key={r.id}
+                                            className="hover:bg-surface-muted/60"
+                                        >
+                                            <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 font-medium text-text-primary shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                                                {r.name}
+                                            </td>
+                                            <td className="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-text-muted">
+                                                {r.accurate_code}
+                                            </td>
+                                            <TotalCells
+                                                qty={r.opening_qty}
+                                                value={r.opening_value}
+                                                showCost={showCost}
+                                            />
+                                            <TotalCells
+                                                qty={r.in_qty}
+                                                value={r.in_value}
+                                                showCost={showCost}
+                                            />
+                                            <TotalCells
+                                                qty={r.out_qty}
+                                                value={r.out_value}
+                                                showCost={showCost}
+                                            />
+                                            <TotalCells
+                                                qty={r.closing_qty}
+                                                value={r.closing_value}
+                                                showCost={showCost}
+                                                strong
+                                            />
+                                        </tr>
+                                    ))}
+                                    {valuationRows.length === 0 && (
+                                        <tr>
+                                            <td
+                                                colSpan={99}
+                                                className="px-3 py-6 text-center text-text-muted"
+                                            >
+                                                Barang tidak ditemukan.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                                <tfoot className="bg-surface-muted font-semibold text-text-primary">
+                                    <tr>
+                                        <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                                            Total Nama Barang
+                                        </td>
+                                        <td className="px-3 py-2" />
+                                        <TotalCells
+                                            qty={
+                                                valuationReport.totals.opening_qty
+                                            }
+                                            value={
+                                                valuationReport.totals.opening_value
+                                            }
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={valuationReport.totals.in_qty}
+                                            value={valuationReport.totals.in_value}
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={valuationReport.totals.out_qty}
+                                            value={valuationReport.totals.out_value}
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={
+                                                valuationReport.totals.closing_qty
+                                            }
+                                            value={
+                                                valuationReport.totals.closing_value
+                                            }
+                                            showCost={showCost}
+                                        />
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className="space-y-2 md:hidden">
+                            {rows.length === 0 ? (
+                                <p className="rounded-xl border border-border-subtle px-3 py-6 text-center text-xs text-text-muted">
+                                    Barang tidak ditemukan.
+                                </p>
+                            ) : (
+                                rows.map((r) => (
+                                    <div
+                                        key={r.id}
+                                        className="rounded-xl border border-border-subtle bg-surface p-3 text-xs"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-text-primary">
+                                                    {r.name}
+                                                </p>
+                                                <p className="text-[11px] text-text-muted">
+                                                    {r.accurate_code ?? r.sku}
+                                                    {r.category_name
+                                                        ? ` · ${r.category_name}`
+                                                        : ""}
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 text-right tabular-nums">
+                                                <span className="inline-flex rounded-md bg-navy/[0.08] px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                                    Total {qtyFmt(r.total_qty)}
+                                                </span>
+                                                {showCost && r.cost_price !== null && (
+                                                    <p className="mt-0.5 text-[11px] font-semibold text-text-primary">
+                                                        {formatRupiah(
+                                                            r.total_qty * r.cost_price,
+                                                        )}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-border-subtle pt-2 text-[11px] tabular-nums">
+                                            {data.warehouses.map((w) => {
+                                                const q = r.qty[w.code] ?? 0;
+                                                return (
+                                                    <div
+                                                        key={w.id}
+                                                        className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted/60 px-2.5 py-1.5"
+                                                    >
+                                                        <span className="truncate text-text-muted">
+                                                            {w.name}
+                                                        </span>
+                                                        <span
+                                                            className={
+                                                                q > 0
+                                                                    ? "font-semibold text-text-primary"
+                                                                    : "text-text-muted"
+                                                            }
+                                                        >
+                                                            {qtyFmt(q)}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                            <div className="rounded-xl border border-navy/20 bg-surface-muted p-3 text-xs font-semibold text-text-primary tabular-nums">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span>Total Seluruh Gudang</span>
+                                    <span>
+                                        {qtyFmt(data.total_qty)}
+                                        {showCost &&
+                                            data.total_value !== null &&
+                                            ` · ${formatRupiah(data.total_value)}`}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
+                            <table
+                                className={`w-full text-xs ${showCost ? "min-w-[1180px]" : "min-w-[820px]"}`}
+                            >
+                                <thead className="bg-surface-muted text-text-muted">
+                                    <tr>
+                                        <th
+                                            rowSpan={2}
+                                            className="sticky left-0 z-10 min-w-[140px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold whitespace-nowrap shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] lg:min-w-[180px]"
+                                        >
+                                            Nama Barang
+                                        </th>
+                                        {data.warehouses.map((w) => (
+                                            <th
+                                                key={w.id}
+                                                colSpan={showCost ? 2 : 1}
+                                                className="border-l border-border-subtle px-3 py-2 text-center font-semibold whitespace-nowrap text-text-primary"
+                                            >
+                                                {w.name}
+                                            </th>
+                                        ))}
+                                        <th
+                                            colSpan={showCost ? 2 : 1}
+                                            className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        >
+                                            Total
+                                        </th>
+                                    </tr>
+                                    <tr className="border-t border-border-subtle">
+                                        {[...data.warehouses, null].map((w, i) => (
+                                            <SubHeads
+                                                key={w?.id ?? `total-${i}`}
+                                                showCost={showCost}
+                                            />
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border-subtle">
+                                    {rows.map((r) => (
+                                        <tr
+                                            key={r.id}
+                                            className="hover:bg-surface-muted/60"
+                                        >
+                                            <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                                                <p className="font-medium text-text-primary">
+                                                    {r.name}
+                                                </p>
+                                                <p className="text-[11px] text-text-muted">
+                                                    {r.accurate_code ?? r.sku}
+                                                    {r.category_name
+                                                        ? ` · ${r.category_name}`
+                                                        : ""}
+                                                </p>
+                                            </td>
+                                            {data.warehouses.map((w) => (
+                                                <Cells
+                                                    key={w.id}
+                                                    qty={r.qty[w.code] ?? 0}
+                                                    cost={r.cost_price}
+                                                    showCost={showCost}
+                                                />
+                                            ))}
+                                            <Cells
+                                                qty={r.total_qty}
+                                                cost={r.cost_price}
+                                                showCost={showCost}
+                                                strong
+                                            />
+                                        </tr>
+                                    ))}
+                                    {rows.length === 0 && (
+                                        <tr>
+                                            <td
+                                                colSpan={99}
+                                                className="px-3 py-6 text-center text-text-muted"
+                                            >
+                                                Barang tidak ditemukan.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                                <tfoot className="bg-surface-muted font-semibold text-text-primary">
+                                    <tr>
+                                        <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                                            Total Nama Barang
+                                        </td>
+                                        {data.warehouses.map((w) => (
+                                            <TotalCells
+                                                key={w.id}
+                                                qty={w.total_qty}
+                                                value={w.total_value}
+                                                showCost={showCost}
+                                            />
+                                        ))}
+                                        <TotalCells
+                                            qty={data.total_qty}
+                                            value={data.total_value}
+                                            showCost={showCost}
+                                        />
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </>
                 )}
                 {showCost && (
                     <p className="mt-2 text-[11px] text-text-muted">

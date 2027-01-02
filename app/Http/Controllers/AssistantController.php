@@ -62,7 +62,7 @@ class AssistantController extends Controller
         $fileIds = $validated['attachments'] ?? [];
 
         // Pertanyaan yang jelas di luar dasbor langsung ditolak, tanpa memanggil AI dan tanpa memakai token.
-        if ($fileIds === [] && TopicGuard::isOffTopic($validated['message'])) {
+        if (TopicGuard::isOffTopic($validated['message'])) {
             return response()->json(TopicGuard::refusal($user->userRole()));
         }
 

@@ -182,10 +182,37 @@ class SystemAlertService
             return;
         }
 
-        if ($channel->token_expires_at->lte(now()->addDay())) {
+        // Token akses Shopee memang hanya berumur 4 jam (diperpanjang otomatis tiap 30 menit):
+        // jangan memicu spam alert "< 24 jam" pada token Shopee yang sehat; pantau refresh_token_expires_at bila tersedia.
+        $isShopee = $prefix === 'shopee';
+        $warningWindow = $isShopee ? now()->addMinutes(30) : now()->addDay();
+        $refreshExpRaw = is_array($channel->credentials) ? ($channel->credentials['refresh_token_expires_at'] ?? null) : null;
+        if ($isShopee && is_string($refreshExpRaw) && $refreshExpRaw !== '') {
+            try {
+                $refreshExp = \Illuminate\Support\Carbon::parse($refreshExpRaw);
+                if ($refreshExp->lte(now()->addDays(5))) {
+                    $this->report(
+                        code: "{$prefix}.token_expiring",
+                        title: "Refresh Token {$label} segera kedaluwarsa (< 5 hari)",
+                        message: "Masa otorisasi 30 hari {$label} berakhir pada ".$refreshExp->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB. Sambungkan ulang toko Shopee agar sinkron tidak terhenti.',
+                        channel: $channel,
+                        severity: SystemAlert::SEVERITY_WARNING,
+                        actionHint: 'Buka Toko Online lalu klik Sambungkan Ulang Akun Shopee.',
+                        actionUrl: '/channels',
+                        context: ['refresh_expires_at' => $refreshExp->toIso8601String()],
+                    );
+                    $this->resolveByCode("{$prefix}.token_expired", $channel, 'Token aktif.');
+
+                    return;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        if ($channel->token_expires_at->lte($warningWindow)) {
             $this->report(
                 code: "{$prefix}.token_expiring",
-                title: "Token API {$label} segera kedaluwarsa (< 24 jam)",
+                title: $isShopee ? "Token API {$label} segera kedaluwarsa (< 30 menit)" : "Token API {$label} segera kedaluwarsa (< 24 jam)",
                 message: "Token {$label} akan berakhir pada ".$channel->token_expires_at->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB. Pastikan refresh token aktif.',
                 channel: $channel,
                 severity: SystemAlert::SEVERITY_WARNING,

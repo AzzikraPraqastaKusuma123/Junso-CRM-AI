@@ -42,7 +42,7 @@ export default function PackingSlipPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-100 text-slate-900 print:bg-white">
+        <div className="min-h-dvh bg-slate-100 text-slate-900 print:bg-white">
             <Head title="Packing Slip dan Pick List" />
 
             <style>{`
@@ -54,7 +54,7 @@ export default function PackingSlipPage() {
                 }
             `}</style>
 
-            <div className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface">
+            <div className="no-print pt-safe sticky top-0 z-20 border-b border-border-subtle bg-surface">
                 <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <Link
@@ -205,8 +205,8 @@ export default function PackingSlipPage() {
                                 </p>
                             </div>
 
-                            <div className="mt-2.5 overflow-x-auto">
-                                <table className="w-full min-w-[280px] border-t border-slate-200 text-[11px] tabular-nums">
+                            <div className="mt-2.5 overflow-x-auto print:overflow-visible">
+                                <table className="w-full min-w-[280px] border-t border-slate-200 text-[11px] tabular-nums print:min-w-0">
                                     <thead>
                                         <tr className="border-b border-slate-200 text-slate-500">
                                             <th className="w-6 py-1 text-center">
@@ -225,7 +225,7 @@ export default function PackingSlipPage() {
                                                     <span className="inline-block h-3 w-3 rounded border border-slate-400" />
                                                 </td>
                                                 <td className="py-1.5 pr-2">
-                                                    <span className="break-all font-mono font-semibold text-[#0B1739]">
+                                                    <span className="break-all font-mono font-semibold text-navy">
                                                         {it.sku}
                                                     </span>
                                                     <p className="text-slate-700">

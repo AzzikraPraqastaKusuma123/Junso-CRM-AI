@@ -7,13 +7,17 @@ const PHONE_WIDTH = 768;
 /** HP, tablet, aplikasi HP NOT, dan mode responsif HP. Laptop dengan jendela kecil tidak termasuk. */
 export function isPhone(): boolean {
     if (typeof window === "undefined") return false;
+    const hasFinePointer = window.matchMedia("(any-pointer: fine)").matches;
     const touchOnly =
-        window.matchMedia("(pointer: coarse)").matches &&
-        !window.matchMedia("(any-pointer: fine)").matches;
+        window.matchMedia("(pointer: coarse)").matches && !hasFinePointer;
     const phoneAgent = /Android|iPhone|iPad|iPod|Mobile/i.test(
         navigator.userAgent,
     );
-    return touchOnly || phoneAgent || window.innerWidth < PHONE_WIDTH;
+    return (
+        touchOnly ||
+        phoneAgent ||
+        (!hasFinePointer && window.innerWidth < PHONE_WIDTH)
+    );
 }
 
 /**

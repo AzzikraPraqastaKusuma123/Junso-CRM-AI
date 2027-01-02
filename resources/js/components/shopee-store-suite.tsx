@@ -8,8 +8,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatRupiah } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type ShopeeListing = {
     listing_id: number;
@@ -81,12 +81,14 @@ export function ShopeeStoreSuite({
     const loadListings = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetch("/shopee-suite/listings", {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            });
-            const data = await res.json();
-            const items: ShopeeListing[] = Array.isArray(data.items)
+            const { ok, data, error } = await fetchJson<{
+                items?: ShopeeListing[];
+            }>("/shopee-suite/listings");
+            if (!ok) {
+                setNotice(error ?? "Gagal memuat daftar produk Shopee.");
+                return;
+            }
+            const items: ShopeeListing[] = Array.isArray(data?.items)
                 ? data.items
                 : [];
             setListings(items);
@@ -101,15 +103,15 @@ export function ShopeeStoreSuite({
 
     const loadProductDetail = useCallback(async (itemId: string) => {
         if (!itemId) return;
-        const res = await fetch(
-            `/shopee-suite/products/${encodeURIComponent(itemId)}`,
-            {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            },
-        );
-        const data = await res.json();
-        if (data.ok && data.product) {
+        const { ok, data, error } = await fetchJson<{
+            ok?: boolean;
+            product?: { item_name?: string; description?: string };
+        }>(`/shopee-suite/products/${encodeURIComponent(itemId)}`);
+        if (!ok) {
+            setNotice(error ?? "Gagal memuat detail produk Shopee.");
+            return;
+        }
+        if (data?.ok && data.product) {
             setItemTitle(String(data.product.item_name ?? ""));
             setItemDescription(String(data.product.description ?? ""));
         }
@@ -118,15 +120,14 @@ export function ShopeeStoreSuite({
     const loadAnalytics = useCallback(async (periodDays: number) => {
         setLoading(true);
         try {
-            const res = await fetch(
-                `/shopee-suite/analytics?days=${periodDays}`,
-                {
-                    headers: { Accept: "application/json" },
-                    credentials: "same-origin",
-                },
-            );
-            const data = await res.json();
-            if (data.ok) setAnalytics(data as ShopeeAnalytics);
+            const { ok, data, error } = await fetchJson<
+                ShopeeAnalytics & { ok?: boolean }
+            >(`/shopee-suite/analytics?days=${periodDays}`);
+            if (!ok) {
+                setNotice(error ?? "Gagal memuat analitik Shopee.");
+                return;
+            }
+            if (data?.ok) setAnalytics(data);
         } finally {
             setLoading(false);
         }
@@ -135,15 +136,18 @@ export function ShopeeStoreSuite({
     const loadAms = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetch("/shopee-suite/affiliate", {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            });
-            const data = await res.json();
+            const { ok, data, error } = await fetchJson<{
+                campaigns?: AmsCampaign[];
+                message?: string;
+            }>("/shopee-suite/affiliate");
+            if (!ok) {
+                setAmsMessage(error ?? "Gagal memuat data affiliate Shopee.");
+                return;
+            }
             setAmsCampaigns(
-                Array.isArray(data.campaigns) ? data.campaigns : [],
+                Array.isArray(data?.campaigns) ? data.campaigns : [],
             );
-            setAmsMessage(data.message ? String(data.message) : null);
+            setAmsMessage(data?.message ? String(data.message) : null);
         } finally {
             setLoading(false);
         }
@@ -170,22 +174,25 @@ export function ShopeeStoreSuite({
         setBusyAi(true);
         setNotice(null);
         try {
-            const res = await fetch("/shopee-suite/products/ai-copy", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                title?: string;
+                description?: string;
+                message?: string;
+            }>("/shopee-suite/products/ai-copy", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: itemTitle,
                     description: itemDescription,
                     notes: aiNotes,
                 }),
             });
-            const data = await res.json();
-            if (data.ok) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menyusun draf SEO Shopee.");
+                return;
+            }
+            if (data?.ok) {
                 if (data.title) setItemTitle(String(data.title));
                 if (data.description) {
                     setItemDescription(String(data.description));
@@ -193,6 +200,8 @@ export function ShopeeStoreSuite({
                 setNotice(
                     "Draf judul dan deskripsi SEO Shopee siap ditinjau sebelum disimpan.",
                 );
+            } else if (data?.message) {
+                setNotice(String(data.message));
             }
         } finally {
             setBusyAi(false);
@@ -205,29 +214,22 @@ export function ShopeeStoreSuite({
         setSaving(true);
         setNotice(null);
         try {
-            const res = await fetch(
+            const { ok, data, error } = await fetchJson<{ message?: string }>(
                 `/shopee-suite/products/${encodeURIComponent(selectedItemId)}`,
                 {
                     method: "POST",
-                    credentials: "same-origin",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Accept: "application/json",
-                        ...csrfHeaders(),
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         item_name: itemTitle,
                         description: itemDescription,
                     }),
                 },
             );
-            const data = await res.json();
-            setNotice(
-                String(
-                    data.message ||
-                        (res.ok ? "Produk Shopee diperbarui." : "Gagal menyimpan."),
-                ),
-            );
+            if (!ok) {
+                setNotice(error ?? "Gagal menyimpan produk Shopee.");
+                return;
+            }
+            setNotice(String(data?.message || "Produk Shopee diperbarui."));
         } finally {
             setSaving(false);
         }
@@ -235,23 +237,29 @@ export function ShopeeStoreSuite({
 
     const handleDiagnose = async () => {
         setDiagnosing(true);
+        setNotice(null);
         try {
-            const res = await fetch("/shopee-suite/analytics/diagnose", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                diagnosis?: string;
+                actions?: string[];
+                message?: string;
+            }>("/shopee-suite/analytics/diagnose", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ days }),
             });
-            const data = await res.json();
-            if (data.ok) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menjalankan diagnosa analitik Shopee.");
+                return;
+            }
+            if (data?.ok) {
                 setDiagnosis({
                     diagnosis: String(data.diagnosis || ""),
                     actions: Array.isArray(data.actions) ? data.actions : [],
                 });
+            } else if (data?.message) {
+                setNotice(String(data.message));
             }
         } finally {
             setDiagnosing(false);

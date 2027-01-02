@@ -197,6 +197,8 @@ class AuthController extends Controller
         RateLimiter::clear($throttleKey);
         RateLimiter::clear($emailKey);
         $request->session()->regenerate();
+        // Riwayat halaman akun sebelumnya di HP atau browser ini tidak boleh terbuka lagi lewat tombol Kembali.
+        Inertia::clearHistory();
 
         $user->forceFill([
             'last_login_at' => now(),
@@ -268,6 +270,7 @@ class AuthController extends Controller
         Auth::logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        Inertia::clearHistory();
         if ($request->boolean('not_app')) {
             // Keluar dari aplikasi HP NOT Junso: login berikutnya kembali ke aplikasi.
             $request->session()->put('url.intended', url('/not-app'));

@@ -57,6 +57,7 @@ export default function ProjectsIndex({
     const [aspect, setAspect] = useState("semua");
     const [creator, setCreator] = useState("semua");
     const [sort, setSort] = useState("baru");
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const isTeamView =
         canSeeAll ||
@@ -73,12 +74,16 @@ export default function ProjectsIndex({
     }, [projects]);
 
     const remove = (p: ProjectRow) => {
+        if (deletingId !== null) return;
         if (
             confirm(
                 `Hapus proyek "${p.title}"? File mentah di laptop ini juga tidak dipakai lagi.`,
             )
         ) {
-            router.delete(`/studio/proyek/${p.id}`);
+            router.delete(`/studio/proyek/${p.id}`, {
+                onStart: () => setDeletingId(p.id),
+                onFinish: () => setDeletingId(null),
+            });
         }
     };
 

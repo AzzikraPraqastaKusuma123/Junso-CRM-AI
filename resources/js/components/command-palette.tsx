@@ -9,10 +9,16 @@ import {
     CalendarDays,
     ClipboardCheck,
     ClipboardList,
+    Clock,
+    DatabaseBackup,
     FileSpreadsheet,
+    Fingerprint,
+    Globe,
     KeyRound,
     LayoutGrid,
     Loader2,
+    PackageCheck,
+    Plus,
     Printer,
     Radio,
     Search,
@@ -28,6 +34,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGlobalSearch } from "@/components/global-search";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 
 type PaletteEntry = {
     id: string;
@@ -163,6 +171,24 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 keywords: "pengaturan api key telegram email kuota",
                 icon: Settings,
             },
+            {
+                id: "nav-backups-admin",
+                group: "Aksi Cepat Admin",
+                title: "Backup Database dan File (.sql / .zip)",
+                subtitle: "Buat salinan cadangan data dan pindah hosting",
+                href: "/admin/backups",
+                keywords: "backup sql zip cadangan database",
+                icon: DatabaseBackup,
+            },
+            {
+                id: "nav-absensi-admin",
+                group: "Navigasi Cepat",
+                title: "Absensi Tim",
+                subtitle: "Pantau kehadiran dan aturan absensi",
+                href: "/absensi",
+                keywords: "absensi hadir izin cuti",
+                icon: Fingerprint,
+            },
         ];
     }
 
@@ -183,6 +209,21 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             icon: LayoutGrid,
         },
         {
+            id: "nav-absensi",
+            group: "Aksi Cepat",
+            title:
+                role === "owner"
+                    ? "Absensi Tim dan Persetujuan Izin"
+                    : "Absen Masuk / Pulang dan Teman Kerja",
+            subtitle:
+                role === "owner"
+                    ? "Pantau kehadiran tim hari ini dan setujui pengajuan izin"
+                    : "Absensi harian, riwayat bulan ini, dan pengajuan izin",
+            href: role === "owner" ? "/absensi?tab=tim" : "/absensi",
+            keywords: "absensi absen masuk pulang izin sakit cuti teman kerja",
+            icon: Fingerprint,
+        },
+        {
             id: "nav-orders",
             group: "Navigasi Cepat",
             title: "Pesanan Masuk dan Verifikasi Packing",
@@ -191,6 +232,37 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             keywords: "order pesanan resi scan barcode",
             icon: ShoppingBag,
         },
+        ...(role === "karyawan"
+            ? [
+                  {
+                      id: "act-scan-packing",
+                      group: "Aksi Cepat",
+                      title: "Pesanan Siap Kemas dan Scan Barcode",
+                      subtitle: "Langsung buka antrean paket siap dikirim",
+                      href: "/orders?status=ready_to_ship",
+                      keywords: "kemas packing barcode scan siap kirim",
+                      icon: PackageCheck,
+                  },
+                  {
+                      id: "act-manual-order",
+                      group: "Aksi Cepat",
+                      title: "Catat Pesanan Manual Baru",
+                      subtitle: "Input pesanan WA atau transaksi langsung",
+                      href: "/orders?open=manual",
+                      keywords: "manual order catat pesanan baru",
+                      icon: Plus,
+                  },
+                  {
+                      id: "act-qc-staff",
+                      group: "Aksi Cepat",
+                      title: "Antrean QC dan Komplain Pembeli",
+                      subtitle: "Periksa paket retur dan tindak lanjut komplain",
+                      href: "/agen/qc",
+                      keywords: "qc komplain retur paket",
+                      icon: ShieldCheck,
+                  },
+              ]
+            : []),
         {
             id: "nav-offline-event",
             group: "Navigasi Cepat",
@@ -350,9 +422,27 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 icon: Sparkles,
             },
             {
+                id: "nav-website-owner",
+                group: "Kontrol Owner",
+                title: "Admin Website junso.id",
+                subtitle: "Kelola produk website, voucher, member, dan pesanan web",
+                href: "/website-admin",
+                keywords: "website junso produk voucher member banner",
+                icon: Globe,
+            },
+            {
+                id: "nav-vip-owner",
+                group: "Aksi Cepat",
+                title: "Persetujuan Member VIP Menunggu",
+                subtitle: "Tinjau dan setujui pendaftar VIP terbaru",
+                href: "/customers?membership=pending",
+                keywords: "vip persetujuan member pelanggan",
+                icon: Users,
+            },
+            {
                 id: "nav-audit",
                 group: "Keuangan Owner",
-                title: "Audit Login dan Keamanan Tim",
+                title: "Riwayat Keamanan Login Tim",
                 subtitle: "Riwayat masuk dan aktivitas keamanan akun",
                 href: "/owner/audit",
                 keywords: "audit login keamanan",
@@ -373,10 +463,33 @@ export function CommandPalette({
     role: string;
     onClose: () => void;
 }) {
+    const recentKey = `junso_cmd_recent_${role}`;
     const [query, setQuery] = useState("");
     const [activeIdx, setActiveIdx] = useState(0);
+    const [recentQueries, setRecentQueries] = useState<string[]>(() => {
+        const raw = safeLocalGet(recentKey);
+        if (!raw) return [];
+        try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed)
+                ? parsed.filter((v): v is string => typeof v === "string").slice(0, 4)
+                : [];
+        } catch {
+            return [];
+        }
+    });
     const inputRef = useRef<HTMLInputElement | null>(null);
     const liveSearch = useGlobalSearch(open ? query : "");
+
+    const rememberQuery = (term: string) => {
+        const clean = term.trim();
+        if (clean.length < 2) return;
+        setRecentQueries((prev) => {
+            const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 4);
+            safeLocalSet(recentKey, JSON.stringify(next));
+            return next;
+        });
+    };
 
     useEffect(() => {
         if (open) {
@@ -413,11 +526,16 @@ export function CommandPalette({
         setActiveIdx(0);
     }, [query, entries.length]);
 
+    useModalBehavior(open, onClose);
+
     if (!open) {
         return null;
     }
 
     const go = (href: string) => {
+        if (query.trim().length >= 2) {
+            rememberQuery(query);
+        }
         onClose();
         router.visit(href);
     };
@@ -479,7 +597,11 @@ export function CommandPalette({
                         ref={inputRef}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Ketik nama menu, nomor pesanan, SKU, atau nama pelanggan..."
+                        placeholder={
+                            role === "administrator"
+                                ? "Cari menu, setelan API, produk, atau log sinkron..."
+                                : "Cari menu, aksi cepat, nomor pesanan, SKU, atau nama pelanggan..."
+                        }
                         className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted focus-visible:shadow-none"
                     />
                     {liveSearch.loading && (
@@ -496,6 +618,26 @@ export function CommandPalette({
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2">
+                    {query.trim() === "" && recentQueries.length > 0 && (
+                        <div className="mb-2 border-b border-border-subtle px-2.5 pt-1 pb-2.5">
+                            <p className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold tracking-wider text-text-muted uppercase">
+                                <Clock className="h-3 w-3" />
+                                Baru Dicari
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                                {recentQueries.map((term) => (
+                                    <button
+                                        key={term}
+                                        type="button"
+                                        onClick={() => setQuery(term)}
+                                        className="rounded-md border border-border-subtle bg-surface-muted/60 px-2.5 py-1 text-[11.5px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted"
+                                    >
+                                        {term}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     {entries.length === 0 ? (
                         <p className="px-4 py-8 text-center text-xs text-text-muted">
                             Tidak ditemukan menu atau data untuk “{query}”.

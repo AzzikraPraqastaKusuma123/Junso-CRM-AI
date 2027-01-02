@@ -218,7 +218,9 @@ export type PermissionCode =
     | "schedule.manage"
     | "affiliate.auto_chat"
     | "attendance.manage"
-    | "attendance.review";
+    | "attendance.review"
+    | "attendance.view"
+    | "activity.view_all";
 
 export type PermissionOption = {
     value: PermissionCode;

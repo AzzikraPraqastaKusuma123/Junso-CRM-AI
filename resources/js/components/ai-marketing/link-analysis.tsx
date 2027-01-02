@@ -178,6 +178,7 @@ async function uploadRecording(
         );
         const res = await fetch("/ai-marketing/analisis-link/rekaman", {
             method: "POST",
+            credentials: "same-origin",
             headers: {
                 Accept: "application/json",
                 "X-XSRF-TOKEN": readXsrfToken(),
@@ -482,11 +483,13 @@ function Detail({
     };
 
     const remove = () => {
-        if (!window.confirm("Hapus analisis ini?")) {
+        if (pct !== null || !window.confirm("Hapus analisis ini?")) {
             return;
         }
+        setPct(0);
         router.delete(`/ai-marketing/analisis-link/${item.id}`, {
             preserveScroll: true,
+            onFinish: () => setPct(null),
         });
     };
 
@@ -895,6 +898,7 @@ export function LinkAnalysisPanel({
             try {
                 await fetch(`/ai-marketing/analisis-link/${pendingId}/proses`, {
                     method: "POST",
+                    credentials: "same-origin",
                     headers: {
                         Accept: "application/json",
                         "X-XSRF-TOKEN": readXsrfToken(),
@@ -916,12 +920,18 @@ export function LinkAnalysisPanel({
         };
     }, [pendingId]);
 
-    const analyzePost = (postId: number) =>
+    const analyzePost = (postId: number) => {
+        if (busy) return;
+        setBusy(true);
         router.post(
             "/ai-marketing/analisis-link",
             { post_id: postId },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onFinish: () => setBusy(false),
+            },
         );
+    };
 
     const send = async (raw: string, recording: File | null) => {
         setErr(null);

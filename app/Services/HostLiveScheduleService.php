@@ -28,8 +28,8 @@ class HostLiveScheduleService
     public const TZ = 'Asia/Jakarta';
 
     public const LANES = [
-        'tiktok' => 'TikTok FEVES',
-        'shopee' => 'Shopee FEVES',
+        'tiktok' => 'TikTok',
+        'shopee' => 'Shopee',
         'external' => 'Live luar',
         'content' => 'Konten',
         'break' => 'Istirahat',
@@ -326,7 +326,7 @@ class HostLiveScheduleService
             ->all();
     }
 
-    /** Ringkas satu blok untuk riwayat, contoh: TikTok FEVES 19 sampai 22 Tasya. */
+    /** Ringkas satu blok untuk riwayat, contoh: TikTok 19 sampai 22 Tasya. */
     private function describe(array $a): string
     {
         $name = ! empty($a['live_crew_id']) ? LiveCrew::query()->whereKey($a['live_crew_id'])->value('name') : null;

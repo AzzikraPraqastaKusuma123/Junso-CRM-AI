@@ -305,11 +305,11 @@ class HandleInertiaRequests extends Middleware
                 ];
             },
             'adminAlerts' => function () use ($user, $role): ?array {
-                if ($user === null || ! in_array($role, [UserRole::Administrator, UserRole::Owner], true) || ! $this->hasAppTables()) {
+                if ($user === null || $role !== UserRole::Administrator || ! $this->hasAppTables()) {
                     return null;
                 }
 
-                return app(SystemAlertService::class)->summaryForAdmin(6, $role === UserRole::Administrator);
+                return app(SystemAlertService::class)->summaryForAdmin(6, true);
             },
             'stockAlerts' => function () use ($user): ?array {
                 if ($user === null || ! $this->hasAppTables()) {
@@ -319,7 +319,7 @@ class HandleInertiaRequests extends Middleware
                 return app(StockAlertService::class)->summary(50);
             },
             'apiConnectionStatus' => function () use ($user, $role): ?array {
-                if ($user === null || ! in_array($role, [UserRole::Administrator, UserRole::Owner], true) || ! $this->hasAppTables()) {
+                if ($user === null || $role !== UserRole::Administrator || ! $this->hasAppTables()) {
                     return null;
                 }
 

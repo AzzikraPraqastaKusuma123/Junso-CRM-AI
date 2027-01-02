@@ -1,4 +1,5 @@
 import { Link } from "@inertiajs/react";
+import { useEffect, useRef } from "react";
 import {
     BarChart3,
     CalendarClock,
@@ -17,39 +18,83 @@ export const fileField =
     "block w-full min-w-0 max-w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[12.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 file:mr-2 file:rounded-md file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1 file:text-[11.5px] file:font-medium file:text-navy";
 
 const MENUS = [
-    { href: "/agen/marketplace", text: "Analisis Marketplace", icon: BarChart3 },
-    { href: "/agen/operasional", text: "Operasional dan Affiliate", icon: UsersRound },
-    { href: "/agen/qc", text: "QC Pesanan dan Komplain", icon: ClipboardCheck },
-    { href: "/agen/konten", text: "Asisten Konten", icon: PenSquare },
-    { href: "/agen/jadwal", text: "Jadwal AI", icon: CalendarClock },
+    {
+        href: "/agen/marketplace",
+        text: "Analisis Marketplace",
+        short: "Marketplace",
+        icon: BarChart3,
+    },
+    {
+        href: "/agen/operasional",
+        text: "Operasional dan Affiliate",
+        short: "Operasional",
+        icon: UsersRound,
+    },
+    {
+        href: "/agen/qc",
+        text: "QC dan Komplain",
+        short: "QC",
+        icon: ClipboardCheck,
+    },
+    {
+        href: "/agen/konten",
+        text: "Asisten Konten",
+        short: "Konten",
+        icon: PenSquare,
+    },
+    {
+        href: "/agen/jadwal",
+        text: "Jadwal AI",
+        short: "Jadwal",
+        icon: CalendarClock,
+    },
 ] as const;
 
-/** Pindah cepat antar menu SOP. */
+/**
+ * Pindah cepat antar menu SOP. Bentuknya tab bergaris bawah seperti Beranda,
+ * supaya tidak tertukar dengan tombol aksi di kepala halaman. Nama sama dengan sidebar.
+ */
 export function AgentMenu({ active }: { active: string }) {
+    const activeRef = useRef<HTMLAnchorElement>(null);
+
+    // Di HP tab aktif digeser ke tengah supaya tidak tersembunyi di ujung.
+    useEffect(() => {
+        activeRef.current?.scrollIntoView({
+            block: "nearest",
+            inline: "center",
+        });
+    }, [active]);
+
     return (
         <nav
             aria-label="Menu agen"
-            className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+            className="border-b border-border-subtle"
             data-tour="agent-menu"
         >
-            {MENUS.map((m) => {
-                const on = m.href === active;
-                const Icon = m.icon;
-                return (
-                    <Link
-                        key={m.href}
-                        href={m.href}
-                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
-                            on
-                                ? "border-navy bg-navy text-white"
-                                : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
-                        }`}
-                    >
-                        <Icon className="h-3.5 w-3.5 shrink-0" />
-                        {m.text}
-                    </Link>
-                );
-            })}
+            <div className="no-scrollbar -mb-px flex min-w-0 items-center gap-5 overflow-x-auto sm:gap-6">
+                {MENUS.map((m) => {
+                    const on = m.href === active;
+                    const Icon = m.icon;
+                    return (
+                        <Link
+                            key={m.href}
+                            ref={on ? activeRef : undefined}
+                            href={m.href}
+                            aria-current={on ? "page" : undefined}
+                            title={m.text}
+                            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 border-b-2 text-[13px] whitespace-nowrap transition-colors duration-150 sm:h-9 sm:min-h-0 ${
+                                on
+                                    ? "border-navy font-semibold text-navy"
+                                    : "border-transparent font-medium text-text-muted hover:border-border-subtle hover:text-text-primary"
+                            }`}
+                        >
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            <span className="sm:hidden">{m.short}</span>
+                            <span className="hidden sm:inline">{m.text}</span>
+                        </Link>
+                    );
+                })}
+            </div>
         </nav>
     );
 }

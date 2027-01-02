@@ -355,6 +355,8 @@ class JadwalAiTest extends TestCase
             'graph.threads.net/oauth/access_token' => Http::response(['access_token' => 'pendek', 'user_id' => 'th1']),
             'graph.threads.net/access_token*' => Http::response(['access_token' => 'panjang', 'expires_in' => 5184000]),
             'graph.threads.net/v1.0/me*' => Http::response(['id' => 'th1', 'username' => 'junso.official']),
+            // Setelah login, CRM langsung menguji izin posting Threads.
+            'graph.threads.net/v1.0/th1/threads_publishing_limit*' => Http::response(['data' => [['quota_usage' => 0]]]),
         ]);
 
         $this->actingAs($admin)->get('/agen/jadwal/threads/callback?state='.$state.'&code=abc')

@@ -633,7 +633,11 @@ function TourOverlay({
         const width = Math.min(360, viewport.w - 24);
         if (!hole) {
             return mobile
-                ? { left: 12, right: 12, bottom: 12 }
+                ? {
+                      left: 12,
+                      right: 12,
+                      bottom: "max(12px, env(safe-area-inset-bottom))",
+                  }
                 : {
                       width,
                       left: (viewport.w - width) / 2,
@@ -643,8 +647,16 @@ function TourOverlay({
         if (mobile) {
             const lower = hole.y + hole.h / 2 > viewport.h * 0.5;
             return lower
-                ? { left: 12, right: 12, top: 12 }
-                : { left: 12, right: 12, bottom: 12 };
+                ? {
+                      left: 12,
+                      right: 12,
+                      top: "max(12px, env(safe-area-inset-top))",
+                  }
+                : {
+                      left: 12,
+                      right: 12,
+                      bottom: "max(12px, env(safe-area-inset-bottom))",
+                  };
         }
         const left = Math.min(
             Math.max(12, hole.x + hole.w / 2 - width / 2),
@@ -786,7 +798,7 @@ function TourOverlay({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="junso-tour-title"
-                className="pointer-events-auto absolute rounded-[10px] border border-border-subtle bg-surface p-5 shadow-xl transition-[top,left,bottom] duration-150"
+                className="pointer-events-auto absolute max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[10px] border border-border-subtle bg-surface p-5 shadow-xl transition-[top,left,bottom] duration-150"
                 style={cardStyle}
             >
                 <div className="mb-2 flex items-center justify-between gap-2">

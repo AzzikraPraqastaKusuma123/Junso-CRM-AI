@@ -13,6 +13,7 @@ use App\Services\Social\FacebookPublisher;
 use App\Services\Social\InstagramPublisher;
 use App\Services\Social\MetaConnectionService;
 use App\Services\Social\PostingTimeAdvisor;
+use App\Services\Social\SocialErrorHint;
 use App\Services\Social\SocialPublishService;
 use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\ThreadsPublisher;
@@ -710,7 +711,7 @@ class SocialScheduleController extends Controller
             'status' => $post->status,
             'status_label' => self::STATUS_LABELS[$post->status] ?? $post->status,
             'post_url' => $post->post_url,
-            'last_error' => $post->last_error,
+            'last_error' => SocialErrorHint::display($post->last_error),
             'published_at' => $post->published_at?->toIso8601String(),
             'editable' => $post->isEditable(),
             'tiktok' => $t === [] ? null : [

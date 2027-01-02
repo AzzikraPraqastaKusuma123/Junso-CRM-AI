@@ -21,7 +21,8 @@ import {
     Users,
     X,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { LiveCameraModal } from "@/components/live-camera-modal";
 import { PULSE_NOT_EVENT } from "@/hooks/use-realtime-pulse";
@@ -46,6 +47,7 @@ import {
     VIDEO_MAX_MB,
 } from "@/components/not/file-rules";
 import { MessageActionMenu } from "@/components/not/message-action-menu";
+import { PhotoZoomLightbox } from "@/components/not/photo-zoom-lightbox";
 import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { findUrls, isShortTikTok, videosInText } from "@/components/not/video-links";
@@ -190,6 +192,9 @@ export default function TeamUpdateChatPage({
         url: string;
         name: string;
     } | null>(null);
+    const closeLightbox = useCallback(() => setLightbox(null), []);
+    useModalBehavior(lightbox !== null, closeLightbox);
+    const [mutatingBusy, setMutatingBusy] = useState(false);
     const [groupModal, setGroupModal] = useState<{
         mode: "create" | "edit";
         group?: TaskRow;
@@ -540,6 +545,10 @@ export default function TeamUpdateChatPage({
                 : `/update-tim/rooms/${targetRoomId}/messages`;
 
         const queuedFiles = files;
+        if (queuedFiles.length > 0 && sendingRef.current) {
+            setFileNotice("Tunggu unggahan file sebelumnya selesai.");
+            return;
+        }
         const curReply = replyTo;
         const scopeOpts = {
             note: isDailyNote,
@@ -596,16 +605,21 @@ export default function TeamUpdateChatPage({
     };
 
     const deleteMessage = (msgId: number) => {
+        if (mutatingBusy) return;
+        setMutatingBusy(true);
         const url = isSystemRoom
             ? `/update-tim/messages/${msgId}`
             : `/update-tim/rooms/${activeRoom.id}/messages/${msgId}`;
         router.delete(url, {
             preserveScroll: true,
             onSuccess: () => setConfirmDeleteId(null),
+            onFinish: () => setMutatingBusy(false),
         });
     };
 
     const promoteMessage = (msgId: number) => {
+        if (mutatingBusy) return;
+        setMutatingBusy(true);
         const url = isSystemRoom
             ? `/update-tim/messages/${msgId}/promote`
             : `/update-tim/rooms/${activeRoom.id}/messages/${msgId}/promote`;
@@ -619,6 +633,7 @@ export default function TeamUpdateChatPage({
             {
                 preserveScroll: true,
                 onSuccess: () => setPromoteMsgId(null),
+                onFinish: () => setMutatingBusy(false),
             },
         );
     };
@@ -846,7 +861,10 @@ export default function TeamUpdateChatPage({
                                             <span>Hapus grup?</span>
                                             <button
                                                 type="button"
+                                                disabled={mutatingBusy}
                                                 onClick={() => {
+                                                    if (mutatingBusy) return;
+                                                    setMutatingBusy(true);
                                                     router.delete(
                                                         `/update-tim/groups/${activeRoom.id}`,
                                                         {
@@ -858,10 +876,14 @@ export default function TeamUpdateChatPage({
                                                                     room.id,
                                                                 );
                                                             },
+                                                            onFinish: () =>
+                                                                setMutatingBusy(
+                                                                    false,
+                                                                ),
                                                         },
                                                     );
                                                 }}
-                                                className="underline"
+                                                className="underline disabled:opacity-50"
                                             >
                                                 Ya
                                             </button>
@@ -898,7 +920,7 @@ export default function TeamUpdateChatPage({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cari update di ruang ini..."
-                                    className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                    className="h-10 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-[14px] text-text-primary outline-none focus:border-navy focus:bg-surface sm:h-8 sm:text-[13px]"
                                 />
                             </div>
                         </div>
@@ -1848,42 +1870,11 @@ export default function TeamUpdateChatPage({
             </div>
 
             {lightbox && (
-                <div
-                    className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4"
-                    onClick={() => setLightbox(null)}
-                >
-                    <div
-                        className="mb-3 flex w-full max-w-3xl items-center justify-between text-white"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <span className="truncate text-xs font-semibold">
-                            {lightbox.name}
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <a
-                                href={`${lightbox.url}?download=1`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold hover:bg-white/25"
-                            >
-                                <Download className="h-3.5 w-3.5" />
-                                Unduh
-                            </a>
-                            <button
-                                type="button"
-                                onClick={() => setLightbox(null)}
-                                aria-label="Tutup gambar"
-                                className="rounded-lg bg-white/15 p-1.5 hover:bg-white/25"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-                    </div>
-                    <img
-                        src={lightbox.url}
-                        alt={lightbox.name}
-                        onClick={(e) => e.stopPropagation()}
-                        className="max-h-[82vh] max-w-full rounded-xl object-contain"
-                    />
-                </div>
+                <PhotoZoomLightbox
+                    url={lightbox.url}
+                    name={lightbox.name}
+                    onClose={() => setLightbox(null)}
+                />
             )}
 
             <LiveCameraModal

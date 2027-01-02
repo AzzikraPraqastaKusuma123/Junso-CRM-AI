@@ -242,7 +242,7 @@ export function AssistantLiveContentPanel({
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 text-[12px] tabular-nums">
+                            <div className="grid grid-cols-1 gap-2 text-[12px] tabular-nums min-[360px]:grid-cols-3">
                                 <div>
                                     <p className="text-[11px] text-text-muted">
                                         Sesi 7 hr
@@ -309,7 +309,7 @@ export function AssistantLiveContentPanel({
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 text-[12px] tabular-nums">
+                            <div className="grid grid-cols-1 gap-2 text-[12px] tabular-nums min-[360px]:grid-cols-3">
                                 <div>
                                     <p className="text-[11px] text-text-muted">
                                         Konten 7 hr

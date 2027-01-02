@@ -884,6 +884,29 @@
     }
 }
 
+/* Scrollbar super tipis khusus sidebar gelap agar menu bawah tetap terlihat bisa digulir */
+.junso-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+}
+
+.junso-sidebar-scroll::-webkit-scrollbar {
+    width: 4px;
+}
+
+.junso-sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.junso-sidebar-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.16);
+}
+
+.junso-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.28);
+}
+
 @utility scroll-fade {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
@@ -915,10 +938,11 @@
 }
 
 /*
- * Panel input kanan. Saat panel terbuka, isi halaman di layar lebar
- * bergeser ke kiri supaya tetap terlihat di samping panel.
+ * Panel input kanan. Saat panel terbuka di layar sangat lebar (>= 1280px),
+ * isi halaman bergeser ke kiri supaya tetap terlihat di samping panel tanpa
+ * menjepit split-pane pada layar 1024px.
  */
-@media (width >= 64rem) {
+@media (width >= 80rem) {
     body[data-side-panel="open"] main {
         padding-right: calc(var(--side-panel-width, 30rem) + 1.5rem);
         max-width: none;
@@ -947,142 +971,145 @@
  * - Perlindungan Android host inset agar tidak padding ganda.
  * - Dukungan progresif Viewport Segments API (book posture & tabletop posture).
  */
-@layer components {
-    @media (width < 48rem) {
-        /* Teks input 16px di layar sentuh: nyaman dibaca & bebas zoom mendadak */
-        :where(
-            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
-            select,
-            textarea
-        ) {
-            font-size: 1rem;
-            line-height: 1.45;
-        }
-
-        /* Android WebView sudah memberi padding systemBars/IME/cutout di contentContainer */
-        body[data-android-app="1"] .pt-safe {
-            padding-top: 0;
-        }
-
-        body[data-android-app="1"] .pb-safe {
-            padding-bottom: 0.5rem;
-        }
-
-        body[data-android-app="1"] main[data-not-workspace="1"] {
-            padding-bottom: 4.15rem;
-        }
-
-        body[data-mobile-chat-open="1"] nav[aria-label="Navigasi Mobile"],
-        body[data-mobile-chat-open="1"] [data-floating-assistant="1"] {
-            display: none !important;
-        }
-
-        body[data-mobile-chat-open="1"] main[data-not-workspace="1"] {
-            padding-bottom: 0 !important;
-        }
-
-        [data-ime-open="1"] nav[aria-label="Navigasi Mobile"],
-        [data-ime-open="1"] [data-floating-assistant="1"] {
-            display: none !important;
-        }
-
-        [data-ime-open="1"] main {
-            padding-bottom: 1.5rem !important;
-        }
-
-        [data-ime-open="1"] main[data-not-workspace="1"] {
-            padding-bottom: 0 !important;
-        }
-
-        .not-app :where(button):not([data-compact="1"]):not(.h-6):not(.h-7):not(.h-8):not(.h-9) {
-            min-width: 44px;
-            min-height: 44px;
-        }
-
-        .top-header-safe {
-            top: calc(4.25rem + env(safe-area-inset-top));
-        }
-
-        body[data-android-app="1"] .top-header-safe {
-            top: 4.25rem;
-        }
-
-        .not-app :where(a[aria-label="Buka PDF"], a[aria-label="Unduh file"]) {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 44px;
-            min-height: 44px;
-        }
-
-        .not-app[data-ime-open="1"] nav[aria-label="Navigasi utama NOT Junso"] {
-            display: none;
-        }
+/* Teks input minimal 16px di layar HP (di luar @layer agar tidak kalah dari utilitas Tailwind dan mencegah auto-zoom iOS Safari). */
+@media (width < 48rem) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    select,
+    textarea {
+        font-size: 1rem;
+        line-height: 1.45;
     }
 
-    /* Layar sangat sempit (320-359 CSS px): gutter 12px, izinkan wrap tanpa overflow */
-    @media (width < 360px) {
-        main {
-            padding-inline: 0.75rem !important;
-        }
-
-        .junso-kpi-grid,
-        .junso-channel-grid {
-            grid-template-columns: minmax(0, 1fr) !important;
-        }
+    /* Android WebView sudah memberi padding systemBars/IME/cutout di contentContainer */
+    body[data-android-app="1"] .pt-safe {
+        padding-top: 0;
     }
 
-    /* Layar ponsel posisi lanskap pendek (tinggi <= 500px): bebaskan area kerja */
-    @media (orientation: landscape) and (max-height: 500px) {
-        header.sticky {
-            position: static;
-        }
-
-        nav[aria-label="Navigasi Mobile"] {
-            padding-top: 0.25rem;
-            padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
-        }
-
-        nav[aria-label="Navigasi Mobile"] a,
-        nav[aria-label="Navigasi Mobile"] button {
-            min-height: 44px;
-        }
+    body[data-android-app="1"] .pb-safe {
+        padding-bottom: 0.5rem;
     }
 
-    /*
-     * HP Lipat — Posisi Buku (2 segmen horizontal berdampingan):
-     * Diaktifkan lewat atribut data-fold-posture="book" (Viewport Segments JS API)
-     * agar tidak memunculkan peringatan parser media query di Firefox.
-     */
-    html[data-fold-posture="book"] aside[data-side-panel-sheet="1"] {
-        left: 50% !important;
-        width: 50% !important;
-        right: auto !important;
-        border-left: 1px solid var(--color-border-subtle);
+    body[data-android-app="1"] main[data-not-workspace="1"] {
+        padding-bottom: 4.15rem;
     }
 
-    html[data-fold-posture="book"] nav[aria-label="Navigasi Mobile"] {
-        left: 0;
-        right: auto;
-        width: 50%;
-        border-right: 1px solid var(--color-border-subtle);
+    body[data-mobile-chat-open="1"] nav[aria-label="Navigasi Mobile"],
+    body[data-mobile-chat-open="1"] [data-floating-assistant="1"] {
+        display: none !important;
     }
 
-    html[data-fold-posture="book"] .junso-fold-book {
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 1.25rem;
-        align-items: start;
+    body[data-mobile-chat-open="1"] main[data-not-workspace="1"] {
+        padding-bottom: 0 !important;
     }
 
-    /*
-     * HP Lipat — Posisi Laptop / Tabletop (2 segmen vertikal bertumpuk).
-     */
-    html[data-fold-posture="tabletop"] .junso-fold-tabletop {
-        display: grid !important;
-        grid-template-rows: auto 1fr;
-        row-gap: 1rem;
+    [data-ime-open="1"] nav[aria-label="Navigasi Mobile"],
+    [data-ime-open="1"] [data-floating-assistant="1"] {
+        display: none !important;
     }
+
+    [data-ime-open="1"] main {
+        padding-bottom: 1.5rem !important;
+    }
+
+    [data-ime-open="1"] main[data-not-workspace="1"] {
+        padding-bottom: 0 !important;
+    }
+
+    .not-app :where(button):not([data-compact="1"]):not(.h-6):not(.h-7):not(.h-8):not(.h-9) {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .top-header-safe {
+        top: calc(4.25rem + env(safe-area-inset-top));
+    }
+
+    body[data-android-app="1"] .top-header-safe {
+        top: 4.25rem;
+    }
+
+    .not-app :where(a[aria-label="Buka PDF"], a[aria-label="Unduh file"], a[aria-label="Unduh gambar"]) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .not-app[data-ime-open="1"] nav[aria-label="Navigasi utama NOT Junso"] {
+        display: none !important;
+    }
+}
+
+/* Layar sangat sempit (320-359 CSS px): gutter 12px, izinkan wrap tanpa overflow */
+@media (width < 360px) {
+    main {
+        padding-inline: 0.75rem !important;
+    }
+
+    .junso-kpi-grid,
+    .junso-channel-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+/* Layar ponsel posisi lanskap pendek (tinggi <= 500px): bebaskan area kerja */
+@media (orientation: landscape) and (max-height: 500px) {
+    header.sticky {
+        position: static;
+    }
+
+    nav[aria-label="Navigasi Mobile"] {
+        padding-top: 0.25rem;
+        padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+    }
+
+    nav[aria-label="Navigasi Mobile"] a,
+    nav[aria-label="Navigasi Mobile"] button {
+        min-height: 44px;
+    }
+}
+
+/*
+ * HP Lipat — Posisi Buku (2 segmen horizontal berdampingan):
+ * Diaktifkan lewat atribut data-fold-posture="book" (Viewport Segments JS API)
+ * agar tidak memunculkan peringatan parser media query di Firefox.
+ */
+html[data-fold-posture="book"] aside[data-side-panel-sheet="1"] {
+    left: 50% !important;
+    width: 50% !important;
+    right: auto !important;
+    border-left: 1px solid var(--color-border-subtle);
+}
+
+html[data-fold-posture="book"] nav[aria-label="Navigasi Mobile"] {
+    left: 0 !important;
+    right: auto !important;
+    width: 50% !important;
+    border-right: 1px solid var(--color-border-subtle);
+}
+
+html[data-fold-posture="book"] .junso-fold-book {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+    align-items: start;
+}
+
+/*
+ * HP Lipat — Posisi Laptop / Tabletop (2 segmen vertikal bertumpuk).
+ */
+html[data-fold-posture="tabletop"] .junso-fold-tabletop {
+    display: grid !important;
+    grid-template-rows: auto 1fr;
+    row-gap: 1rem;
+}
+
+/* Mode kepadatan tabel Ringkas (pilihan per akun di menu profil) */
+html[data-density="compact"] table th,
+html[data-density="compact"] table td {
+    padding-top: 0.32rem !important;
+    padding-bottom: 0.32rem !important;
 }
 
 /* Kanvas chat bergaya WhatsApp Web dengan pola titik mikro super halus */

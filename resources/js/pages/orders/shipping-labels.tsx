@@ -33,7 +33,7 @@ export default function ShippingLabelsPage() {
     const { labels, printedAt } = usePage<PageProps>().props;
 
     return (
-        <div className="min-h-screen bg-slate-100 text-slate-900 print:bg-white">
+        <div className="min-h-dvh bg-slate-100 text-slate-900 print:bg-white">
             <Head title="Cetak Label Resi Massal" />
 
             <style>{`
@@ -46,7 +46,7 @@ export default function ShippingLabelsPage() {
                 }
             `}</style>
 
-            <div className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface">
+            <div className="no-print pt-safe sticky top-0 z-20 border-b border-border-subtle bg-surface">
                 <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <div className="flex items-center gap-2">
                         <Link
@@ -139,7 +139,7 @@ export default function ShippingLabelsPage() {
                                     </div>
 
                                     <div className="mt-2 overflow-x-auto print:overflow-visible">
-                                        <table className="w-full min-w-[240px] text-left text-[11px]">
+                                        <table className="w-full min-w-[240px] text-left text-[11px] print:min-w-0">
                                             <thead>
                                                 <tr className="border-b border-slate-200 text-[10px] text-slate-500">
                                                     <th className="py-1">SKU</th>

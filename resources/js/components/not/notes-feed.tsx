@@ -1,6 +1,6 @@
 import { router } from "@inertiajs/react";
 import { MessageSquare, Pin, PinOff, StickyNote } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import { RichMessage } from "./rich-message";
 
@@ -23,20 +23,27 @@ export type NoteRow = {
 
 function wibDate(iso: string | null): string {
     if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
     return new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Jakarta",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
-    }).format(new Date(iso));
+    }).format(d);
 }
 
 function dayHeading(day: string, today: string): string {
+    if (!day) return "Tanpa tanggal";
     if (day === today) return "Hari ini";
     const t = new Date(`${today}T00:00:00Z`);
-    t.setUTCDate(t.getUTCDate() - 1);
-    if (day === t.toISOString().slice(0, 10)) return "Kemarin";
-    return new Date(`${day}T00:00:00Z`).toLocaleDateString("id-ID", {
+    if (!Number.isNaN(t.getTime())) {
+        t.setUTCDate(t.getUTCDate() - 1);
+        if (day === t.toISOString().slice(0, 10)) return "Kemarin";
+    }
+    const target = new Date(`${day}T00:00:00Z`);
+    if (Number.isNaN(target.getTime())) return day;
+    return target.toLocaleDateString("id-ID", {
         weekday: "long",
         day: "numeric",
         month: "long",
@@ -47,7 +54,9 @@ function dayHeading(day: string, today: string): string {
 
 function clock(iso: string | null): string {
     if (!iso) return "";
-    return new Date(iso).toLocaleTimeString("id-ID", {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: "Asia/Jakarta",
@@ -69,6 +78,7 @@ export function NotesFeed({
     currentUserId: number | null;
     onOpen: (taskId: number, messageId: number | null) => void;
 }) {
+    const [unpinningId, setUnpinningId] = useState<number | null>(null);
     const groups = useMemo(() => {
         const q = search.trim().toLowerCase();
         const filtered = q
@@ -180,6 +190,7 @@ export function NotesFeed({
                                                 {canUnpin && (
                                                     <button
                                                         type="button"
+                                                        disabled={unpinningId === n.message_id}
                                                         onClick={() =>
                                                             router.patch(
                                                                 `/tasks/${n.task_id}/messages/${n.message_id}/note`,
@@ -187,13 +198,15 @@ export function NotesFeed({
                                                                 {
                                                                     preserveScroll: true,
                                                                     preserveState: true,
+                                                                    onStart: () => setUnpinningId(n.message_id),
+                                                                    onFinish: () => setUnpinningId(null),
                                                                 },
                                                             )
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:bg-surface-muted hover:text-rose-600"
+                                                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:bg-surface-muted hover:text-rose-600 disabled:opacity-50 sm:min-h-0"
                                                     >
                                                         <PinOff className="h-3 w-3" />
-                                                        Lepas dari Note
+                                                        {unpinningId === n.message_id ? "Melepas..." : "Lepas dari Note"}
                                                     </button>
                                                 )}
                                             </div>

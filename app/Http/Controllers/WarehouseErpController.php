@@ -251,12 +251,15 @@ class WarehouseErpController extends Controller
             }
 
             $receivedAny = false;
+            $actualTotalCost = 0;
+            $touchedSkus = [];
             foreach ($lockedPo->items as $item) {
                 $input = $inputById->get($item->id);
                 $qty = (int) ($input['qty_received'] ?? $item->qty_ordered);
+                $skuCode = $item->masterSku?->sku ?? ('SKU-'.$item->master_sku_id);
                 $batchCode = trim((string) ($input['batch_code'] ?? ''));
                 if ($batchCode === '') {
-                    $batchCode = 'BATCH-'.now('Asia/Jakarta')->format('ymd').'-'.$item->masterSku->sku;
+                    $batchCode = 'BATCH-'.now('Asia/Jakarta')->format('ymd').'-'.$skuCode;
                 }
                 $expiredAt = ! empty($input['expired_at']) ? (string) $input['expired_at'] : null;
 
@@ -265,6 +268,7 @@ class WarehouseErpController extends Controller
                     'batch_code' => $batchCode,
                     'expired_at' => $expiredAt,
                 ]);
+                $actualTotalCost += $qty * (int) $item->unit_cost;
 
                 if ($qty > 0 && $item->masterSku !== null && ! $item->masterSku->is_bundle) {
                     $receivedAny = true;
@@ -279,29 +283,40 @@ class WarehouseErpController extends Controller
                         'received_at' => now(),
                     ]);
 
-                    $inventory->adjustStock(
+                    $updated = $inventory->adjustStock(
                         sku: $item->masterSku,
                         delta: $qty,
                         source: 'purchase_receive',
-                        referenceId: $lockedPo->po_number.':'.$item->masterSku->sku,
+                        referenceId: $lockedPo->po_number.':'.$skuCode,
                         note: "Penerimaan PO {$lockedPo->po_number} (Batch {$batchCode})",
                         idempotent: true,
+                        pushToChannels: false,
                     );
+                    if ($updated !== null) {
+                        $touchedSkus[$updated->id] = $updated;
+                    }
                 }
             }
 
             if (! $receivedAny) {
-                return ['ok' => false, 'message' => 'Masukkan minimal 1 item dengan jumlah diterima lebih dari 0.'];
+                return ['ok' => false, 'message' => 'Masukkan minimal 1 item dengan jumlah diterima lebih dari 0.', 'skus' => []];
             }
 
             $lockedPo->update([
                 'status' => 'received',
+                'total_cost' => $actualTotalCost,
                 'received_at' => now(),
                 'received_by' => $actorId,
             ]);
 
-            return ['ok' => true, 'message' => "PO {$lockedPo->po_number} diterima. Stok gudang, batch expired dan 3 kanal toko otomatis diperbarui."];
+            return ['ok' => true, 'message' => "PO {$lockedPo->po_number} diterima. Stok gudang, batch expired dan 3 kanal toko otomatis diperbarui.", 'skus' => array_values($touchedSkus)];
         });
+
+        if (($result['ok'] ?? false) && ! empty($result['skus']) && app(\App\Services\CrmSettingsService::class)->get('auto_sync_stock')) {
+            foreach ($result['skus'] as $sku) {
+                $inventory->pushSkuAndParentBundles($sku);
+            }
+        }
 
         return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
@@ -408,19 +423,24 @@ class WarehouseErpController extends Controller
             }
 
             $adjustedCount = 0;
+            $touchedSkus = [];
             foreach ($locked->items as $item) {
                 if ($item->physical_qty === null || $item->variance === 0 || $item->masterSku === null) {
                     continue;
                 }
 
-                $inventory->adjustStock(
+                $updated = $inventory->adjustStock(
                     sku: $item->masterSku,
                     delta: $item->variance,
                     source: 'stock_opname',
                     referenceId: $locked->opname_number.':'.$item->masterSku->sku,
                     note: $item->reason ?: "Penyesuaian Stock Opname {$locked->opname_number}",
                     idempotent: true,
+                    pushToChannels: false,
                 );
+                if ($updated !== null) {
+                    $touchedSkus[$updated->id] = $updated;
+                }
                 $adjustedCount++;
             }
 
@@ -430,8 +450,14 @@ class WarehouseErpController extends Controller
                 'approved_at' => now(),
             ]);
 
-            return ['ok' => true, 'message' => "Stock Opname {$locked->opname_number} disetujui ({$adjustedCount} SKU disesuaikan dan dipush ke 3 toko)."];
+            return ['ok' => true, 'message' => "Stock Opname {$locked->opname_number} disetujui ({$adjustedCount} SKU disesuaikan dan dipush ke 3 toko).", 'skus' => array_values($touchedSkus)];
         });
+
+        if (($result['ok'] ?? false) && ! empty($result['skus']) && app(\App\Services\CrmSettingsService::class)->get('auto_sync_stock')) {
+            foreach ($result['skus'] as $sku) {
+                $inventory->pushSkuAndParentBundles($sku);
+            }
+        }
 
         return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }

@@ -130,16 +130,20 @@ class StockCheckoutService
      */
     public function complete(StockCheckout $checkout, User $user): StockCheckout
     {
-        $this->ensureWaiting($checkout);
+        return DB::transaction(function () use ($checkout, $user): StockCheckout {
+            /** @var StockCheckout $locked */
+            $locked = StockCheckout::query()->lockForUpdate()->findOrFail($checkout->id);
+            $this->ensureWaiting($locked);
 
-        $checkout->update([
-            'status' => StockCheckout::DONE,
-            'completed_by' => $user->id,
-            'completed_at' => now(),
-        ]);
-        $this->syncOrderStatus($checkout, UnifiedOrderStatus::Completed);
+            $locked->update([
+                'status' => StockCheckout::DONE,
+                'completed_by' => $user->id,
+                'completed_at' => now(),
+            ]);
+            $this->syncOrderStatus($locked, UnifiedOrderStatus::Completed);
 
-        return $checkout;
+            return $locked->refresh();
+        });
     }
 
     /**
@@ -149,14 +153,16 @@ class StockCheckoutService
      */
     public function cancel(StockCheckout $checkout, User $user): StockCheckout
     {
-        $this->ensureWaiting($checkout);
-
         $restored = [];
         $result = DB::transaction(function () use ($checkout, $user, &$restored): StockCheckout {
+            /** @var StockCheckout $locked */
+            $locked = StockCheckout::query()->lockForUpdate()->findOrFail($checkout->id);
+            $this->ensureWaiting($locked);
+
             $movements = InventoryMovement::query()
                 ->with(['masterSku', 'warehouse'])
                 ->where('source', self::SOURCE)
-                ->where('reference_id', 'like', $checkout->checkout_number.':sku:%')
+                ->where('reference_id', 'like', $locked->checkout_number.':sku:%')
                 ->get();
 
             foreach ($movements as $movement) {
@@ -169,7 +175,7 @@ class StockCheckoutService
                     delta: -$movement->delta,
                     source: self::SOURCE_CANCEL,
                     referenceId: $movement->reference_id,
-                    note: "Batal checkout {$checkout->checkout_number} oleh {$user->name}",
+                    note: "Batal checkout {$locked->checkout_number} oleh {$user->name}",
                     idempotent: true,
                     warehouse: $movement->warehouse,
                     pushToChannels: false,
@@ -177,14 +183,14 @@ class StockCheckoutService
                 $restored[] = $movement;
             }
 
-            $checkout->update([
+            $locked->update([
                 'status' => StockCheckout::CANCELLED,
                 'cancelled_by' => $user->id,
                 'cancelled_at' => now(),
             ]);
-            $this->syncOrderStatus($checkout, UnifiedOrderStatus::Cancelled);
+            $this->syncOrderStatus($locked, UnifiedOrderStatus::Cancelled);
 
-            return $checkout;
+            return $locked->refresh();
         });
 
         foreach ($restored as $movement) {

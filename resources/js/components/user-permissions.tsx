@@ -185,11 +185,76 @@ export function PermissionMatrixCard({
             title="Izin Ubah Data"
             subtitle="Atur akun yang diizinkan mengubah data; akun tanpa izin hanya bisa melihat."
         >
-            <div className="overflow-x-auto">
+            {/* Tampilan kartu mobile agar nama akun selalu terlihat jelas saat mengubah izin */}
+            <div className="space-y-3 md:hidden">
+                {users.map((u) => {
+                    const eligibleOpts = options.filter((o) =>
+                        (u.eligible_permissions ?? []).includes(o.value),
+                    );
+                    return (
+                        <div
+                            key={u.id}
+                            className="rounded-xl border border-border-subtle bg-surface p-3.5"
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="truncate text-[13.5px] font-semibold text-text-primary">
+                                        {u.name}
+                                    </p>
+                                    <p className="text-[11.5px] text-text-muted">
+                                        {u.role_label}
+                                    </p>
+                                </div>
+                                <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary tabular-nums">
+                                    {(u.permissions ?? []).length} aktif
+                                </span>
+                            </div>
+                            {eligibleOpts.length > 0 ? (
+                                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                    {eligibleOpts.map((o) => {
+                                        const on = (u.permissions ?? []).includes(
+                                            o.value,
+                                        );
+                                        return (
+                                            <button
+                                                key={o.value}
+                                                type="button"
+                                                disabled={
+                                                    !canManage || busy === u.id
+                                                }
+                                                onClick={() => toggle(u, o.value)}
+                                                aria-pressed={on}
+                                                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors disabled:opacity-50 ${
+                                                    on
+                                                        ? "border-navy bg-navy text-white"
+                                                        : "border-border-subtle bg-surface-muted/40 text-text-secondary hover:bg-surface-muted"
+                                                }`}
+                                            >
+                                                {on && (
+                                                    <Check className="h-3.5 w-3.5" />
+                                                )}
+                                                {o.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="mt-2 text-[11.5px] text-text-muted">
+                                    Tidak ada izin opsional untuk peran ini.
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[680px] text-left text-xs">
                     <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                         <tr>
-                            <th className="py-2.5 pr-3 whitespace-nowrap">Akun</th>
+                            <th className="sticky left-0 z-10 bg-surface py-2.5 pr-3 whitespace-nowrap shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                                Akun
+                            </th>
                             {options.map((o) => (
                                 <th
                                     key={o.value}
@@ -204,7 +269,7 @@ export function PermissionMatrixCard({
                     <tbody className="divide-y divide-border-subtle">
                         {users.map((u) => (
                             <tr key={u.id}>
-                                <td className="py-2.5 pr-3">
+                                <td className="sticky left-0 z-10 bg-surface py-2.5 pr-3 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                     <p className="font-semibold text-text-primary">
                                         {u.name}
                                     </p>
@@ -298,6 +363,7 @@ export function PasswordHelpCard({
         const digits = contact.replace(/\D/g, "").replace(/^0/, "62");
         return digits.length >= 9 ? `https://wa.me/${digits}` : null;
     };
+    const [resolvingId, setResolvingId] = useState<number | null>(null);
 
     return (
         <div id="lupa-sandi" className="scroll-mt-20">
@@ -385,19 +451,30 @@ export function PasswordHelpCard({
                                             )}
                                             <button
                                                 type="button"
+                                                disabled={resolvingId === r.id}
                                                 onClick={() =>
                                                     router.patch(
                                                         `/password-help/${r.id}/resolve`,
                                                         {},
                                                         {
                                                             preserveScroll: true,
+                                                            onStart: () =>
+                                                                setResolvingId(
+                                                                    r.id,
+                                                                ),
+                                                            onFinish: () =>
+                                                                setResolvingId(
+                                                                    null,
+                                                                ),
                                                         },
                                                     )
                                                 }
-                                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-semibold text-text-muted hover:text-text-primary"
+                                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-semibold text-text-muted hover:text-text-primary disabled:opacity-50"
                                             >
                                                 <Check className="h-3.5 w-3.5" />
-                                                Tandai selesai
+                                                {resolvingId === r.id
+                                                    ? "Menyimpan..."
+                                                    : "Tandai selesai"}
                                             </button>
                                         </div>
                                     ) : (

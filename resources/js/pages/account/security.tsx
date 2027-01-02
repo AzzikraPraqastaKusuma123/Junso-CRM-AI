@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import {
     AVATAR_PRESETS,
     type AvatarPresetKey,
@@ -20,7 +21,7 @@ import {
 } from "@/components/owner-note-widgets";
 import { PasswordInput } from "@/components/password-input";
 import { SectionCard } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, humanAuditEvent } from "@/lib/format";
 import {
     evaluatePasswordStrength,
     generateStrongPassword,
@@ -82,6 +83,8 @@ export default function AccountSecurity() {
     const [photoPreview, setPhotoPreview] = useState<string | null>(
         profile.avatar_url,
     );
+    const [revokingSessions, setRevokingSessions] = useState(false);
+    const confirmDialog = useConfirmDialog();
 
     const profileForm = useForm<{
         name: string;
@@ -208,6 +211,7 @@ export default function AccountSecurity() {
     return (
         <>
             <Head title="Profil Akun" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4 sm:space-y-6">
                 <div className="junso-page-header pb-1">
@@ -386,7 +390,7 @@ export default function AccountSecurity() {
                                                     preset={opt.key}
                                                     size="md"
                                                 />
-                                                <span className="line-clamp-1 text-[11px] font-semibold text-text-primary">
+                                                <span className="line-clamp-2 text-center text-[11px] leading-tight font-semibold text-text-primary">
                                                     {opt.label}
                                                 </span>
                                             </button>
@@ -596,13 +600,34 @@ export default function AccountSecurity() {
                         activeSessions.length > 1 ? (
                             <button
                                 type="button"
-                                onClick={() =>
-                                    router.post("/account/sessions/revoke-others")
-                                }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                disabled={revokingSessions}
+                                onClick={async () => {
+                                    const ok = await confirmDialog.ask({
+                                        title: "Keluarkan Semua Perangkat Lain",
+                                        message:
+                                            "Seluruh sesi login aktif selain perangkat ini akan langsung dikeluarkan dan wajib masuk ulang.",
+                                        confirmLabel: "Keluarkan Sekarang",
+                                        danger: true,
+                                    });
+                                    if (!ok) return;
+                                    router.post(
+                                        "/account/sessions/revoke-others",
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () =>
+                                                setRevokingSessions(true),
+                                            onFinish: () =>
+                                                setRevokingSessions(false),
+                                        },
+                                    );
+                                }}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                             >
                                 <LogOut className="h-3.5 w-3.5" />
-                                Keluarkan Perangkat Lain
+                                {revokingSessions
+                                    ? "Mengeluarkan..."
+                                    : "Keluarkan Perangkat Lain"}
                             </button>
                         ) : null
                     }
@@ -654,29 +679,34 @@ export default function AccountSecurity() {
                     ) : (
                         <>
                             <div className="space-y-2 md:hidden">
-                                {myLogs.map((log) => (
-                                    <div
-                                        key={log.id}
-                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-semibold text-text-primary uppercase">
-                                                {log.event}
-                                            </span>
-                                            <span className="tabular-nums text-[11px] text-text-muted">
-                                                {formatDateTime(log.created_at)}
-                                            </span>
-                                        </div>
-                                        <p className="mt-1 font-mono text-[11px] text-text-muted">
-                                            IP: {log.ip_address || "—"}
-                                        </p>
-                                        {log.note && (
-                                            <p className="mt-0.5 text-[11px] text-text-muted">
-                                                {log.note}
+                                {myLogs.map((log) => {
+                                    const ev = humanAuditEvent(log.event);
+                                    return (
+                                        <div
+                                            key={log.id}
+                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span
+                                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${ev.tone}`}
+                                                >
+                                                    {ev.label}
+                                                </span>
+                                                <span className="tabular-nums text-[11px] text-text-muted">
+                                                    {formatDateTime(log.created_at)}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 font-mono text-[11px] text-text-muted">
+                                                IP: {log.ip_address || "—"}
                                             </p>
-                                        )}
-                                    </div>
-                                ))}
+                                            {log.note && (
+                                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                                    {log.note}
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </div>
 
                             <div className="hidden overflow-x-auto md:block">
@@ -696,24 +726,31 @@ export default function AccountSecurity() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border-subtle">
-                                        {myLogs.map((log) => (
-                                            <tr key={log.id}>
-                                                <td className="tabular-nums py-2.5 pr-3 text-text-muted">
-                                                    {formatDateTime(
-                                                        log.created_at,
-                                                    )}
-                                                </td>
-                                                <td className="px-2 py-2.5 font-semibold text-text-primary uppercase">
-                                                    {log.event}
-                                                </td>
-                                                <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                    {log.ip_address || "—"}
-                                                </td>
-                                                <td className="py-2.5 pl-2 text-text-muted">
-                                                    {log.note || "—"}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {myLogs.map((log) => {
+                                            const ev = humanAuditEvent(log.event);
+                                            return (
+                                                <tr key={log.id}>
+                                                    <td className="tabular-nums py-2.5 pr-3 text-text-muted">
+                                                        {formatDateTime(
+                                                            log.created_at,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-2 py-2.5">
+                                                        <span
+                                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${ev.tone}`}
+                                                        >
+                                                            {ev.label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
+                                                        {log.ip_address || "—"}
+                                                    </td>
+                                                    <td className="py-2.5 pl-2 text-text-muted">
+                                                        {log.note || "—"}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>

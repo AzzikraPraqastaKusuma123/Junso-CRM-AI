@@ -12,8 +12,11 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { stopAndroidLive } from "@/lib/attendance-live";
 import { csrfHeaders } from "@/lib/instant-chat";
 import { leaveNotAppMode } from "@/lib/not-app-mode";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import type { SharedProps } from "@/types";
 
 type PushState =
@@ -176,7 +179,13 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
     }, [flashText, flashKey]);
 
     useEffect(() => {
-        setBannerHidden(window.localStorage.getItem(BANNER_HIDDEN_KEY) === "1");
+        if (
+            (window as unknown as { JunsoAndroid?: unknown }).JunsoAndroid ||
+            navigator.userAgent.includes("JunsoNotAndroid")
+        ) {
+            document.body.dataset.androidApp = "1";
+        }
+        setBannerHidden(safeLocalGet(BANNER_HIDDEN_KEY) === "1");
         setIsOnline(window.navigator.onLine);
         const onOnline = () => setIsOnline(true);
         const onOffline = () => setIsOnline(false);
@@ -199,12 +208,18 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 setMenuOpen(false);
             }
         };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setMenuOpen(false);
+            }
+        };
         window.addEventListener("online", onOnline);
         window.addEventListener("offline", onOffline);
         window.addEventListener("beforeinstallprompt", onPrompt);
         window.addEventListener("appinstalled", onInstalled);
         window.addEventListener("junso:not-mobile-chat", onMobileRoom);
         document.addEventListener("click", onDocClick);
+        document.addEventListener("keydown", onKeyDown);
         return () => {
             window.removeEventListener("online", onOnline);
             window.removeEventListener("offline", onOffline);
@@ -212,6 +227,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
             window.removeEventListener("appinstalled", onInstalled);
             window.removeEventListener("junso:not-mobile-chat", onMobileRoom);
             document.removeEventListener("click", onDocClick);
+            document.removeEventListener("keydown", onKeyDown);
         };
     }, []);
 
@@ -349,7 +365,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
     };
 
     const hideBanner = () => {
-        window.localStorage.setItem(BANNER_HIDDEN_KEY, "1");
+        safeLocalSet(BANNER_HIDDEN_KEY, "1");
         setBannerHidden(true);
     };
 
@@ -391,7 +407,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
             style={viewport ? { height: viewport.height } : undefined}
         >
             <header
-                className={`relative z-40 shrink-0 bg-navy px-3.5 pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white shadow-sm ${
+                className={`pt-safe relative z-40 shrink-0 bg-navy px-3.5 pb-2.5 text-white shadow-sm ${
                     keyboardOpen
                         ? "hidden"
                         : mobileRoomOpen && !onProfile
@@ -399,7 +415,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                           : ""
                 }`}
             >
-                <div className="mx-auto flex max-w-[1440px] items-center gap-3">
+                <div className="mx-auto flex max-w-[1440px] items-center gap-3 pt-2">
                     <Link
                         href="/tasks?app=not"
                         aria-label="Beranda NOT Junso"
@@ -482,6 +498,8 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                                     type="button"
                                     onClick={() => {
                                         leaveNotAppMode();
+                                        // Pelacak lokasi HP milik akun ini berhenti sebelum keluar.
+                                        stopAndroidLive();
                                         router.post("/logout", {
                                             not_app: true,
                                         });
@@ -560,7 +578,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
             )}
 
             {flashText && flashKey !== dismissedFlash && (
-                <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 sm:inset-x-auto sm:right-6 sm:w-full sm:max-w-md">
+                <div className="top-header-safe fixed inset-x-3 z-50 sm:inset-x-auto sm:right-6 sm:w-full sm:max-w-md">
                     <div
                         role="status"
                         className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-xl ${
@@ -598,7 +616,9 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                         Kembali ke NOT
                     </Link>
                 )}
-                {children}
+                <ErrorBoundary resetKey={component} sectionName="Halaman NOT">
+                    {children}
+                </ErrorBoundary>
             </main>
         </div>
     );

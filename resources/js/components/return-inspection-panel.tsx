@@ -8,8 +8,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatDateTime, formatRupiah } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type ReturnItem = {
     id: number;
@@ -69,14 +69,18 @@ export function ReturnInspectionPanel({
     const loadData = useCallback(async (filterDisp: string) => {
         setLoading(true);
         try {
-            const res = await fetch(`/qc/returns?disposition=${filterDisp}`, {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            });
-            const data = await res.json();
-            if (data.ok) {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                items?: ReturnItem[];
+                summary?: ReturnSummary;
+            }>(`/qc/returns?disposition=${encodeURIComponent(filterDisp)}`);
+            if (!ok) {
+                setFeedback(error ?? "Gagal memuat data inspeksi retur.");
+                return;
+            }
+            if (data?.ok) {
                 setItems(Array.isArray(data.items) ? data.items : []);
-                if (data.summary) setSummary(data.summary as ReturnSummary);
+                if (data.summary) setSummary(data.summary);
             }
         } finally {
             setLoading(false);
@@ -91,22 +95,21 @@ export function ReturnInspectionPanel({
         setSyncingShopee(true);
         setFeedback(null);
         try {
-            const res = await fetch("/qc/returns/sync-shopee", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const { ok, data, error } = await fetchJson<{ message?: string }>(
+                "/qc/returns/sync-shopee",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ days: 30 }),
                 },
-                body: JSON.stringify({ days: 30 }),
-            });
-            const data = await res.json();
-            setFeedback(String(data.message || "Sinkron retur Shopee selesai."));
+            );
+            if (!ok) {
+                setFeedback(error ?? "Gagal menarik daftar retur Shopee.");
+                return;
+            }
+            setFeedback(String(data?.message || "Sinkron retur Shopee selesai."));
             await loadData(disposition);
             onMutated?.();
-        } catch {
-            setFeedback("Gagal menarik daftar retur Shopee.");
         } finally {
             setSyncingShopee(false);
         }
@@ -120,14 +123,12 @@ export function ReturnInspectionPanel({
         setSaving(true);
         setFeedback(null);
         try {
-            const res = await fetch("/qc/returns", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>("/qc/returns", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     ...form,
                     master_sku_id: form.master_sku_id
@@ -136,9 +137,12 @@ export function ReturnInspectionPanel({
                     qty: Number(form.qty) || 1,
                 }),
             });
-            const data = await res.json();
-            setFeedback(String(data.message || "Retur dicatat."));
-            if (res.ok && data.ok) {
+            if (!ok) {
+                setFeedback(error ?? "Gagal mencatat retur fisik.");
+                return;
+            }
+            setFeedback(String(data?.message || "Retur dicatat."));
+            if (data?.ok) {
                 setShowCreate(false);
                 setForm({
                     channel_code: "tiktok",
@@ -160,24 +164,33 @@ export function ReturnInspectionPanel({
         condition: "good" | "damaged" | "expired",
         nextDisp: "restocked" | "write_off",
     ) => {
+        if (
+            nextDisp === "write_off" &&
+            !window.confirm(
+                `Tandai retur SKU ${item.sku} (${item.qty} pcs) sebagai Rusak / Write-Off? Barang tidak akan dikembalikan ke stok jual.`,
+            )
+        ) {
+            return;
+        }
         setDecidingId(item.id);
         setFeedback(null);
         try {
-            const res = await fetch(`/qc/returns/${item.id}/decide`, {
-                method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const { ok, data, error } = await fetchJson<{ message?: string }>(
+                `/qc/returns/${item.id}/decide`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        condition,
+                        disposition: nextDisp,
+                    }),
                 },
-                body: JSON.stringify({
-                    condition,
-                    disposition: nextDisp,
-                }),
-            });
-            const data = await res.json();
-            setFeedback(String(data.message || "Keputusan inspeksi disimpan."));
+            );
+            if (!ok) {
+                setFeedback(error ?? "Gagal menyimpan keputusan inspeksi.");
+                return;
+            }
+            setFeedback(String(data?.message || "Keputusan inspeksi disimpan."));
             await loadData(disposition);
             onMutated?.();
         } finally {

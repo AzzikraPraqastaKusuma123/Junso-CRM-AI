@@ -52,7 +52,13 @@ class AttendanceLiveService
         }
         $record = $this->attendance->recordFor($user);
 
-        return $record !== null && $record->check_in_at !== null && $record->check_out_at === null ? $record : null;
+        return $record !== null
+            && $record->check_in_at !== null
+            && $record->check_out_at === null
+            && $record->status !== AttendanceRecord::ABSENT
+            && $record->review_status !== 'rejected'
+            ? $record
+            : null;
     }
 
     /**

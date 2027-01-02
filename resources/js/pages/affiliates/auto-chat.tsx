@@ -28,6 +28,9 @@ import { formatDateTime } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 import type { PermissionCode } from "@/types";
 
+const apiFetch = (input: RequestInfo | URL, init?: RequestInit) =>
+    window.fetch(input, { credentials: "same-origin", ...init });
+
 type AutoChatSettingData = {
     brand_name: string;
     form_url: string;
@@ -162,7 +165,7 @@ function jobStatusMeta(status: string): { label: string; cls: string } {
         case "sent":
             return {
                 label: "Terkirim",
-                cls: "border-emerald-200 bg-emerald-50 text-[#15803D]",
+                cls: "border-emerald-200 bg-emerald-50 text-success",
             };
         case "replied":
             return {
@@ -172,12 +175,12 @@ function jobStatusMeta(status: string): { label: string; cls: string } {
         case "skipped_limit":
             return {
                 label: "Batas 5 Pesan",
-                cls: "border-amber-200 bg-[#FFFBEB] text-[#B42318]",
+                cls: "border-amber-200 bg-warning-surface text-danger",
             };
         case "failed":
             return {
                 label: "Gagal",
-                cls: "border-rose-200 bg-rose-50 text-[#B42318]",
+                cls: "border-rose-200 bg-rose-50 text-danger",
             };
         case "cancelled":
             return {
@@ -197,7 +200,7 @@ function aiStatusMeta(status: string): { label: string; cls: string } {
         case "needs_admin":
             return {
                 label: "Perlu Admin",
-                cls: "border-amber-200 bg-[#FFFBEB] text-[#B42318]",
+                cls: "border-amber-200 bg-warning-surface text-danger",
             };
         case "draft_ready":
             return {
@@ -207,7 +210,7 @@ function aiStatusMeta(status: string): { label: string; cls: string } {
         case "auto_replied":
             return {
                 label: "Dibalas AI",
-                cls: "border-emerald-200 bg-emerald-50 text-[#15803D]",
+                cls: "border-emerald-200 bg-emerald-50 text-success",
             };
         case "paused_human":
             return {
@@ -316,7 +319,7 @@ export default function AffiliateAutoChatPage({
                 .split(/[\n,]+/)
                 .map((s) => s.trim().toLowerCase())
                 .filter(Boolean);
-            const res = await fetch("/affiliates/auto-chat/settings", {
+            const res = await apiFetch("/affiliates/auto-chat/settings", {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
@@ -359,7 +362,7 @@ export default function AffiliateAutoChatPage({
         }
         setSimOutreachLoading(true);
         try {
-            const res = await fetch("/affiliates/auto-chat/simulate-outreach", {
+            const res = await apiFetch("/affiliates/auto-chat/simulate-outreach", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -394,7 +397,7 @@ export default function AffiliateAutoChatPage({
         if (overrideMessage) setSimReplyInput(overrideMessage);
         setSimReplyLoading(true);
         try {
-            const res = await fetch("/affiliates/auto-chat/simulate-reply", {
+            const res = await apiFetch("/affiliates/auto-chat/simulate-reply", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -440,7 +443,7 @@ export default function AffiliateAutoChatPage({
         setEnqueueBusy(true);
         setBanner(null);
         try {
-            const res = await fetch("/affiliates/auto-chat/jobs/enqueue", {
+            const res = await apiFetch("/affiliates/auto-chat/jobs/enqueue", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -478,10 +481,17 @@ export default function AffiliateAutoChatPage({
             requestAccess(data.permission_code);
             return;
         }
+        if (
+            !window.confirm(
+                "Kirim hingga 5 pesan antrean outreach ke kreator TikTok Shop sekarang?",
+            )
+        ) {
+            return;
+        }
         setProcessingQueue(true);
         setBanner(null);
         try {
-            const res = await fetch("/affiliates/auto-chat/jobs/process", {
+            const res = await apiFetch("/affiliates/auto-chat/jobs/process", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -511,7 +521,7 @@ export default function AffiliateAutoChatPage({
         }
         setCancellingJobId(jobId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/auto-chat/jobs/${jobId}/cancel`,
                 {
                     method: "POST",
@@ -543,7 +553,7 @@ export default function AffiliateAutoChatPage({
         setScanningInbox(true);
         setBanner(null);
         try {
-            const res = await fetch("/affiliates/auto-chat/inbox/scan", {
+            const res = await apiFetch("/affiliates/auto-chat/inbox/scan", {
                 method: "POST",
                 headers: {
                     Accept: "application/json",
@@ -573,7 +583,7 @@ export default function AffiliateAutoChatPage({
         setBanner(null);
         try {
             const replyText = draftEdits[state.id] ?? state.draft_reply ?? "";
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/auto-chat/inbox/${state.id}/approve`,
                 {
                     method: "POST",
@@ -612,7 +622,7 @@ export default function AffiliateAutoChatPage({
         }
         setBusyStateId(stateId);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/affiliates/auto-chat/inbox/${stateId}/dismiss`,
                 {
                     method: "POST",

@@ -272,6 +272,11 @@ export function ReviewSecurityActions({
             `HP berbeda dari HP terdaftar${record.device_label ? `, absen dari ${record.device_label}` : ""}.`,
         );
     }
+    if (record.device_shared_with && record.device_shared_with.length > 0) {
+        lines.push(
+            `HP yang sama juga dipakai ${record.device_shared_with.join(", ")}. Pastikan bukan titip absen sebelum menyetujui.`,
+        );
+    }
     if (record.face_set) {
         lines.push("Foto ini sudah dijadikan foto acuan wajah.");
     } else if (record.face_same === false) {
@@ -287,7 +292,9 @@ export function ReviewSecurityActions({
         canSecure &&
         record.has_device &&
         !record.device_registered &&
-        (record.device_state === "new" || record.device_state === "missing");
+        (record.device_state === "new" ||
+            record.device_state === "missing" ||
+            record.device_state === "shared");
     const canFace =
         canSecure &&
         !!record.photo_in &&

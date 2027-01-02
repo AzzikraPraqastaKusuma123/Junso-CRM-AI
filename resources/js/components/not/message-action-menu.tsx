@@ -82,13 +82,13 @@ export function MessageActionMenu({
                 aria-label="Aksi pesan"
                 aria-expanded={isOpen}
                 title="Aksi pesan"
-                className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-text-muted transition-all duration-150 hover:bg-black/5 hover:text-text-primary ${
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-all duration-150 hover:bg-black/5 hover:text-text-primary sm:h-7 sm:w-7 ${
                     isOpen
                         ? "bg-black/5 text-text-primary opacity-100"
-                        : "opacity-40 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                        : "opacity-80 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"
                 }`}
             >
-                <MoreVertical className="h-3.5 w-3.5" />
+                <MoreVertical className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             </button>
 
             {isOpen && (
@@ -96,7 +96,7 @@ export function MessageActionMenu({
                     role="menu"
                     className={`absolute z-30 w-44 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface py-1 text-xs text-text-primary shadow-lg ${
                         openUpward ? "bottom-full mb-1" : "top-full mt-1"
-                    } ${msg.is_mine ? "left-0 sm:right-0 sm:left-auto" : "right-0 sm:right-auto sm:left-0"}`}
+                    } ${msg.is_mine ? "right-0" : "left-0"}`}
                 >
                     {showReply && onReply && (
                         <button

@@ -121,6 +121,10 @@ class AccurateApiService
                 $sessionId = (string) ($openRes['session'] ?? '');
             }
 
+            if ($host === '' || $sessionId === '') {
+                return ['ok' => false, 'message' => 'Gagal membuka database Accurate Online (host/session kosong). Pastikan akun memiliki database aktif.'];
+            }
+
             $this->settings->update([
                 'accurate_access_token' => $accessToken,
                 'accurate_refresh_token' => $refreshToken,
@@ -134,6 +138,67 @@ class AccurateApiService
         } catch (Throwable $e) {
             return ['ok' => false, 'message' => 'Gagal menghubungi server OAuth Accurate: '.$e->getMessage()];
         }
+    }
+
+    /**
+     * Perbarui access_token (via refresh_token) dan buka ulang sesi DB Accurate saat sesi/token kedaluwarsa.
+     *
+     * @return array{ok: bool, token: string, host: string, session: string}
+     */
+    private function refreshTokenAndSession(): array
+    {
+        $clientId = trim((string) $this->settings->get('accurate_client_id'));
+        $clientSecret = trim((string) $this->settings->get('accurate_client_secret'));
+        $refreshToken = trim((string) $this->settings->get('accurate_refresh_token'));
+        $dbId = trim((string) $this->settings->get('accurate_db_id'));
+
+        $token = trim((string) $this->settings->get('accurate_access_token'));
+        if ($refreshToken !== '' && $clientId !== '' && $clientSecret !== '') {
+            try {
+                $tokenRes = Http::timeout(15)
+                    ->withBasicAuth($clientId, $clientSecret)
+                    ->asForm()
+                    ->post(self::AUTH_BASE.'/oauth/token', [
+                        'grant_type' => 'refresh_token',
+                        'refresh_token' => $refreshToken,
+                    ])
+                    ->json();
+                if (is_array($tokenRes) && ! empty($tokenRes['access_token'])) {
+                    $token = (string) $tokenRes['access_token'];
+                    $patch = ['accurate_access_token' => $token];
+                    if (! empty($tokenRes['refresh_token'])) {
+                        $patch['accurate_refresh_token'] = (string) $tokenRes['refresh_token'];
+                    }
+                    $this->settings->update($patch);
+                }
+            } catch (Throwable) {
+                // Lanjutkan mencoba open-db dengan token yang ada.
+            }
+        }
+
+        if ($token === '' || $dbId === '') {
+            return ['ok' => false, 'token' => '', 'host' => '', 'session' => ''];
+        }
+
+        try {
+            $openRes = Http::timeout(15)
+                ->withToken($token)
+                ->get(self::AUTH_BASE.'/api/open-db.do', ['id' => $dbId])
+                ->json();
+            $host = rtrim((string) ($openRes['host'] ?? ''), '/');
+            $session = (string) ($openRes['session'] ?? '');
+            if ($host !== '' && $session !== '') {
+                $this->settings->update([
+                    'accurate_host' => $host,
+                    'accurate_session_id' => $session,
+                ]);
+
+                return ['ok' => true, 'token' => $token, 'host' => $host, 'session' => $session];
+            }
+        } catch (Throwable) {
+        }
+
+        return ['ok' => false, 'token' => $token, 'host' => '', 'session' => ''];
     }
 
     /**
@@ -151,16 +216,25 @@ class AccurateApiService
             return ['ok' => false, 'message' => 'Accurate Online API belum terhubung. Hubungkan OAuth Accurate di Setelan API terlebih dahulu.', 'accounts' => [], 'total_balance' => 0];
         }
 
+        $fetch = static fn (string $t, string $h, string $s) => Http::timeout(20)
+            ->withToken($t)
+            ->withHeaders(['X-Session-ID' => $s])
+            ->get("{$h}/accurate/api/glaccount/list.do", [
+                'fields' => 'id,no,name,accountType,balance',
+                'filter.accountType' => 'CASH_BANK',
+                'sp.pageSize' => 50,
+            ]);
+
         try {
-            $res = Http::timeout(20)
-                ->withToken($token)
-                ->withHeaders(['X-Session-ID' => $session])
-                ->get("{$host}/accurate/api/glaccount/list.do", [
-                    'fields' => 'id,no,name,accountType,balance',
-                    'filter.accountType' => 'CASH_BANK',
-                    'sp.pageSize' => 50,
-                ])
-                ->json();
+            $httpRes = $fetch($token, $host, $session);
+            $res = $httpRes->json();
+            if ($httpRes->status() === 401 || (is_array($res) && empty($res['s']) && str_contains(strtolower((string) json_encode($res['d'] ?? '')), 'session'))) {
+                $refreshed = $this->refreshTokenAndSession();
+                if ($refreshed['ok']) {
+                    $httpRes = $fetch($refreshed['token'], $refreshed['host'], $refreshed['session']);
+                    $res = $httpRes->json();
+                }
+            }
         } catch (Throwable $e) {
             return ['ok' => false, 'message' => 'Gagal menarik saldo Kas/Bank Accurate: '.$e->getMessage(), 'accounts' => [], 'total_balance' => 0];
         }
@@ -223,7 +297,8 @@ class AccurateApiService
         $day = Carbon::parse($date, 'Asia/Jakarta');
         $orders = OmnichannelOrder::query()
             ->with(['channel:id,code,name', 'items.masterSku:id,sku,accurate_code,name'])
-            ->whereBetween('ordered_at', [$day->copy()->startOfDay(), $day->copy()->endOfDay()])
+            ->where('is_sample', false)
+            ->whereBetween('ordered_at', [$day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()])
             ->whereNotIn('status_unified', [
                 UnifiedOrderStatus::Unpaid->value,
                 UnifiedOrderStatus::Cancelled->value,
@@ -237,74 +312,107 @@ class AccurateApiService
         $groupedByChannel = $orders->groupBy(fn (OmnichannelOrder $o) => $o->channel?->code?->value ?? 'other');
         $pushed = 0;
         $skipped = 0;
+        $failed = 0;
 
         foreach ($groupedByChannel as $channelCode => $channelOrders) {
             $refKey = "invoice:{$day->toDateString()}:{$channelCode}";
-            if (AccurateSyncRecord::query()->where('direction', 'push_invoice')->where('reference_key', $refKey)->where('status', 'success')->exists()) {
+            $lock = \Illuminate\Support\Facades\Cache::lock('accurate:push:'.$refKey, 30);
+            if (! $lock->get()) {
                 $skipped++;
 
                 continue;
             }
 
-            $detailItems = [];
-            $totalAmount = 0;
-            foreach ($channelOrders as $ord) {
-                $totalAmount += (int) $ord->gross_amount;
-                foreach ($ord->items as $it) {
-                    $code = (string) ($it->masterSku?->resolvedAccurateCode() ?: $it->sku ?: 'JUNSO');
-                    $detailItems[] = [
-                        'itemNo' => $code,
-                        'quantity' => max(1, (int) $it->qty),
-                        'unitPrice' => max(0, (int) $it->unit_price),
-                    ];
-                }
-            }
-
-            $channelName = $channelOrders->first()?->channel?->name ?? strtoupper($channelCode);
-
             try {
-                $res = Http::timeout(20)
-                    ->withToken($token)
-                    ->withHeaders(['X-Session-ID' => $session])
-                    ->post("{$host}/accurate/api/sales-invoice/save.do", [
-                        'customerNo' => 'CUST-'.strtoupper($channelCode),
-                        'transDate' => $day->format('d/m/Y'),
-                        'description' => "Rekap Penjualan {$channelName} ({$day->toDateString()}) — {$channelOrders->count()} pesanan",
-                        'detailItem' => $detailItems,
-                    ])
-                    ->json();
+                if (AccurateSyncRecord::query()->where('direction', 'push_invoice')->where('reference_key', $refKey)->where('status', 'success')->exists()) {
+                    $skipped++;
 
-                $ok = is_array($res) && ! empty($res['s']);
-                $accId = $ok ? (string) ($res['r']['id'] ?? $res['d']['id'] ?? '') : null;
-                $errMsg = $ok ? null : (string) (is_array($res['d'] ?? null) ? implode('; ', $res['d']) : ($res['d'] ?? 'Gagal menyimpan faktur di Accurate.'));
-
-                AccurateSyncRecord::query()->create([
-                    'direction' => 'push_invoice',
-                    'reference_key' => $refKey,
-                    'accurate_id' => $accId,
-                    'summary_text' => "Faktur {$channelName} {$day->toDateString()} ({$channelOrders->count()} order)",
-                    'amount' => $totalAmount,
-                    'status' => $ok ? 'success' : 'failed',
-                    'error_message' => $errMsg,
-                    'raw_payload' => is_array($res) ? $res : null,
-                    'synced_by' => $actor?->id,
-                    'synced_at' => now(),
-                ]);
-
-                if ($ok) {
-                    $pushed++;
+                    continue;
                 }
-            } catch (Throwable $e) {
-                AccurateSyncRecord::query()->create([
-                    'direction' => 'push_invoice',
-                    'reference_key' => $refKey,
-                    'summary_text' => "Faktur {$channelName} {$day->toDateString()}",
-                    'amount' => $totalAmount,
-                    'status' => 'failed',
-                    'error_message' => $e->getMessage(),
-                    'synced_by' => $actor?->id,
-                    'synced_at' => now(),
-                ]);
+
+                $detailItems = [];
+                $totalAmount = 0;
+                $totalDiscount = 0;
+                foreach ($channelOrders as $ord) {
+                    $totalAmount += (int) $ord->gross_amount;
+                    $totalDiscount += max(0, (int) $ord->discount_amount);
+                    foreach ($ord->items as $it) {
+                        $code = (string) ($it->masterSku?->resolvedAccurateCode() ?: $it->sku ?: 'JUNSO');
+                        $detailItems[] = [
+                            'itemNo' => $code,
+                            'quantity' => max(1, (int) $it->qty),
+                            'unitPrice' => max(0, (int) $it->unit_price),
+                        ];
+                    }
+                }
+
+                $channelName = $channelOrders->first()?->channel?->name ?? strtoupper($channelCode);
+                $payload = [
+                    'customerNo' => 'CUST-'.strtoupper($channelCode),
+                    'transDate' => $day->format('d/m/Y'),
+                    'description' => "Rekap Penjualan {$channelName} ({$day->toDateString()}) — {$channelOrders->count()} pesanan",
+                    'detailItem' => $detailItems,
+                ];
+                if ($totalDiscount > 0) {
+                    $payload['cashDiscount'] = $totalDiscount;
+                }
+
+                $postInvoice = static fn (string $t, string $h, string $s) => Http::timeout(20)
+                    ->withToken($t)
+                    ->withHeaders(['X-Session-ID' => $s])
+                    ->post("{$h}/accurate/api/sales-invoice/save.do", $payload);
+
+                try {
+                    $httpRes = $postInvoice($token, $host, $session);
+                    $res = $httpRes->json();
+                    if ($httpRes->status() === 401 || (is_array($res) && empty($res['s']) && str_contains(strtolower((string) json_encode($res['d'] ?? '')), 'session'))) {
+                        $refreshed = $this->refreshTokenAndSession();
+                        if ($refreshed['ok']) {
+                            $token = $refreshed['token'];
+                            $host = $refreshed['host'];
+                            $session = $refreshed['session'];
+                            $httpRes = $postInvoice($token, $host, $session);
+                            $res = $httpRes->json();
+                        }
+                    }
+
+                    $ok = is_array($res) && ! empty($res['s']);
+                    $accId = $ok ? (string) ($res['r']['id'] ?? $res['d']['id'] ?? '') : null;
+                    $errMsg = $ok ? null : (string) (is_array($res['d'] ?? null) ? implode('; ', $res['d']) : ($res['d'] ?? 'Gagal menyimpan faktur di Accurate.'));
+
+                    AccurateSyncRecord::query()->create([
+                        'direction' => 'push_invoice',
+                        'reference_key' => $refKey,
+                        'accurate_id' => $accId,
+                        'summary_text' => "Faktur {$channelName} {$day->toDateString()} ({$channelOrders->count()} order)",
+                        'amount' => $totalAmount,
+                        'status' => $ok ? 'success' : 'failed',
+                        'error_message' => $errMsg,
+                        'raw_payload' => is_array($res) ? $res : null,
+                        'synced_by' => $actor?->id,
+                        'synced_at' => now(),
+                    ]);
+
+                    if ($ok) {
+                        $pushed++;
+                    } else {
+                        $failed++;
+                    }
+                } catch (Throwable $e) {
+                    $failed++;
+                    AccurateSyncRecord::query()->create([
+                        'direction' => 'push_invoice',
+                        'reference_key' => $refKey,
+                        'summary_text' => "Faktur {$channelName} {$day->toDateString()}",
+                        'amount' => $totalAmount,
+                        'status' => 'failed',
+                        'error_message' => $e->getMessage(),
+                        'synced_by' => $actor?->id,
+                        'synced_at' => now(),
+                    ]);
+                }
+            } finally {
+                $lock->release();
             }
         }
 
@@ -320,10 +428,12 @@ class AccurateApiService
         }
 
         return [
-            'ok' => true,
+            'ok' => $failed === 0,
             'pushed' => $pushed,
             'skipped' => $skipped,
-            'message' => "{$pushed} faktur terkirim ke Accurate Online ({$skipped} dilewati karena sudah pernah dikirim).",
+            'message' => $failed === 0
+                ? "{$pushed} faktur terkirim ke Accurate Online ({$skipped} dilewati karena sudah pernah dikirim)."
+                : "{$pushed} faktur terkirim, {$failed} gagal ke Accurate Online ({$skipped} dilewati).",
         ];
     }
 }

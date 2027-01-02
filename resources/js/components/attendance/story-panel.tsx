@@ -168,7 +168,7 @@ export function StoryTimeline({
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <ol className="relative space-y-0">
                 {story.events.map((e, i) => {
-                    const st = KIND_STYLE[e.kind];
+                    const st = KIND_STYLE[e.kind] ?? KIND_STYLE.in;
                     const Icon = st.icon;
                     const last = i === story.events.length - 1;
                     return (
@@ -286,7 +286,13 @@ export function StoryPanel({
             if (i >= 0) setIndex(i);
         }
     }, [focusUser, people]);
-    const current = people[index] ?? null;
+    useEffect(() => {
+        if (people.length > 0 && index >= people.length) {
+            setIndex(0);
+        }
+    }, [people.length, index]);
+    const safeIndex = people.length > 0 ? Math.min(index, people.length - 1) : 0;
+    const current = people[safeIndex] ?? null;
     const { story, loading, error } = useStory(
         current?.user_id ?? null,
         team.date,
@@ -359,7 +365,7 @@ export function StoryPanel({
                         <p className="text-[12px] text-text-muted">
                             {story?.status_label ??
                                 (current?.status ? "" : "Belum absen")}{" "}
-                            · {index + 1} dari {people.length}
+                            · {safeIndex + 1} dari {people.length}
                         </p>
                     </div>
                     <button
@@ -457,7 +463,7 @@ export function MyStoryCard({
                 ) : (
                     <ol className="space-y-0">
                         {rawEvents.map((e, i) => {
-                            const st = KIND_STYLE[e.kind];
+                            const st = KIND_STYLE[e.kind] ?? KIND_STYLE.in;
                             const hasNext = i < rawEvents.length - 1 || nextStep !== null;
                             const isAttendancePhoto =
                                 (e.kind === "in" || e.kind === "out") && !!e.photo;

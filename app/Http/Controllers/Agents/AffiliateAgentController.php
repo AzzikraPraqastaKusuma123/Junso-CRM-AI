@@ -66,7 +66,7 @@ class AffiliateAgentController extends Controller
                     'screenshots' => count((array) ($s->submission?->tiktok_screenshots ?? [])),
                     'followers' => $s->followers,
                     'items_sold_30d' => $s->items_sold_30d,
-                    'gmv_30d' => $s->gmv_30d,
+                    'gmv_30d' => $request->user()?->canViewFinancialReports() ? $s->gmv_30d : null,
                     'videos_30d' => $s->videos_30d,
                     'username_read' => $s->username_read,
                     'username_match' => $s->username_match,

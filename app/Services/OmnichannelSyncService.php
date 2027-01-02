@@ -20,6 +20,7 @@ use App\Models\SystemAlert;
 use App\Services\Channels\ChannelRegistry;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\Channels\WebsiteJunsoAdapter;
+use App\Services\Social\MetaConversionsService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -204,26 +205,36 @@ class OmnichannelSyncService
                         'junso_variant_id' => $item['junso_variant_id'] ?? $sku->junso_variant_id,
                     ];
 
-                    // Jika sumber adalah Website junso.id dan stok gudang belum pernah diimpor Accurate/opname/manual,
-                    // sejajarkan stok fisik Hub agar akurat dengan database produk website.
+                    // Jika sumber adalah Website junso.id dan stok gudang belum pernah diisi secara resmi
+                    // (Accurate, opname, PO, manual adjustment, atau retur), sejajarkan dengan website.
                     $hasWarehouseBaseline = InventoryMovement::query()
                         ->where('master_sku_id', $sku->id)
-                        ->whereIn('source', ['accurate_import', 'accurate_sync', 'manual', 'opname'])
+                        ->where(function ($q): void {
+                            $q->whereIn('source', [
+                                'accurate_import', 'accurate_sync',
+                                'manual', 'manual_adjustment', 'manual_create',
+                                'opname', 'stock_opname',
+                                'purchase_receive', 'return_restock', 'reconcile_web_junso',
+                            ])->orWhere('source', 'like', 'order_%');
+                        })
                         ->exists();
 
                     if ($channel->code === ChannelCode::WebJunso && ! $sku->is_bundle && ! $hasWarehouseBaseline && $sku->stock_on_hand !== $item['stock']) {
-                        $delta = $item['stock'] - $sku->stock_on_hand;
-                        $updatePayload['stock_on_hand'] = $item['stock'];
+                        $lockedSku = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->first();
+                        if ($lockedSku !== null && $lockedSku->stock_on_hand !== $item['stock']) {
+                            $delta = $item['stock'] - $lockedSku->stock_on_hand;
+                            $updatePayload['stock_on_hand'] = $item['stock'];
 
-                        InventoryMovement::query()->create([
-                            'master_sku_id' => $sku->id,
-                            'delta' => $delta,
-                            'stock_after' => $item['stock'],
-                            'source' => 'reconcile_'.$channel->code->value,
-                            'reference_id' => $skuCode,
-                            'note' => 'Penyelarasan stok dengan '.$channel->name,
-                            'created_at' => now(),
-                        ]);
+                            InventoryMovement::query()->create([
+                                'master_sku_id' => $lockedSku->id,
+                                'delta' => $delta,
+                                'stock_after' => $item['stock'],
+                                'source' => 'reconcile_'.$channel->code->value,
+                                'reference_id' => $skuCode,
+                                'note' => 'Penyelarasan stok dengan '.$channel->name,
+                                'created_at' => now(),
+                            ]);
+                        }
                     }
 
                     $sku->update($updatePayload);
@@ -303,6 +314,49 @@ class OmnichannelSyncService
         return $summary;
     }
 
+    /** Tarikan penuh riwayat pesanan paling lama sekali dalam rentang ini; selebihnya hanya yang berubah. */
+    public const FULL_ORDER_SYNC_HOURS = 24;
+
+    /** Tumpang tindih jendela tarikan supaya pesanan yang berubah saat sinkron sebelumnya tidak terlewat. */
+    public const ORDER_SYNC_OVERLAP_MINUTES = 30;
+
+    /**
+     * Batas waktu tarikan pesanan untuk sinkron terjadwal tiap 5 menit. Null berarti tarik penuh.
+     * TikTok dan website dulu menarik seluruh riwayat toko setiap 5 menit, yang makin berat dan
+     * berisiko terkena batas panggilan seiring pesanan bertambah. Shopee sudah memakai jendela 14 hari.
+     */
+    public function ordersSince(Channel $channel): ?Carbon
+    {
+        if (! in_array($channel->code, [ChannelCode::TikTok, ChannelCode::WebJunso], true)) {
+            return null;
+        }
+
+        $lastFull = (string) CrmSetting::get($this->fullOrderSyncKey($channel), '');
+        try {
+            if ($lastFull === '' || Carbon::parse($lastFull)->lt(now()->subHours(self::FULL_ORDER_SYNC_HOURS))) {
+                return null;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+
+        $lastSuccess = SyncLog::query()
+            ->where('channel_id', $channel->id)
+            ->where('topic', 'orders.sync')
+            ->where('status', 'success')
+            ->latest('created_at')
+            ->value('created_at');
+
+        return $lastSuccess === null
+            ? null
+            : Carbon::parse($lastSuccess)->subMinutes(self::ORDER_SYNC_OVERLAP_MINUTES);
+    }
+
+    private function fullOrderSyncKey(Channel $channel): string
+    {
+        return 'orders_full_sync_at_'.$channel->id;
+    }
+
     /**
      * @return array{synced: int}
      */
@@ -345,13 +399,20 @@ class OmnichannelSyncService
             $statusUnified = $row['status_unified'] instanceof UnifiedOrderStatus
                 ? $row['status_unified']
                 : UnifiedOrderStatus::tryFrom((string) ($row['status_unified'] ?? ''));
-            $isHistoricalPull = ($channel->code === ChannelCode::WebJunso
+            $extId = (string) ($row['external_order_id'] ?? '');
+            $alreadyTracked = $extId !== '' && OmnichannelOrder::query()
+                ->where('channel_id', $channel->id)
+                ->where('external_order_id', $extId)
+                ->exists();
+            $isHistoricalPull = ! $alreadyTracked && (
+                ($channel->code === ChannelCode::WebJunso
                     && $since === null
                     && $orderedAt->lt($channel->created_at ?? now()))
                 || ($channel->code !== ChannelCode::WebJunso
                     && $since === null
                     && $orderedAt->lt(now()->subDay())
-                    && in_array($statusUnified, [UnifiedOrderStatus::Completed, UnifiedOrderStatus::Cancelled], true));
+                    && in_array($statusUnified, [UnifiedOrderStatus::Completed, UnifiedOrderStatus::Cancelled], true))
+            );
 
             $saved = $this->upsertNormalizedOrder($channel, $row, affectStock: ! $isHistoricalPull);
             if (! $isHistoricalPull && $this->isFreshNewOrder($saved)) {
@@ -367,6 +428,9 @@ class OmnichannelSyncService
         }
 
         $channel->update(['last_synced_at' => now()]);
+        if ($since === null) {
+            CrmSetting::set($this->fullOrderSyncKey($channel), now()->toIso8601String());
+        }
         if ($channel->code === ChannelCode::WebJunso) {
             $this->webAdapter->fetchAndCacheHealth($channel);
         }
@@ -1730,29 +1794,49 @@ class OmnichannelSyncService
                     'buyer_name' => (string) ($row['buyer_name'] ?? 'Pelanggan'),
                     'buyer_phone' => $phone ?? ($row['buyer_phone'] ?? null),
                     'shipping_city' => $row['shipping_city'] ?? null,
-                    'ordered_at' => Carbon::parse((string) ($row['ordered_at'] ?? now()->toIso8601String())),
-                    'shipped_at' => isset($row['shipped_at']) ? Carbon::parse((string) $row['shipped_at']) : null,
-                    'completed_at' => isset($row['completed_at']) ? Carbon::parse((string) $row['completed_at']) : null,
-                    'cancelled_at' => isset($row['cancelled_at']) ? Carbon::parse((string) $row['cancelled_at']) : null,
+                    'ordered_at' => Carbon::parse((string) ($row['ordered_at'] ?? now()->toIso8601String()))->utc(),
+                    'shipped_at' => isset($row['shipped_at']) ? Carbon::parse((string) $row['shipped_at'])->utc() : null,
+                    'completed_at' => isset($row['completed_at']) ? Carbon::parse((string) $row['completed_at'])->utc() : null,
+                    'cancelled_at' => isset($row['cancelled_at']) ? Carbon::parse((string) $row['cancelled_at'])->utc() : null,
                     'raw_payload' => $row['raw_payload'] ?? $row,
                 ]
             );
 
             $items = (array) ($row['items'] ?? []);
             if ($items !== []) {
+                // Pertahankan pemetaan master_sku_id manual yang sudah ada sebelum item diperbarui.
+                $existingLinksBySku = $order->items()
+                    ->whereNotNull('master_sku_id')
+                    ->pluck('master_sku_id', 'sku')
+                    ->all();
+
                 $order->items()->delete();
                 foreach ($items as $item) {
                     $skuCode = trim((string) ($item['sku'] ?? ''));
-                    $masterSku = $skuCode !== ''
-                        ? MasterSku::query()->where('sku', $skuCode)->first()
-                        : null;
+                    $masterSkuId = $existingLinksBySku[$skuCode] ?? null;
+                    if ($masterSkuId === null && $skuCode !== '') {
+                        $listingSkuId = ChannelListing::query()
+                            ->where('channel_id', $channel->id)
+                            ->where('external_sku', $skuCode)
+                            ->whereNotNull('master_sku_id')
+                            ->value('master_sku_id');
+                        if ($listingSkuId !== null) {
+                            $masterSkuId = (int) $listingSkuId;
+                        } else {
+                            $masterSku = MasterSku::query()
+                                ->whereRaw('LOWER(sku) = ?', [strtolower($skuCode)])
+                                ->orWhereRaw('LOWER(accurate_code) = ?', [strtolower($skuCode)])
+                                ->first();
+                            $masterSkuId = $masterSku?->id;
+                        }
+                    }
 
                     $unitPrice = (int) ($item['unit_price'] ?? $item['price'] ?? 0);
                     $qty = max(1, (int) ($item['qty'] ?? 1));
                     $lineTotal = (int) ($item['line_total'] ?? ($unitPrice * $qty));
 
                     $order->items()->create([
-                        'master_sku_id' => $masterSku?->id,
+                        'master_sku_id' => $masterSkuId,
                         'sku' => $skuCode !== '' ? $skuCode : 'UNKNOWN',
                         'product_name' => (string) ($item['product_name'] ?? 'Produk Junso'),
                         'variant_name' => $item['variant_name'] ?? null,
@@ -1772,8 +1856,8 @@ class OmnichannelSyncService
             // Kirim event konversi Purchase server-side ke Meta Pixel CAPI bila pesanan website junso.id lunas.
             if ($channel->code === ChannelCode::WebJunso && ! app()->runningUnitTests()) {
                 try {
-                    app(\App\Services\Social\MetaConversionsService::class)->sendOrderPurchase($order);
-                } catch (\Throwable) {
+                    app(MetaConversionsService::class)->sendOrderPurchase($order);
+                } catch (Throwable) {
                     // CAPI tidak boleh mengganggu sinkronisasi pesanan utama.
                 }
             }

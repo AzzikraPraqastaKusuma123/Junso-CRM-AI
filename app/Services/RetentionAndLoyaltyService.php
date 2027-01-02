@@ -12,6 +12,7 @@ use App\Models\RetentionLog;
 use App\Models\User;
 use App\Services\WaGateway\WaGatewayFactory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -21,6 +22,14 @@ use Illuminate\Support\Str;
  */
 class RetentionAndLoyaltyService
 {
+    /** Satu pesan untuk semua gagal verifikasi klaim, supaya orang lain tidak bisa menebak nomor pesanan mana yang ada. */
+    public const CLAIM_MISMATCH_MESSAGE = 'Data tidak cocok. Pastikan nomor pesanan, nomor WhatsApp, dan Nama Lengkap sama dengan data pesanan. Bila masih gagal, hubungi CS JUNSO dengan bukti pesanan.';
+
+    /** Batas salah per nomor pesanan dari alamat mana pun, lalu dikunci selama CLAIM_LOCK_SECONDS. */
+    public const CLAIM_MAX_FAILURES = 5;
+
+    public const CLAIM_LOCK_SECONDS = 3600;
+
     public function __construct(
         private readonly WaGatewayFactory $waFactory,
         private readonly ActivityService $activity,
@@ -254,15 +263,28 @@ class RetentionAndLoyaltyService
             return ['ok' => false, 'message' => 'Masukkan nomor pesanan dan nomor WhatsApp yang valid.', 'claim' => null];
         }
 
+        // Kunci per nomor pesanan, berlaku dari alamat internet mana pun, supaya 4 angka HP tidak bisa ditebak beramai-ramai.
+        $lockKey = 'loyalty-claim:'.sha1(strtolower($cleanOrder));
+        if (RateLimiter::tooManyAttempts($lockKey, self::CLAIM_MAX_FAILURES)) {
+            $minutes = max(1, (int) ceil(RateLimiter::availableIn($lockKey) / 60));
+
+            return ['ok' => false, 'message' => "Terlalu banyak percobaan untuk nomor pesanan ini. Coba lagi {$minutes} menit lagi, atau hubungi CS JUNSO dengan bukti pesanan.", 'claim' => null];
+        }
+
         $order = OmnichannelOrder::query()
             ->with(['channel:id,code,name', 'customer:id,phone_normalized'])
             ->where('order_number', $cleanOrder)
             ->orWhere('external_order_id', $cleanOrder)
             ->first();
 
-        if ($order === null) {
-            return ['ok' => false, 'message' => 'Pesanan tidak ditemukan atau tidak memenuhi syarat klaim. Pastikan nomor pesanan dari Shopee/TikTok/Website sudah benar.', 'claim' => null];
+        // Pemilik pesanan dibuktikan dulu. Pesanan yang tidak ada dan data yang tidak cocok mendapat pesan yang sama.
+        if ($order === null || $this->verifyOrderOwnership($order, $phoneNorm, $buyerName) !== null) {
+            RateLimiter::hit($lockKey, self::CLAIM_LOCK_SECONDS);
+
+            return ['ok' => false, 'message' => self::CLAIM_MISMATCH_MESSAGE, 'claim' => null];
         }
+
+        RateLimiter::clear($lockKey);
 
         if (in_array($order->status_unified, [UnifiedOrderStatus::Unpaid, UnifiedOrderStatus::Cancelled], true)) {
             return ['ok' => false, 'message' => 'Hanya pesanan yang sudah lunas/dikirim/selesai yang dapat diklaim poin Skin Club.', 'claim' => null];
@@ -273,16 +295,6 @@ class RetentionAndLoyaltyService
             return [
                 'ok' => false,
                 'message' => 'Pesanan ini sudah pernah diklaim sebelumnya.',
-                'claim' => null,
-            ];
-        }
-
-        // Verifikasi kepemilikan pesanan agar nomor pesanan yang ditebak tidak bisa diklaim orang lain.
-        $ownershipError = $this->verifyOrderOwnership($order, $phoneNorm, $buyerName);
-        if ($ownershipError !== null) {
-            return [
-                'ok' => false,
-                'message' => $ownershipError,
                 'claim' => null,
             ];
         }
@@ -361,8 +373,10 @@ class RetentionAndLoyaltyService
         if ($rawOrderPhone !== '' && ! $phoneHasMask) {
             $orderPhoneDigits = preg_replace('/\D+/', '', $rawOrderPhone) ?? '';
             $claimPhoneDigits = preg_replace('/\D+/', '', $claimPhoneNorm) ?? '';
+            // Nomor lengkap dicocokkan 9 angka terakhir, supaya awalan 0, 62, atau +62 tetap dianggap sama.
+            $tail = strlen($orderPhoneDigits) >= 9 && strlen($claimPhoneDigits) >= 9 ? 9 : 4;
             if (strlen($orderPhoneDigits) >= 4 && strlen($claimPhoneDigits) >= 4) {
-                if (substr($orderPhoneDigits, -4) !== substr($claimPhoneDigits, -4)) {
+                if (substr($orderPhoneDigits, -$tail) !== substr($claimPhoneDigits, -$tail)) {
                     return 'Nomor WhatsApp tidak cocok dengan data pesanan. Gunakan nomor HP yang terdaftar pada pesanan Anda.';
                 }
 

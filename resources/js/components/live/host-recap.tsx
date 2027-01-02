@@ -40,7 +40,15 @@ function shortDate(iso: string): string {
 }
 
 /** Rekap LIVE TikTok per host: dari Jadwal Host LIVE di NOT, sisanya per akun TikTok. */
-export function HostRecap({ data, financial }: { data: HostRecapData; financial: boolean }) {
+export function HostRecap({
+    data,
+    financial,
+    canOpenNot = true,
+}: {
+    data: HostRecapData;
+    financial: boolean;
+    canOpenNot?: boolean;
+}) {
     const days = Math.round((new Date(`${data.to}T00:00:00`).getTime() - new Date(`${data.from}T00:00:00`).getTime()) / 86400000) + 1;
     const today = isoDate(new Date());
     const total = data.matched + data.unmatched;
@@ -81,10 +89,15 @@ export function HostRecap({ data, financial }: { data: HostRecapData; financial:
                         {data.has_schedule
                             ? `${fmt(data.unmatched)} sesi belum cocok dengan Jadwal Host LIVE, jadi direkap per akun TikTok.`
                             : "Jadwal Host LIVE periode ini masih kosong, jadi rekap sementara per akun TikTok. Nama di TikTok adalah nama akun, bukan nama host."}{" "}
-                        Isi jadwal host jalur TikTok di NOT supaya rekap muncul per orang.{" "}
-                        <Link href="/tasks?mode=live" className="font-semibold underline">
-                            Buka Jadwal Host LIVE
-                        </Link>
+                        Isi jadwal host jalur TikTok di NOT supaya rekap muncul per orang.
+                        {canOpenNot && (
+                            <>
+                                {" "}
+                                <Link href="/tasks?mode=live" className="font-semibold underline">
+                                    Buka Jadwal Host LIVE
+                                </Link>
+                            </>
+                        )}
                     </p>
                 </div>
             )}

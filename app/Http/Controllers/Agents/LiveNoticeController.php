@@ -15,6 +15,7 @@ use App\Services\Agents\AiScheduleService;
 use App\Services\Agents\LiveNoticeService;
 use App\Services\Social\Broadcast\BroadcastMedia;
 use App\Services\Social\Broadcast\BroadcastPublishService;
+use App\Services\Social\SocialErrorHint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -89,7 +90,7 @@ class LiveNoticeController extends Controller
                 'status_label' => SocialBroadcast::STATUS_LABELS[$b->status] ?? $b->status,
                 'when' => $b->scheduled_at?->copy()->timezone(AiScheduleService::TZ)->translatedFormat('d M H.i'),
                 'url' => $b->post_url,
-                'error' => $b->last_error,
+                'error' => SocialErrorHint::display($b->last_error),
             ])->values()->all(),
             'wa' => $wa->map(fn (WaGroupAnnouncement $a): array => [
                 'status' => $a->status,

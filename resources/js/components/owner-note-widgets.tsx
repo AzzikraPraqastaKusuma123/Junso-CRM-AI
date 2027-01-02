@@ -1568,6 +1568,7 @@ function PinnedNoteRow({
 }) {
     const isOwner = role === "owner";
     const noteUnread = note.unread_count ?? 0;
+    const [rowBusy, setRowBusy] = useState(false);
 
     const dotClass =
         note.priority === "urgent"
@@ -1764,23 +1765,28 @@ function PinnedNoteRow({
                             note.status === "revision") && (
                             <button
                                 type="button"
+                                disabled={rowBusy}
                                 onClick={() =>
                                     router.patch(
                                         `/tasks/${note.id}/status`,
                                         { status: "in_progress" },
-                                        { preserveScroll: true },
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setRowBusy(true),
+                                            onFinish: () => setRowBusy(false),
+                                        },
                                     )
                                 }
-                                className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                                className="inline-flex min-h-[38px] items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 sm:min-h-0"
                             >
-                                Kerjakan
+                                {rowBusy ? "..." : "Kerjakan"}
                             </button>
                         )}
 
                     <button
                         type="button"
                         onClick={onToggleReply}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-0 ${
                             isReplying
                                 ? "border-navy bg-navy text-white"
                                 : "border-border-subtle bg-surface text-text-primary hover:border-navy hover:text-navy"
@@ -1799,31 +1805,41 @@ function PinnedNoteRow({
                         <>
                             <button
                                 type="button"
+                                disabled={rowBusy}
                                 onClick={() =>
                                     router.patch(
                                         `/tasks/${note.id}/status`,
                                         { status: "completed" },
-                                        { preserveScroll: true },
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setRowBusy(true),
+                                            onFinish: () => setRowBusy(false),
+                                        },
                                     )
                                 }
                                 title="Tandai Selesai"
                                 aria-label="Tandai selesai"
-                                className="rounded-lg border border-border-subtle p-1.5 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50"
+                                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-border-subtle p-1.5 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
                             >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                             </button>
                             <button
                                 type="button"
+                                disabled={rowBusy}
                                 onClick={() =>
                                     router.patch(
                                         `/tasks/${note.id}/pin`,
                                         {},
-                                        { preserveScroll: true },
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setRowBusy(true),
+                                            onFinish: () => setRowBusy(false),
+                                        },
                                     )
                                 }
                                 title="Lepas dari banner"
                                 aria-label="Lepas pin Note"
-                                className="rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
                             >
                                 <PinOff className="h-3.5 w-3.5" />
                             </button>
@@ -1834,7 +1850,7 @@ function PinnedNoteRow({
                         href={`/tasks?task=${note.id}`}
                         title="Buka di ruang Chat"
                         aria-label="Buka di ruang Chat"
-                        className="rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-navy hover:text-navy"
+                        className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-navy hover:text-navy sm:min-h-0 sm:min-w-0"
                     >
                         <ExternalLink className="h-3.5 w-3.5" />
                     </Link>

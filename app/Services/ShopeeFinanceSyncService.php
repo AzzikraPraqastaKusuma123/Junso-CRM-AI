@@ -45,7 +45,7 @@ class ShopeeFinanceSyncService
         $orders = OmnichannelOrder::query()
             ->where('channel_id', $channel->id)
             ->where('ordered_at', '>=', $since)
-            ->where(fn ($q) => $q->whereNull('fee_source')->orWhere('fee_source', '!=', 'shopee_escrow'))
+            ->where(fn ($q) => $q->whereNull('fee_source')->orWhereNotIn('fee_source', ['shopee_escrow', 'manual', 'none']))
             ->orderBy('fee_synced_at')
             ->latest('ordered_at')
             ->limit($limit)
@@ -61,6 +61,14 @@ class ShopeeFinanceSyncService
 
         $paidOrders = [];
         foreach ($orders as $order) {
+            // Lewati pesanan manual/CSV/Accurate/checkout agar tidak menyumbat sinkron escrow API resmi.
+            $rawSource = is_array($order->raw_payload) ? (string) ($order->raw_payload['source'] ?? '') : '';
+            if (in_array($rawSource, ['manual_entry', 'accurate_faktur', 'csv_import', 'stock_checkout'], true)) {
+                $order->update(['fee_source' => 'manual', 'fee_synced_at' => now()]);
+
+                continue;
+            }
+
             if ($order->status_unified === UnifiedOrderStatus::Cancelled) {
                 $order->update([
                     'platform_fee' => 0,

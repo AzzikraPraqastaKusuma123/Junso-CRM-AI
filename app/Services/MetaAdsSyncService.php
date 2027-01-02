@@ -65,7 +65,7 @@ class MetaAdsSyncService
 
         try {
             for ($page = 0; $page < self::MAX_PAGES && $url !== ''; $page++) {
-                $json = $this->meta->json(Http::timeout(30)->get($url, $params));
+                $json = $this->meta->json(Http::timeout(30)->get($url, $params), false);
 
                 foreach ((array) ($json['data'] ?? []) as $row) {
                     if (! is_array($row)) {
@@ -138,7 +138,7 @@ class MetaAdsSyncService
 
     private function token(): ?string
     {
-        return $this->meta->userToken() ?? ($this->meta->page()['token'] ?? null);
+        return $this->meta->userToken();
     }
 
     /**

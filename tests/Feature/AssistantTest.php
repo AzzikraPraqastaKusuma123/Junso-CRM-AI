@@ -54,7 +54,7 @@ class AssistantTest extends TestCase
             'gross_amount' => 300000,
             'net_payout' => 276000,
             'buyer_name' => 'Pembeli',
-            'ordered_at' => now()->subDays(2),
+            'ordered_at' => now()->day <= 2 ? now()->subHours(2) : now()->subDays(2),
         ])->items()->create(['master_sku_id' => $ss->id, 'sku' => 'JUNSOSS', 'product_name' => 'Sun Shield', 'qty' => 3, 'unit_price' => 100000, 'line_total' => 300000]);
 
         return $ss;

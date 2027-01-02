@@ -2,10 +2,16 @@ import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     CheckCircle2,
+    Clock,
+    DatabaseBackup,
+    HardDrive,
     KeyRound,
     Radio,
     RefreshCw,
+    Server,
     Settings,
+    ShieldAlert,
+    UserCheck,
     Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -31,8 +37,13 @@ import { ApiConnectionsCard } from "@/components/api-connections-card";
 import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
 import { MetaCommandCard } from "@/components/meta-command-card";
 import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
+import {
+    SchedulerHealthBanner,
+    type SchedulerHealth,
+} from "@/components/scheduler-health-banner";
 
 type AdminDashboardProps = SharedProps & {
+    schedulerHealth?: SchedulerHealth | null;
     channels: Array<{
         id: number;
         code: string;
@@ -124,7 +135,72 @@ type AdminDashboardProps = SharedProps & {
         sync_failed_24h: number;
         sync_success_24h: number;
     };
+    integrationMatrix?: Array<{
+        key: string;
+        code: string;
+        channel_id: number | null;
+        name: string;
+        detail: string;
+        listings_count: number | null;
+        status: "active" | "expiring_soon" | "expired" | "unconfigured" | string;
+        remaining_label: string;
+        expires_at: string | null;
+        last_synced_at: string | null;
+        can_refresh: boolean;
+        action_url: string;
+    }>;
+    actionQueue?: {
+        pending_access_count: number;
+        pending_access: Array<{
+            id: number;
+            user_name: string;
+            permission_label: string;
+            reason: string | null;
+            created_at: string | null;
+        }>;
+        expiring_tokens: Array<{
+            id: number;
+            code: string;
+            name: string;
+            shop_name: string;
+            status: string;
+            remaining_label: string;
+            expires_at: string | null;
+        }>;
+        latest_backup: {
+            filename: string;
+            size_bytes: number;
+            created_at: string;
+            type: string;
+        } | null;
+        backup_stale: boolean;
+        backups_count: number;
+    };
+    serverHealth?: {
+        scheduler_last_heartbeat_at: string | null;
+        scheduler_alive: boolean;
+        log_size_bytes: number;
+        backups_count: number;
+        latest_backup_at: string | null;
+        ai_budget: {
+            daily_limit: number;
+            daily_used: number;
+            daily_pct: number | null;
+            daily_status: string;
+        };
+        php_version: string;
+    };
 };
+
+function formatBytesCompact(bytes: number): string {
+    if (bytes >= 1048576) {
+        return `${(bytes / 1048576).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
+    }
+    if (bytes >= 1024) {
+        return `${(bytes / 1024).toLocaleString("id-ID", { maximumFractionDigits: 0 })} KB`;
+    }
+    return `${bytes} B`;
+}
 
 function humanEventLabel(event: string): string {
     switch (event) {
@@ -162,11 +238,21 @@ export default function AdminDashboard() {
         recentAuditLogs,
         recentSyncLogs,
         systemConfig,
+        integrationMatrix = [],
+        actionQueue,
+        serverHealth,
+        schedulerHealth,
     } = usePage<AdminDashboardProps>().props;
+
+    const totalPendingActions =
+        (actionQueue?.pending_access_count ?? 0) +
+        (actionQueue?.expiring_tokens.length ?? 0) +
+        (actionQueue?.backup_stale ? 1 : 0);
 
     const [workspaceTab, setWorkspaceTab] = useState<
         "system" | "live" | "tiktok" | "meta"
     >("system");
+    const [busyAction, setBusyAction] = useState<string | null>(null);
 
     const workspaceTabs: WorkspaceTabItem<
         "system" | "live" | "tiktok" | "meta"
@@ -222,16 +308,30 @@ export default function AdminDashboard() {
 
             <div className="space-y-4 sm:space-y-6">
                 <RoleOnboardingChecklist role="administrator" />
+                <SchedulerHealthBanner health={schedulerHealth} />
                 <PageHeader
                     title="Kontrol Sistem"
                     description="Kesehatan API, koneksi toko, token marketplace, dan keamanan akses tim."
                     actions={
                         <>
-                            <Link href="/users" className={btn.primary}>
+                            {systemAlerts && systemAlerts.open_count > 0 && (
+                                <Link
+                                    href="/admin/alerts"
+                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[13px] font-medium text-rose-800 transition-colors hover:bg-rose-100 sm:h-8"
+                                >
+                                    <AlertTriangle className="h-4 w-4 text-danger" />
+                                    Alert API ({systemAlerts.open_count})
+                                </Link>
+                            )}
+                            <Link href="/admin/tokens" className={btn.secondary}>
+                                <KeyRound className="h-4 w-4" />
+                                Monitor Token
+                            </Link>
+                            <Link href="/users" className={btn.secondary}>
                                 <Users className="h-4 w-4" />
                                 Akun Tim
                             </Link>
-                            <Link href="/settings" className={btn.secondary}>
+                            <Link href="/settings" className={btn.primary}>
                                 <Settings className="h-4 w-4" />
                                 Setelan API
                             </Link>
@@ -290,6 +390,250 @@ export default function AdminDashboard() {
                     ]}
                 />
 
+                {/* Strip Ringkas Kesehatan Server, Scheduler, Log, dan Kuota AI */}
+                {serverHealth && (
+                    <section
+                        aria-label="Status server, scheduler, dan penyimpanan"
+                        className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4"
+                    >
+                        <div className="flex items-start gap-2.5 bg-surface px-3.5 py-2.5">
+                            <Clock
+                                className={`mt-0.5 h-4 w-4 shrink-0 ${serverHealth.scheduler_alive ? "text-success" : "text-amber-600"}`}
+                            />
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-medium text-text-muted">
+                                    Mesin Cron (Scheduler)
+                                </p>
+                                <p className="mt-0.5 truncate text-[12.5px] font-semibold text-text-primary">
+                                    {serverHealth.scheduler_alive
+                                        ? "Aktif Real-Time"
+                                        : serverHealth.scheduler_last_heartbeat_at
+                                          ? "Jeda / Lokal"
+                                          : "Belum Tercatat"}
+                                </p>
+                                <p className="truncate text-[11px] text-text-muted">
+                                    {serverHealth.scheduler_last_heartbeat_at
+                                        ? formatDateTime(
+                                              serverHealth.scheduler_last_heartbeat_at,
+                                          )
+                                        : "Berjalan di cron Hostinger"}
+                                </p>
+                            </div>
+                        </div>
+
+                        <Link
+                            href="/admin/backups"
+                            className="flex items-start gap-2.5 bg-surface px-3.5 py-2.5 transition-colors hover:bg-surface-muted/60"
+                        >
+                            <DatabaseBackup
+                                className={`mt-0.5 h-4 w-4 shrink-0 ${actionQueue?.backup_stale ? "text-amber-600" : "text-navy"}`}
+                            />
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-medium text-text-muted">
+                                    Backup Database
+                                </p>
+                                <p className="mt-0.5 break-words text-[12.5px] leading-snug font-semibold text-text-primary tabular-nums">
+                                    {serverHealth.backups_count} file tersimpan
+                                </p>
+                                <p className="truncate text-[11px] text-text-muted">
+                                    {serverHealth.latest_backup_at
+                                        ? formatDateTime(
+                                              serverHealth.latest_backup_at,
+                                          )
+                                        : "Belum ada backup"}
+                                </p>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href="/admin/run-logs"
+                            className="flex items-start gap-2.5 bg-surface px-3.5 py-2.5 transition-colors hover:bg-surface-muted/60"
+                        >
+                            <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-medium text-text-muted">
+                                    Log Aplikasi dan PHP
+                                </p>
+                                <p className="mt-0.5 break-words text-[12.5px] leading-snug font-semibold text-text-primary tabular-nums">
+                                    {formatBytesCompact(
+                                        serverHealth.log_size_bytes,
+                                    )}{" "}
+                                    · PHP {serverHealth.php_version}
+                                </p>
+                                <p className="truncate text-[11px] text-text-muted">
+                                    Buka Log Run Aplikasi →
+                                </p>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href="/admin/tokens"
+                            className="flex items-start gap-2.5 bg-surface px-3.5 py-2.5 transition-colors hover:bg-surface-muted/60"
+                        >
+                            <Server className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                            <div className="min-w-0 flex-1">
+                                <p className="text-[11px] font-medium text-text-muted">
+                                    Kuota Token AI Hari Ini
+                                </p>
+                                <p className="mt-0.5 break-words text-[12.5px] leading-snug font-semibold text-text-primary tabular-nums">
+                                    {serverHealth.ai_budget.daily_used.toLocaleString(
+                                        "id-ID",
+                                    )}
+                                    {serverHealth.ai_budget.daily_limit > 0
+                                        ? ` / ${serverHealth.ai_budget.daily_limit.toLocaleString("id-ID")}`
+                                        : " token"}
+                                </p>
+                                {serverHealth.ai_budget.daily_pct !== null ? (
+                                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                                        <div
+                                            className={`h-full rounded-full ${
+                                                serverHealth.ai_budget
+                                                    .daily_status === "exceeded"
+                                                    ? "bg-danger"
+                                                    : serverHealth.ai_budget
+                                                            .daily_status ===
+                                                        "warning"
+                                                      ? "bg-amber-500"
+                                                      : "bg-navy"
+                                            }`}
+                                            style={{
+                                                width: `${Math.min(100, serverHealth.ai_budget.daily_pct)}%`,
+                                            }}
+                                        />
+                                    </div>
+                                ) : (
+                                    <p className="truncate text-[11px] text-text-muted">
+                                        Tanpa batas harian ({systemConfig.ai_provider})
+                                    </p>
+                                )}
+                            </div>
+                        </Link>
+                    </section>
+                )}
+
+                {/* Antrean Tindakan Prioritas Admin (ACC Akses, Token Segera Habis, Backup) */}
+                {actionQueue && totalPendingActions > 0 && (
+                    <section
+                        aria-label="Antrean tindakan prioritas Administrator"
+                        className="rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5"
+                    >
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <ShieldAlert className="h-4 w-4 text-navy" />
+                                <h2 className="text-[15px] font-semibold text-text-primary">
+                                    Antrean Tindakan Admin ({totalPendingActions})
+                                </h2>
+                            </div>
+                            <span className="text-[12px] text-text-muted">
+                                Hal yang perlu keputusan atau perpanjangan hari ini
+                            </span>
+                        </div>
+                        <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
+                            {actionQueue.pending_access.map((req) => (
+                                <div
+                                    key={`ar-${req.id}`}
+                                    className="flex flex-col gap-2 bg-surface px-3.5 py-2.5 text-[12.5px] sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div className="flex min-w-0 items-start gap-2.5">
+                                        <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-navy" />
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-text-primary">
+                                                Permintaan akses{" "}
+                                                <span className="font-semibold">
+                                                    {req.permission_label}
+                                                </span>{" "}
+                                                dari {req.user_name}
+                                            </p>
+                                            <p className="text-[11.5px] text-text-muted">
+                                                {req.reason
+                                                    ? `Alasan: ${req.reason} · `
+                                                    : ""}
+                                                {formatDateTime(req.created_at)}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Link
+                                        href="/users#akses"
+                                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg bg-navy px-3 text-[12px] font-medium text-white transition-colors hover:bg-navy-hover sm:h-8 sm:min-h-0"
+                                    >
+                                        Tinjau dan ACC
+                                    </Link>
+                                </div>
+                            ))}
+
+                            {actionQueue.expiring_tokens.map((tk) => (
+                                <div
+                                    key={`tk-${tk.code}-${tk.id}`}
+                                    className="flex flex-col gap-2 bg-[#FFFBEB]/60 px-3.5 py-2.5 text-[12.5px] sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div className="flex min-w-0 items-start gap-2.5">
+                                        <KeyRound
+                                            className={`mt-0.5 h-4 w-4 shrink-0 ${tk.status === "expired" ? "text-danger" : "text-amber-700"}`}
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-text-primary">
+                                                {tk.name} ({tk.shop_name}):{" "}
+                                                <span
+                                                    className={
+                                                        tk.status === "expired"
+                                                            ? "font-semibold text-danger"
+                                                            : "font-semibold text-amber-800"
+                                                    }
+                                                >
+                                                    {tk.remaining_label}
+                                                </span>
+                                            </p>
+                                            <p className="text-[11.5px] text-text-muted">
+                                                {tk.status === "expired"
+                                                    ? "Perlu sambungkan ulang agar sinkronisasi kembali normal."
+                                                    : "Perpanjang sesi atau pastikan auto-refresh aktif sebelum habis."}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Link
+                                        href={
+                                            tk.code === "tiktok_content"
+                                                ? "/settings#sec-tiktok-content"
+                                                : tk.code === "meta"
+                                                  ? "/settings#sec-meta"
+                                                  : "/admin/tokens"
+                                        }
+                                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted sm:h-8 sm:min-h-0"
+                                    >
+                                        {tk.status === "expired"
+                                            ? "Sambungkan Ulang"
+                                            : "Cek Token"}
+                                    </Link>
+                                </div>
+                            ))}
+
+                            {actionQueue.backup_stale && (
+                                <div className="flex flex-col gap-2 bg-surface px-3.5 py-2.5 text-[12.5px] sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="flex min-w-0 items-start gap-2.5">
+                                        <DatabaseBackup className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-text-primary">
+                                                Backup database terakhir lebih dari 48 jam lalu
+                                            </p>
+                                            <p className="text-[11.5px] text-text-muted">
+                                                {actionQueue.latest_backup
+                                                    ? `Terakhir: ${formatDateTime(actionQueue.latest_backup.created_at)}`
+                                                    : "Belum ada file backup tersimpan."}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <Link
+                                        href="/admin/backups"
+                                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted sm:h-8 sm:min-h-0"
+                                    >
+                                        Buat Backup
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
+                    </section>
+                )}
+
                 {/* Bar Kesehatan API dan Alert */}
                 {systemAlerts && (
                     <section
@@ -311,17 +655,22 @@ export default function AdminDashboard() {
                                 <div className="flex shrink-0 items-center gap-2.5">
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() =>
                                             router.post(
                                                 "/admin/alerts/check-health",
                                                 {},
-                                                { preserveScroll: true },
+                                                {
+                                                    preserveScroll: true,
+                                                    onStart: () => setBusyAction("check-health"),
+                                                    onFinish: () => setBusyAction(null),
+                                                },
                                             )
                                         }
-                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary disabled:opacity-50 sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                     >
-                                        <RefreshCw className="h-3.5 w-3.5" />
-                                        Cek Sekarang
+                                        <RefreshCw className={`h-3.5 w-3.5 ${busyAction === "check-health" ? "animate-spin" : ""}`} />
+                                        {busyAction === "check-health" ? "Mengecek..." : "Cek Sekarang"}
                                     </button>
                                     <Link
                                         href="/admin/alerts"
@@ -343,17 +692,22 @@ export default function AdminDashboard() {
                                     <div className="flex items-center gap-2.5">
                                         <button
                                             type="button"
+                                            disabled={busyAction !== null}
                                             onClick={() =>
                                                 router.post(
                                                     "/admin/alerts/check-health",
                                                     {},
-                                                    { preserveScroll: true },
+                                                    {
+                                                        preserveScroll: true,
+                                                        onStart: () => setBusyAction("check-health"),
+                                                        onFinish: () => setBusyAction(null),
+                                                    },
                                                 )
                                             }
-                                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
+                                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted disabled:opacity-50 sm:min-h-0 sm:h-8 sm:px-3 sm:text-[12.5px]"
                                         >
-                                            <RefreshCw className="h-3.5 w-3.5" />
-                                            Cek Ulang
+                                            <RefreshCw className={`h-3.5 w-3.5 ${busyAction === "check-health" ? "animate-spin" : ""}`} />
+                                            {busyAction === "check-health" ? "Mengecek..." : "Cek Ulang"}
                                         </button>
                                         <Link
                                             href="/admin/alerts"
@@ -401,25 +755,28 @@ export default function AdminDashboard() {
                                                 {item.action_url && (
                                                     <Link
                                                         href={item.action_url}
-                                                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:flex-none"
+                                                        className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:min-h-0 sm:h-8 sm:flex-none"
                                                     >
                                                         Buka
                                                     </Link>
                                                 )}
                                                 <button
                                                     type="button"
+                                                    disabled={busyAction !== null}
                                                     onClick={() =>
                                                         router.post(
                                                             `/admin/alerts/${item.id}/resolve`,
                                                             {},
                                                             {
                                                                 preserveScroll: true,
+                                                                onStart: () => setBusyAction(`resolve-${item.id}`),
+                                                                onFinish: () => setBusyAction(null),
                                                             },
                                                         )
                                                     }
-                                                    className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90 sm:flex-none"
+                                                    className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:h-8 sm:flex-none"
                                                 >
-                                                    Selesai
+                                                    {busyAction === `resolve-${item.id}` ? "Menyimpan..." : "Selesai"}
                                                 </button>
                                             </div>
                                         </div>
@@ -480,7 +837,7 @@ export default function AdminDashboard() {
                             </Link>
                         }
                     >
-                        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                        <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle lg:grid-cols-4">
                             <div className="bg-surface p-3.5 sm:p-4">
                                 <p className="text-[12px] font-medium text-text-muted">
                                     Produk dan Stok Web
@@ -539,189 +896,305 @@ export default function AdminDashboard() {
                     </SectionCard>
                 )}
 
-                {/* Status Koneksi Toko */}
+                {/* Matriks Integrasi dan Token 1-Klik (Pengganti Kartu Duplikat) */}
                 <SectionCard
-                    title="Koneksi Toko Online"
+                    title="Matriks Integrasi dan Token"
+                    subtitle={`Ringkasan setelan: Shopee (${systemConfig.shopee_env}), TikTok (${systemConfig.tiktok_env}), AI (${systemConfig.ai_provider}), kirim stok otomatis ${systemConfig.auto_sync_stock ? "aktif" : "mati"}.`}
                     action={
-                        <Link
-                            href="/channels"
-                            className="text-[13px] font-medium text-navy hover:underline"
-                        >
-                            Semua Toko →
-                        </Link>
+                        <div className="flex items-center gap-3 text-[12.5px] font-medium">
+                            <Link
+                                href="/channels"
+                                className="text-navy hover:underline"
+                            >
+                                Toko Online
+                            </Link>
+                            <Link
+                                href="/admin/tokens"
+                                className="text-navy hover:underline"
+                            >
+                                Monitor Token →
+                            </Link>
+                        </div>
                     }
                 >
-                    <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3">
-                        {channels.map((ch) => (
-                            <div
-                                key={ch.id}
-                                className="flex flex-col justify-between bg-surface p-4"
-                            >
-                                <div>
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-text-primary">
-                                            <Radio className="h-3.5 w-3.5 text-text-secondary" />
-                                            {ch.name}
-                                        </span>
-                                        <span
-                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                                                ch.is_configured
-                                                    ? "border-emerald-200 bg-emerald-50 text-success"
-                                                    : "border-amber-200 bg-[#FFFBEB] text-amber-800"
-                                            }`}
-                                        >
-                                            {ch.is_configured
-                                                ? "Toko Asli"
-                                                : "Belum Terhubung"}
-                                        </span>
+                    {integrationMatrix.length > 0 ? (
+                        <>
+                            <div className="hidden overflow-x-auto rounded-lg border border-border-subtle md:block">
+                                <table className="w-full text-left text-[12.5px]">
+                                    <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11.5px] font-medium text-text-muted">
+                                        <tr>
+                                            <th className="px-3.5 py-2.5">
+                                                Kanal / Integrasi
+                                            </th>
+                                            <th className="px-3.5 py-2.5">
+                                                Status
+                                            </th>
+                                            <th className="px-3.5 py-2.5">
+                                                Sisa Sesi / Token
+                                            </th>
+                                            <th className="px-3.5 py-2.5">
+                                                Sinkron Terakhir
+                                            </th>
+                                            <th className="px-3.5 py-2.5 text-right">
+                                                Aksi Cepat
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle">
+                                        {integrationMatrix.map((row) => (
+                                            <tr
+                                                key={row.key}
+                                                className="hover:bg-surface-muted/40"
+                                            >
+                                                <td className="px-3.5 py-2.5">
+                                                    <div className="flex items-center gap-2">
+                                                        <Radio className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                                                        <div className="min-w-0">
+                                                            <p className="font-semibold text-text-primary">
+                                                                {row.name}
+                                                            </p>
+                                                            <p className="truncate text-[11.5px] text-text-muted">
+                                                                {row.detail}
+                                                                {row.listings_count !==
+                                                                null
+                                                                    ? ` · ${row.listings_count} produk`
+                                                                    : ""}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                                    <span
+                                                        className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                                            row.status ===
+                                                            "active"
+                                                                ? "border-emerald-200 bg-emerald-50 text-success"
+                                                                : row.status ===
+                                                                    "expiring_soon"
+                                                                  ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
+                                                                  : row.status ===
+                                                                      "expired"
+                                                                    ? "border-rose-200 bg-rose-50 text-danger"
+                                                                    : "border-border-subtle bg-surface-muted text-text-muted"
+                                                        }`}
+                                                    >
+                                                        {row.status === "active"
+                                                            ? "Aktif"
+                                                            : row.status ===
+                                                                "expiring_soon"
+                                                              ? "Segera Perpanjang"
+                                                              : row.status ===
+                                                                  "expired"
+                                                                ? "Perlu Login Ulang"
+                                                                : "Belum Terhubung"}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3.5 py-2.5 text-text-primary tabular-nums">
+                                                    <p className="font-medium">
+                                                        {row.remaining_label}
+                                                    </p>
+                                                    {row.expires_at && (
+                                                        <p className="text-[11px] text-text-muted">
+                                                            s/d{" "}
+                                                            {formatDateTime(
+                                                                row.expires_at,
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </td>
+                                                <td className="px-3.5 py-2.5 whitespace-nowrap text-text-muted tabular-nums">
+                                                    {row.last_synced_at
+                                                        ? formatDateTime(
+                                                              row.last_synced_at,
+                                                          )
+                                                        : "—"}
+                                                </td>
+                                                <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                    <div className="inline-flex items-center gap-1.5">
+                                                        {row.channel_id !==
+                                                            null && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={busyAction !== null}
+                                                                onClick={() =>
+                                                                    router.post(
+                                                                        `/channels/${row.channel_id}/test`,
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                            onStart: () => setBusyAction(`test-${row.channel_id}`),
+                                                                            onFinish: () => setBusyAction(null),
+                                                                        },
+                                                                    )
+                                                                }
+                                                                className="inline-flex h-7 items-center rounded-md border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
+                                                            >
+                                                                {busyAction === `test-${row.channel_id}` ? "Menguji..." : "Uji"}
+                                                            </button>
+                                                        )}
+                                                        <Link
+                                                            href={
+                                                                row.action_url
+                                                            }
+                                                            className={`inline-flex h-7 items-center rounded-md px-2.5 text-[11.5px] font-medium ${
+                                                                row.status ===
+                                                                "expired"
+                                                                    ? "bg-navy text-white hover:bg-navy-hover"
+                                                                    : "border border-border-subtle bg-surface text-navy hover:bg-surface-muted"
+                                                            }`}
+                                                        >
+                                                            {row.status ===
+                                                            "expired"
+                                                                ? "Sambungkan Ulang"
+                                                                : "Atur"}
+                                                        </Link>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle md:hidden">
+                                {integrationMatrix.map((row) => (
+                                    <div
+                                        key={`m-${row.key}`}
+                                        className="space-y-2 bg-surface p-3.5 text-[12.5px]"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-text-primary">
+                                                    {row.name}
+                                                </p>
+                                                <p className="truncate text-[11.5px] text-text-muted">
+                                                    {row.detail}
+                                                </p>
+                                            </div>
+                                            <span
+                                                className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                                    row.status === "active"
+                                                        ? "border-emerald-200 bg-emerald-50 text-success"
+                                                        : row.status ===
+                                                            "expiring_soon"
+                                                          ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
+                                                          : row.status ===
+                                                              "expired"
+                                                            ? "border-rose-200 bg-rose-50 text-danger"
+                                                            : "border-border-subtle bg-surface-muted text-text-muted"
+                                                }`}
+                                            >
+                                                {row.status === "active"
+                                                    ? "Aktif"
+                                                    : row.status ===
+                                                        "expiring_soon"
+                                                      ? "Segera Habis"
+                                                      : row.status === "expired"
+                                                        ? "Login Ulang"
+                                                        : "Belum Aktif"}
+                                            </span>
+                                        </div>
+                                        <p className="text-[12px] text-text-secondary tabular-nums">
+                                            {row.remaining_label}
+                                            {row.last_synced_at
+                                                ? ` · Sinkron ${formatDateTime(row.last_synced_at)}`
+                                                : ""}
+                                        </p>
+                                        <div className="flex items-center gap-2 pt-0.5">
+                                            {row.channel_id !== null && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busyAction !== null}
+                                                    onClick={() =>
+                                                        router.post(
+                                                            `/channels/${row.channel_id}/test`,
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                                onStart: () => setBusyAction(`test-${row.channel_id}`),
+                                                                onFinish: () => setBusyAction(null),
+                                                            },
+                                                        )
+                                                    }
+                                                    className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
+                                                >
+                                                    {busyAction === `test-${row.channel_id}` ? "Menguji..." : "Uji Koneksi"}
+                                                </button>
+                                            )}
+                                            <Link
+                                                href={row.action_url}
+                                                className={`inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg px-2.5 text-[12px] font-medium ${
+                                                    row.status === "expired"
+                                                        ? "bg-navy text-white hover:bg-navy-hover"
+                                                        : "border border-border-subtle bg-surface text-navy hover:bg-surface-muted"
+                                                }`}
+                                            >
+                                                {row.status === "expired"
+                                                    ? "Sambungkan Ulang"
+                                                    : "Kelola"}
+                                            </Link>
+                                        </div>
                                     </div>
-                                    <p className="mt-2 text-[12px] text-text-muted tabular-nums">
-                                        Produk terhubung: {ch.listings_count} ·{" "}
-                                        {ch.is_active ? "Aktif" : "Nonaktif"}
+                                ))}
+                            </div>
+                        </>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3">
+                            {channels.map((ch) => (
+                                <div
+                                    key={ch.id}
+                                    className="bg-surface p-4 text-[13px]"
+                                >
+                                    <p className="font-semibold text-text-primary">
+                                        {ch.name}
                                     </p>
-                                    <p className="mt-0.5 text-[12px] text-text-muted">
-                                        Terakhir sinkron:{" "}
+                                    <p className="mt-1 text-[12px] text-text-muted">
+                                        {ch.listings_count} produk ·{" "}
                                         {formatDateTime(ch.last_synced_at)}
                                     </p>
                                 </div>
-
-                                <div className="mt-3.5 flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            router.post(
-                                                `/channels/${ch.id}/test`,
-                                            )
-                                        }
-                                        className="inline-flex h-9 flex-1 items-center justify-center rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-8"
-                                    >
-                                        Cek Koneksi
-                                    </button>
-                                    <Link
-                                        href="/channels"
-                                        className="inline-flex h-9 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
-                                    >
-                                        Detail
-                                    </Link>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-4 py-2.5 text-[12.5px] text-text-muted">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                            Ringkasan setelan:
-                        </span>
-                        <span>Shopee ({systemConfig.shopee_env})</span>
-                        <span>· TikTok ({systemConfig.tiktok_env})</span>
-                        <span>· Analisis ({systemConfig.ai_provider})</span>
-                        <span>
-                            · Kirim stok otomatis:{" "}
-                            {systemConfig.auto_sync_stock ? "Aktif" : "Mati"}
-                        </span>
-                    </div>
-                </SectionCard>
-
-                {/* Semua koneksi API, termasuk yang sinkronnya gagal terus */}
-                <ApiConnectionsCard />
-
-                {/* Ringkasan Kunci Login Toko (Gratis) dan Pemakaian Token AI Riil */}
-                {tokenMonitor && (
-                    <SectionCard
-                        title="Kunci API toko dan pemakaian token AI"
-                        subtitle="Sesi login API toko online diperpanjang otomatis. Kuota token hanya untuk AI."
-                        action={
-                            <Link
-                                href="/admin/tokens"
-                                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-navy hover:underline"
-                            >
-                                <KeyRound className="h-3.5 w-3.5" />
-                                Buka Monitor Token dan AI →
-                            </Link>
-                        }
-                    >
-                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                            {tokenMonitor.channel_tokens.map((tk) => (
-                                <div
-                                    key={tk.id}
-                                    className="bg-surface p-3.5 text-[13px] sm:p-4"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                        <span className="font-semibold text-text-primary">
-                                            {tk.name}
-                                        </span>
-                                        <span
-                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                                                tk.status === "active"
-                                                    ? "border-emerald-200 bg-emerald-50 text-success"
-                                                    : tk.status ===
-                                                        "expiring_soon"
-                                                      ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
-                                                      : tk.status === "expired"
-                                                        ? "border-rose-200 bg-rose-50 text-danger"
-                                                        : "border-border-subtle bg-surface-muted text-text-muted"
-                                            }`}
-                                        >
-                                            {tk.status === "active"
-                                                ? "Aktif · Gratis"
-                                                : tk.status === "expiring_soon"
-                                                  ? "Segera Perpanjang"
-                                                  : tk.status === "expired"
-                                                    ? "Perlu Login Ulang"
-                                                    : "Belum Terhubung"}
-                                        </span>
-                                    </div>
-                                    <p className="mt-2 font-semibold text-text-primary tabular-nums">
-                                        {tk.remaining_label}
-                                    </p>
-                                    {tk.expires_at && (
-                                        <p className="mt-0.5 text-[12px] text-text-muted">
-                                            {tk.code === "meta"
-                                                ? "Login ulang sebelum: "
-                                                : "Auto-perpanjang s/d: "}
-                                            {formatDateTime(tk.expires_at)}
-                                        </p>
-                                    )}
-                                </div>
                             ))}
-                            <div className="bg-surface-muted/40 p-3.5 text-[13px] sm:p-4">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-text-primary">
-                                        Token AI ({tokenMonitor.ai_provider})
-                                    </span>
-                                    <span
-                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                                            tokenMonitor.ai_api_key_set &&
-                                            tokenMonitor.ai_provider !== "local"
-                                                ? "border-emerald-200 bg-emerald-50 text-success"
-                                                : "border-amber-200 bg-[#FFFBEB] text-amber-800"
-                                        }`}
-                                    >
-                                        {tokenMonitor.ai_api_key_set &&
-                                        tokenMonitor.ai_provider !== "local"
-                                            ? "API Aktif"
-                                            : "Lokal"}
-                                    </span>
-                                </div>
-                                <p className="mt-2 text-[15px] font-semibold text-navy tabular-nums">
-                                    {tokenMonitor.ai_today.total_tokens.toLocaleString(
-                                        "id-ID",
-                                    )}{" "}
-                                    token hari ini
-                                </p>
-                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
-                                    30 hari:{" "}
+                        </div>
+                    )}
+
+                    {tokenMonitor && (
+                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[12px]">
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-text-secondary">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                                    Pemakaian AI ({tokenMonitor.ai_provider}):
+                                </span>
+                                <span className="tabular-nums">
+                                    Hari ini{" "}
+                                    <b>
+                                        {tokenMonitor.ai_today.total_tokens.toLocaleString(
+                                            "id-ID",
+                                        )}
+                                    </b>{" "}
+                                    token
+                                </span>
+                                <span className="tabular-nums text-text-muted">
+                                    · 30 hari{" "}
                                     {tokenMonitor.ai_30d.total_tokens.toLocaleString(
                                         "id-ID",
                                     )}{" "}
-                                    token · {tokenMonitor.ai_30d.requests}{" "}
-                                    panggilan
-                                </p>
+                                    token ({tokenMonitor.ai_30d.requests}{" "}
+                                    panggilan)
+                                </span>
                             </div>
+                            <Link
+                                href="/admin/tokens"
+                                className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
+                            >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                Rincian Token AI →
+                            </Link>
                         </div>
-                    </SectionCard>
-                )}
+                    )}
+                </SectionCard>
+
+                {/* Diagnostik real-time seluruh koneksi API (termasuk yang gagal berulang) */}
+                <ApiConnectionsCard />
 
                 {/* Riwayat Login dan Sinkronisasi */}
                 <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">

@@ -9,11 +9,12 @@ import {
     Trash2,
     UserPlus,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { PasswordInput } from "@/components/password-input";
 import { UserStoryDialog } from "@/components/attendance/user-story-dialog";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import { SectionCard } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import {
     AccessRequestsCard,
     PasswordHelpCard,
@@ -23,7 +24,7 @@ import type {
     AccessRequestRow,
     PasswordHelpRow,
 } from "@/components/user-permissions";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, humanAuditEvent } from "@/lib/format";
 import {
     evaluatePasswordStrength,
     generateStrongPassword,
@@ -138,6 +139,17 @@ export default function UsersIndex() {
     const [confirmAdminErr, setConfirmAdminErr] = useState<string | null>(null);
     const [confirmSubmitting, setConfirmSubmitting] = useState(false);
 
+    const closeResetModal = useCallback(() => setResetTarget(null), []);
+    const closeAdminConfirm = useCallback(() => {
+        setAdminConfirmAction(null);
+        setConfirmAdminPwd("");
+        setConfirmAdminErr(null);
+    }, []);
+    const closeCheckModal = useCallback(() => setCheckTarget(null), []);
+    useModalBehavior(resetTarget !== null, closeResetModal);
+    useModalBehavior(adminConfirmAction !== null, closeAdminConfirm);
+    useModalBehavior(checkTarget !== null, closeCheckModal);
+
     const createForm = useForm({
         name: "",
         email: "",
@@ -239,6 +251,7 @@ export default function UsersIndex() {
             setCheckBusy(false);
         }
     };
+    const [rowBusyId, setRowBusyId] = useState<number | null>(null);
 
     const submitAdminConfirm = (e: React.FormEvent) => {
         e.preventDefault();
@@ -293,11 +306,20 @@ export default function UsersIndex() {
             });
             return;
         }
-        router.patch(`/users/${u.id}`, {
-            name: u.name,
-            role: nextRole,
-            is_active: u.is_active,
-        });
+        if (rowBusyId === u.id) return;
+        router.patch(
+            `/users/${u.id}`,
+            {
+                name: u.name,
+                role: nextRole,
+                is_active: u.is_active,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setRowBusyId(u.id),
+                onFinish: () => setRowBusyId(null),
+            },
+        );
     };
 
     const handleToggleActive = (u: UserRow) => {
@@ -319,11 +341,20 @@ export default function UsersIndex() {
             });
             return;
         }
-        router.patch(`/users/${u.id}`, {
-            name: u.name,
-            role: u.role,
-            is_active: nextActive,
-        });
+        if (rowBusyId === u.id) return;
+        router.patch(
+            `/users/${u.id}`,
+            {
+                name: u.name,
+                role: u.role,
+                is_active: nextActive,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setRowBusyId(u.id),
+                onFinish: () => setRowBusyId(null),
+            },
+        );
     };
 
     const handleDeleteUser = (u: UserRow) => {
@@ -353,7 +384,16 @@ export default function UsersIndex() {
             });
             return;
         }
-        router.post(`/users/${u.id}/revoke-sessions`, {}, { preserveScroll: true });
+        if (rowBusyId === u.id) return;
+        router.post(
+            `/users/${u.id}/revoke-sessions`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setRowBusyId(u.id),
+                onFinish: () => setRowBusyId(null),
+            },
+        );
     };
 
     const roleBadge = (role: UserRoleCode) => {
@@ -404,33 +444,38 @@ export default function UsersIndex() {
                     </div>
                 </div>
 
-                {/* Hak Akses 3 Role */}
-                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle md:grid-cols-3">
-                    <div className="bg-surface p-4 sm:p-5">
-                        <span className="inline-block rounded-md bg-navy px-2.5 py-0.5 text-[11.5px] font-medium text-white">
-                            Administrator
-                        </span>
-                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
-                            Kelola akun, toko online, API Key, keamanan login.
-                        </p>
+                {/* Panduan ringkas hak akses 3 role (bisa dibuka bila perlu) */}
+                <details className="rounded-[10px] border border-border-subtle bg-surface">
+                    <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-medium text-text-secondary transition-colors hover:text-navy sm:px-5">
+                        Lihat ringkasan hak akses 3 peran (Administrator, Owner, Karyawan)
+                    </summary>
+                    <div className="grid grid-cols-1 gap-px border-t border-border-subtle bg-border-subtle md:grid-cols-3">
+                        <div className="bg-surface p-4 sm:p-5">
+                            <span className="inline-block rounded-md bg-navy px-2.5 py-0.5 text-[11.5px] font-medium text-white">
+                                Administrator
+                            </span>
+                            <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
+                                Kelola akun, toko online, API Key, dan keamanan login.
+                            </p>
+                        </div>
+                        <div className="bg-surface p-4 sm:p-5">
+                            <span className="inline-block rounded-md border border-navy/20 bg-navy/[0.06] px-2.5 py-0.5 text-[11.5px] font-medium text-navy">
+                                Owner
+                            </span>
+                            <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
+                                Pantau omzet, laporan penjualan, tugas staf, dan audit.
+                            </p>
+                        </div>
+                        <div className="bg-surface p-4 sm:p-5">
+                            <span className="inline-block rounded-md border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[11.5px] font-medium text-text-primary">
+                                Karyawan
+                            </span>
+                            <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
+                                Kerjakan tugas harian, kemas paket, dan cek stok gudang.
+                            </p>
+                        </div>
                     </div>
-                    <div className="bg-surface p-4 sm:p-5">
-                        <span className="inline-block rounded-md border border-navy/20 bg-navy/[0.06] px-2.5 py-0.5 text-[11.5px] font-medium text-navy">
-                            Owner
-                        </span>
-                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
-                            Pantau omzet, laporan penjualan, tugas staf, audit.
-                        </p>
-                    </div>
-                    <div className="bg-surface p-4 sm:p-5">
-                        <span className="inline-block rounded-md border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[11.5px] font-medium text-text-primary">
-                            Karyawan
-                        </span>
-                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
-                            Kerjakan tugas, kemas paket, cek stok gudang.
-                        </p>
-                    </div>
-                </div>
+                </details>
 
                 {securitySummary && (
                     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
@@ -1145,35 +1190,38 @@ export default function UsersIndex() {
                     ) : (
                         <>
                             <div className="space-y-2 md:hidden">
-                                {auditLogs.map((log) => (
-                                    <div
-                                        key={log.id}
-                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span
-                                                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${eventBadge(log.event)}`}
-                                            >
-                                                {log.event}
-                                            </span>
-                                            <span className="tabular-nums text-[11px] text-text-muted">
-                                                {formatDateTime(log.created_at)}
-                                            </span>
-                                        </div>
-                                        <p className="mt-1.5 truncate font-semibold text-text-primary">
-                                            {log.email}
-                                            {log.role && (
-                                                <span className="ml-1.5 text-[11px] font-semibold text-navy">
-                                                    ({log.role})
+                                {auditLogs.map((log) => {
+                                    const ev = humanAuditEvent(log.event);
+                                    return (
+                                        <div
+                                            key={log.id}
+                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span
+                                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${ev.tone}`}
+                                                >
+                                                    {ev.label}
                                                 </span>
-                                            )}
-                                        </p>
-                                        <p className="mt-0.5 text-[11px] text-text-muted">
-                                            IP {log.ip_address || "—"} ·{" "}
-                                            {log.note || "—"}
-                                        </p>
-                                    </div>
-                                ))}
+                                                <span className="tabular-nums text-[11px] text-text-muted">
+                                                    {formatDateTime(log.created_at)}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1.5 truncate font-semibold text-text-primary">
+                                                {log.email}
+                                                {log.role && (
+                                                    <span className="ml-1.5 text-[11px] font-semibold text-navy">
+                                                        ({log.role})
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                                IP {log.ip_address || "—"} ·{" "}
+                                                {log.note || "—"}
+                                            </p>
+                                        </div>
+                                    );
+                                })}
                             </div>
 
                             <div className="hidden overflow-x-auto md:block">
@@ -1196,38 +1244,41 @@ export default function UsersIndex() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border-subtle">
-                                        {auditLogs.map((log) => (
-                                            <tr key={log.id}>
-                                                <td className="tabular-nums py-2.5 pr-3 whitespace-nowrap text-text-muted">
-                                                    {formatDateTime(
-                                                        log.created_at,
-                                                    )}
-                                                </td>
-                                                <td className="px-2 py-2.5">
-                                                    <span className="font-semibold text-text-primary">
-                                                        {log.email}
-                                                    </span>
-                                                    {log.role && (
-                                                        <span className="ml-1.5 text-[11px] font-semibold text-navy">
-                                                            ({log.role})
+                                        {auditLogs.map((log) => {
+                                            const ev = humanAuditEvent(log.event);
+                                            return (
+                                                <tr key={log.id}>
+                                                    <td className="tabular-nums py-2.5 pr-3 whitespace-nowrap text-text-muted">
+                                                        {formatDateTime(
+                                                            log.created_at,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-2 py-2.5">
+                                                        <span className="font-semibold text-text-primary">
+                                                            {log.email}
                                                         </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-2 py-2.5">
-                                                    <span
-                                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${eventBadge(log.event)}`}
-                                                    >
-                                                        {log.event}
-                                                    </span>
-                                                </td>
-                                                <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                    {log.ip_address || "—"}
-                                                </td>
-                                                <td className="py-2.5 pl-2 text-text-muted">
-                                                    {log.note || "—"}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                                        {log.role && (
+                                                            <span className="ml-1.5 text-[11px] font-semibold text-navy">
+                                                                ({log.role})
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-2 py-2.5">
+                                                        <span
+                                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${ev.tone}`}
+                                                        >
+                                                            {ev.label}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
+                                                        {log.ip_address || "—"}
+                                                    </td>
+                                                    <td className="py-2.5 pl-2 text-text-muted">
+                                                        {log.note || "—"}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
@@ -1250,6 +1301,9 @@ export default function UsersIndex() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Reset Kata Sandi"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) closeResetModal();
+                    }}
                     className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
                 >
                     <form
@@ -1420,6 +1474,9 @@ export default function UsersIndex() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Konfirmasi Kata Sandi Admin"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) closeAdminConfirm();
+                    }}
                     className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
                 >
                     <form
@@ -1499,6 +1556,9 @@ export default function UsersIndex() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Cek Kata Sandi"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) closeCheckModal();
+                    }}
                     className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
                 >
                     <form

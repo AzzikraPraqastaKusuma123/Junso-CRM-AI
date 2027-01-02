@@ -58,7 +58,7 @@ class AttendancePhotoAiService
         $refCount = 0;
         foreach ($location?->referencePaths() ?? [] as $ref) {
             if ($disk->exists($ref)) {
-                $parts[] = ['inlineData' => ['mimeType' => $this->mime($ref), 'data' => base64_encode((string) $disk->get($ref))]];
+                $parts[] = $this->inlineImagePart($disk, $ref);
                 $refCount++;
             }
         }
@@ -68,10 +68,10 @@ class AttendancePhotoAiService
         }
         $hasFace = $facePath !== null && $facePath !== '' && $disk->exists($facePath);
         if ($hasFace) {
-            $parts[] = ['inlineData' => ['mimeType' => $this->mime($facePath), 'data' => base64_encode((string) $disk->get($facePath))]];
+            $parts[] = $this->inlineImagePart($disk, $facePath);
         }
         $challenge = $challenge !== null && trim($challenge) !== '' ? trim($challenge) : null;
-        $parts[] = ['inlineData' => ['mimeType' => $this->mime($photoPath), 'data' => base64_encode((string) $disk->get($photoPath))]];
+        $parts[] = $this->inlineImagePart($disk, $photoPath);
 
         $schema = [
             'type' => 'OBJECT',
@@ -107,19 +107,19 @@ class AttendancePhotoAiService
             ."- face_detected: true bila ada wajah manusia asli yang jelas menghadap kamera, tidak gelap dan tidak buram.\n"
             ."- spoof_suspected: true bila foto absen tampak difoto ulang dari layar HP, monitor, atau kertas cetak, misalnya ada bingkai layar, pantulan, pola piksel, atau tepi kertas.\n"
             .($hasReference
-                ? '- location_match_score: 0 sampai 100, seberapa yakin foto absen memotret tempat yang sama persis dengan salah satu foto patokan: pintu, stiker tulisan, spanduk, logo, warna, dan susunan yang sama. Beri di bawah 50 bila tempatnya hanya mirip atau tidak terlihat jelas.'."\n"
+                ? '- location_match_score: 0 sampai 100, seberapa yakin foto absen memotret tempat yang sama persis dengan salah satu foto patokan: pintu, stiker tulisan, spanduk, logo, warna, dan susunan yang sama. '
+                    .'Foto absen berupa selfie biasanya hanya memperlihatkan sebagian tempat di belakang orangnya, misalnya sebagian spanduk, pintu kaca, atau nomor ruko, dan sudutnya dari bawah atau samping. Beri nilai tinggi bila bagian yang terlihat jelas sama dengan bagian itu di foto patokan. Beri di bawah 50 bila tempatnya hanya mirip atau tidak terlihat jelas.'."\n"
                 : "- location_match_score: 0 sampai 100, seberapa yakin latar foto absen adalah kantor yang sama dan {$marker} terlihat.\n")
-            .'- text_read: salin persis tulisan plang, papan nama, nomor telepon, nomor ruko, atau spanduk fisik yang benar-benar terbaca di latar foto absen, paling banyak 300 huruf. '
-            .'Tulisan bisa berupa stiker di pintu kaca buram yang memantulkan cahaya, tetap baca bila hurufnya jelas. Isi kosong bila tidak ada tulisan yang terbaca. Jangan menebak atau melengkapi huruf yang tidak terlihat.'
-            .($requiredText !== '' ? ' Kantor ini memasang tulisan "'.$requiredText.'", salin hanya bila memang terbaca di latar foto fisik.' : '')
-            .($altParts !== [] ? ' Di depan ruko ada tanda: "'.implode('", "', $altParts).'". Salin juga tanda yang memang terbaca, angka per angka, dan jangan menulis tanda yang tidak terlihat.' : '')."\n"
+            .'- text_read: salin persis semua tulisan plang, papan nama, stiker pintu, nomor telepon, nomor ruko, atau spanduk fisik yang benar-benar terlihat jelas di latar foto absen, paling banyak 300 huruf. '
+            .'Tulisan bisa berupa stiker di pintu kaca buram yang memantulkan cahaya, tetap baca huruf demi huruf bila jelas. Isi kosong bila tidak ada tulisan yang terbaca. DILARANG menebak atau melengkapi huruf yang tidak terlihat.'
+            .($altParts !== [] ? ' Pada spanduk toko, baca juga baris kecil paling bawah yang biasanya berisi nama cabang dan nomor telepon, serta nomor ruko yang tertempel di atas pintu. Salin nomor telepon lengkap dengan tanda + bila ada.' : '')."\n"
             ."- catatan_stempel: bagian bawah foto dapat memuat bilah stempel resmi sistem berisi jam WIB, hari/tanggal, koordinat GPS, alamat, dan peta mini zona. ABAIKAN seluruh teks dan gambar di dalam bilah stempel tersebut saat menilai logo_detected, spoof_suspected, dan text_read; nilai hanya objek fisik nyata pada foto.\n"
             .($hasFace ? '- same_person: true bila wajah di foto absen jelas orang yang sama dengan foto acuan wajah, dilihat dari ciri wajah seperti bentuk mata, hidung, alis, dan garis wajah. Abaikan perbedaan rambut, kacamata, pakaian, cahaya, dan sudut. Isi false bila orangnya berbeda atau wajah tidak cukup jelas untuk dibandingkan.'."\n" : '')
             .($challenge !== null ? '- gesture_done: true bila orang di foto absen benar-benar melakukan gerakan ini: "'.$challenge.'". Isi false bila gerakannya tidak terlihat atau berbeda.'."\n" : '')
             .'- alasan: satu kalimat untuk Owner, misalnya bagian mana yang kurang jelas.';
 
         try {
-            $data = $this->gemini->structured($system, $prompt, $schema, 'attendance.photo_check', 384, null, $userId, $parts)['data'] ?? null;
+            $data = $this->gemini->structured($system, $prompt, $schema, 'attendance.photo_check', 1024, null, $userId, $parts)['data'] ?? null;
         } catch (RuntimeException $e) {
             return $this->unavailable('AI foto sedang tidak tersedia: '.mb_substr($e->getMessage(), 0, 160));
         } catch (Throwable) {
@@ -278,6 +278,52 @@ class AttendancePhotoAiService
         }
 
         return self::textMatches($part, $read, $strict);
+    }
+
+    /**
+     * Perkecil gambar ke maksimal 1024px JPEG agar total 10 foto patokan + wajah + selfie
+     * tetap ringan (~1-2 MB) dan tidak melewati batas inline 20 MB Gemini API.
+     *
+     * @return array{inlineData: array{mimeType: string, data: string}}
+     */
+    private function inlineImagePart(\Illuminate\Contracts\Filesystem\Filesystem $disk, string $path): array
+    {
+        $raw = (string) $disk->get($path);
+        $mime = $this->mime($path);
+
+        if ($raw !== '' && strlen($raw) > 220_000 && function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+            try {
+                $src = @imagecreatefromstring($raw);
+                if ($src !== false) {
+                    $w = imagesx($src);
+                    $h = imagesy($src);
+                    $maxSide = 1024;
+                    if ($w > $maxSide || $h > $maxSide) {
+                        $scale = $maxSide / max($w, $h);
+                        $nw = max(1, (int) round($w * $scale));
+                        $nh = max(1, (int) round($h * $scale));
+                        $dst = imagecreatetruecolor($nw, $nh);
+                        if ($dst !== false) {
+                            imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                            ob_start();
+                            imagejpeg($dst, null, 78);
+                            $resized = ob_get_clean();
+                            imagedestroy($dst);
+                            if (is_string($resized) && $resized !== '' && strlen($resized) < strlen($raw)) {
+                                imagedestroy($src);
+
+                                return ['inlineData' => ['mimeType' => 'image/jpeg', 'data' => base64_encode($resized)]];
+                            }
+                        }
+                    }
+                    imagedestroy($src);
+                }
+            } catch (Throwable) {
+                // Pakai gambar asli bila GD tidak mendukung format tersebut.
+            }
+        }
+
+        return ['inlineData' => ['mimeType' => $mime, 'data' => base64_encode($raw)]];
     }
 
     private function mime(string $path): string

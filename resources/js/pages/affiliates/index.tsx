@@ -29,8 +29,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AffiliateTrackingLinksSection } from "@/components/affiliate-tracking-links";
 import type { AffiliateTrackingLinksData } from "@/components/affiliate-tracking-links";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { TikTokAffiliatePlatformHub } from "@/components/tiktok-affiliate-platform-hub";
-import { btn, InfoTip, PageHeader, SectionCard } from "@/components/ui";
+import { btn, InfoTip, PageHeader, SectionCard, Tabs } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { Paginated, SharedProps } from "@/types";
 
@@ -320,6 +322,14 @@ export default function AffiliatesIndex() {
     }, [initialProps]);
 
     const [search, setSearch] = useState(initialProps.filters.search);
+    const [activeSection, setActiveSection] = useState<"members" | "hub" | "links">(
+        () =>
+            typeof window !== "undefined" &&
+            window.location.hash === "#tracking-links-section"
+                ? "links"
+                : "members",
+    );
+    const confirmDialog = useConfirmDialog();
     const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
     const [editingSubmission, setEditingSubmission] =
         useState<AffiliateSubmissionRow | null>(null);
@@ -608,16 +618,20 @@ export default function AffiliatesIndex() {
         );
     };
 
-    const deleteSubmission = (sub: AffiliateSubmissionRow) => {
-        if (
-            window.confirm(
-                `Hapus data affiliate "${sub.full_name}" dari daftar?`,
-            )
-        ) {
-            router.delete(`/affiliates/submissions/${sub.id}`, {
-                preserveScroll: true,
-            });
-        }
+    const deleteSubmission = async (sub: AffiliateSubmissionRow) => {
+        if (verifyingId === sub.id) return;
+        const ok = await confirmDialog.ask({
+            title: "Hapus Data Affiliate",
+            message: `Hapus data affiliate "${sub.full_name}" dari daftar? Data pendaftaran dan catatan terkait tidak bisa dikembalikan.`,
+            confirmLabel: "Hapus Data",
+            danger: true,
+        });
+        if (!ok) return;
+        router.delete(`/affiliates/submissions/${sub.id}`, {
+            preserveScroll: true,
+            onStart: () => setVerifyingId(sub.id),
+            onFinish: () => setVerifyingId(null),
+        });
     };
 
     const lastLiveClock = serverTime
@@ -631,6 +645,7 @@ export default function AffiliatesIndex() {
     return (
         <>
             <Head title="Data dan Performa Affiliate" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4">
                 <PageHeader
@@ -667,20 +682,6 @@ export default function AffiliatesIndex() {
                                 </button>
                             )}
                             <a
-                                href="#tracking-links-section"
-                                className={btn.secondary}
-                            >
-                                <Link2 />
-                                Tracking Links
-                                {(live.trackingLinks?.summary.total_links ??
-                                    0) > 0 && (
-                                    <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 tabular-nums">
-                                        {live.trackingLinks?.summary
-                                            .total_links ?? 0}
-                                    </span>
-                                )}
-                            </a>
-                            <a
                                 href={`/affiliates/export${filters.form_id ? `?form_id=${filters.form_id}` : ""}`}
                                 className={btn.secondary}
                             >
@@ -700,19 +701,47 @@ export default function AffiliatesIndex() {
                     }
                 />
 
-                {/* Pusat Kendali Platform TikTok Affiliate (6 Tab: Open Collab, Target Collab, Sampel, Cari Kreator, Inbox DM, Pesanan) */}
-                <TikTokAffiliatePlatformHub
-                    canManage={canManage}
-                    canViewFinancials={canViewFinancials}
-                    tiktokConnected={tiktokStatus.tiktok_connected}
-                    shopName={tiktokStatus.shop_name}
-                    onCreatorImported={() =>
-                        router.reload({
-                            only: ["submissions", "summary", "tiktokPerformance"],
-                        })
+                <Tabs
+                    label="Bagian halaman affiliate"
+                    value={activeSection}
+                    onChange={(next) =>
+                        setActiveSection(next as "members" | "hub" | "links")
                     }
+                    tabs={[
+                        {
+                            key: "members",
+                            label: "Anggota dan Performa",
+                            count: summary.total_affiliates,
+                        },
+                        {
+                            key: "hub",
+                            label: "Hub TikTok Affiliate",
+                        },
+                        {
+                            key: "links",
+                            label: "Tracking Links",
+                            count: live.trackingLinks?.summary.total_links ?? 0,
+                        },
+                    ]}
                 />
 
+                {/* Pusat Kendali Platform TikTok Affiliate (6 Tab: Open Collab, Target Collab, Sampel, Cari Kreator, Inbox DM, Pesanan) */}
+                {activeSection === "hub" && (
+                    <TikTokAffiliatePlatformHub
+                        canManage={canManage}
+                        canViewFinancials={canViewFinancials}
+                        tiktokConnected={tiktokStatus.tiktok_connected}
+                        shopName={tiktokStatus.shop_name}
+                        onCreatorImported={() =>
+                            router.reload({
+                                only: ["submissions", "summary", "tiktokPerformance"],
+                            })
+                        }
+                    />
+                )}
+
+                {activeSection === "members" && (
+                <>
                 {/* Cek Cepat @username TikTok Affiliate (Followers, Viewers dan GMV) */}
                 {canManage && (
                     <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
@@ -803,8 +832,8 @@ export default function AffiliatesIndex() {
                                                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
                                                         {lookupResult.status ===
                                                         "scope_missing"
-                                                            ? "Butuh Scope Creator Marketplace"
-                                                            : "Belum Terverifikasi API"}
+                                                            ? "Butuh Izin Creator Marketplace"
+                                                            : "Belum Terverifikasi Otomatis"}
                                                     </span>
                                                 )}
                                             </div>
@@ -860,7 +889,7 @@ export default function AffiliatesIndex() {
                                         </div>
                                         <div className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5">
                                             <p className="text-[10px] text-text-muted">
-                                                Video di JUNSO (API)
+                                                Video di JUNSO
                                             </p>
                                             <p className="font-bold text-teal-700 tabular-nums">
                                                 {(
@@ -926,7 +955,7 @@ export default function AffiliatesIndex() {
                 >
                     <div className="min-w-0 rounded-[10px] border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-teal-900">
-                            Kreator Terdeteksi TikTok API
+                            Kreator Terdeteksi TikTok Shop
                         </p>
                         <p className="mt-1 text-[17px] font-bold text-teal-700 tabular-nums sm:text-xl">
                             {analyticsCreatorsCount.toLocaleString("id-ID")}{" "}
@@ -1031,10 +1060,10 @@ export default function AffiliatesIndex() {
                     )}
                 </div>
 
-                {/* Panel Kreator Affiliate Asli yang Terdeteksi dari TikTok Shop Analytics API */}
+                {/* Panel Kreator Affiliate Asli yang Terdeteksi dari TikTok Shop */}
                 {analyticsCreators.length > 0 && (
                     <SectionCard
-                        title="Kreator Affiliate Terdeteksi dari TikTok Shop API"
+                        title="Kreator Affiliate Terdeteksi dari TikTok Shop"
                         subtitle="Kreator aktif yang membuat video produk JUNSO (dari TikTok Shop Analytics)."
                         action={
                             <div className="flex flex-wrap items-center gap-2">
@@ -1100,7 +1129,7 @@ export default function AffiliatesIndex() {
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
                                                                 Terdeteksi
-                                                                TikTok API
+                                                                TikTok Shop
                                                             </span>
                                                         )}
                                                     </div>
@@ -1125,7 +1154,7 @@ export default function AffiliatesIndex() {
                                                                 lookupBusy
                                                             }
                                                             className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy hover:bg-indigo-50 disabled:opacity-50"
-                                                            title="Cek Followers dan GMV kreator ini via Creator Marketplace API"
+                                                            title="Cek Followers dan GMV kreator ini dari Creator Marketplace"
                                                         >
                                                             <ShieldCheck className="h-3 w-3" />
                                                             Cek Followers
@@ -2296,15 +2325,24 @@ export default function AffiliatesIndex() {
                         </>
                     )}
                 </SectionCard>
-
-                {live.trackingLinks && (
-                    <AffiliateTrackingLinksSection
-                        data={live.trackingLinks}
-                        canManage={canManage}
-                        tiktokConnected={tiktokStatus.tiktok_connected}
-                        onChanged={() => void fetchLiveSnapshot()}
-                    />
+                </>
                 )}
+
+                {activeSection === "links" &&
+                    (live.trackingLinks ? (
+                        <AffiliateTrackingLinksSection
+                            data={live.trackingLinks}
+                            canManage={canManage}
+                            tiktokConnected={tiktokStatus.tiktok_connected}
+                            onChanged={() => void fetchLiveSnapshot()}
+                        />
+                    ) : (
+                        <SectionCard title="Tracking Links">
+                            <p className="py-6 text-center text-xs text-text-muted">
+                                Data Tracking Links belum tersedia.
+                            </p>
+                        </SectionCard>
+                    ))}
 
                 {editingSubmission && canEdit && (
                     <EditAffiliateModal
@@ -2472,14 +2510,19 @@ function EditAffiliateModal({
             k.startsWith("screenshots."),
         )?.[1];
 
+    useModalBehavior(true, onClose);
+
     return (
         <div
             role="dialog"
             aria-modal="true"
             aria-label="Edit Data Akun Affiliate"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
         >
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
+            <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-bold text-text-primary">
@@ -2504,7 +2547,8 @@ function EditAffiliateModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
+                        aria-label="Tutup form edit affiliate"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted sm:h-8 sm:w-8"
                     >
                         <X className="h-4 w-4" />
                     </button>

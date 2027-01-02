@@ -144,27 +144,31 @@ class StudioOauth
             throw new OauthError('invalid_grant', 'code_verifier tidak sah.');
         }
 
-        return DB::transaction(function () use ($code, $clientId, $redirectUri, $verifier): array {
-            $row = DB::table('studio_oauth_codes')->where('code_hash', hash('sha256', $code))->lockForUpdate()->first();
-            // Kode hanya sekali pakai, apa pun hasilnya.
-            if ($row !== null) {
-                DB::table('studio_oauth_codes')->where('id', $row->id)->delete();
-            }
-            $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
-            if ($row === null
-                || Carbon::parse($row->expires_at)->isPast()
-                || $row->client_id !== $clientId
-                || $row->redirect_uri !== $redirectUri
-                || ! hash_equals((string) $row->code_challenge, $challenge)) {
-                throw new OauthError('invalid_grant', 'Kode login salah, sudah dipakai, atau kedaluwarsa.');
-            }
-            $user = User::query()->find($row->user_id);
-            if ($user === null || ! $user->is_active) {
-                throw new OauthError('invalid_grant', 'Akun CRM tidak aktif.');
+        // Ambil dan hapus kode sekali pakai di transaksi terpisah agar tetap hangus walau verifikasi PKCE gagal.
+        $row = DB::transaction(function () use ($code): ?object {
+            $found = DB::table('studio_oauth_codes')->where('code_hash', hash('sha256', $code))->lockForUpdate()->first();
+            if ($found !== null) {
+                DB::table('studio_oauth_codes')->where('id', $found->id)->delete();
             }
 
-            return $this->issueTokens($user, $clientId);
+            return $found;
         });
+
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        if ($row === null
+            || Carbon::parse($row->expires_at)->isPast()
+            || $row->client_id !== $clientId
+            || $row->redirect_uri !== $redirectUri
+            || ! hash_equals((string) $row->code_challenge, $challenge)) {
+            throw new OauthError('invalid_grant', 'Kode login salah, sudah dipakai, atau kedaluwarsa.');
+        }
+
+        $user = User::query()->find($row->user_id);
+        if ($user === null || ! $user->is_active) {
+            throw new OauthError('invalid_grant', 'Akun CRM tidak aktif.');
+        }
+
+        return DB::transaction(fn (): array => $this->issueTokens($user, $clientId));
     }
 
     /** @return array<string, mixed> */

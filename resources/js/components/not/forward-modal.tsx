@@ -2,6 +2,7 @@ import { router } from "@inertiajs/react";
 import { Check, Forward, Lock, Search, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import type { QuickAssigneeOption } from "@/types";
 
 export type ForwardTarget = {
@@ -41,6 +42,7 @@ export function ForwardModal({
     const [openPrivate, setOpenPrivate] = useState(true);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useModalBehavior(true, onClose);
 
     const q = search.trim().toLowerCase();
     const shownTasks = useMemo(

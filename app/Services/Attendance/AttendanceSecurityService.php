@@ -86,28 +86,55 @@ class AttendanceSecurityService
      * ok = HP terdaftar, first = HP pertama dan langsung didaftarkan, new = HP lain, missing = kode HP tidak terkirim padahal sudah ada HP terdaftar,
      * none = belum ada HP terdaftar dan kode HP tidak terkirim, off = aturan mati.
      *
-     * @return array{state: string, hash: ?string, registered_label: ?string}
+     * shared = belum ada HP terdaftar, tetapi HP ini milik atau sudah dipakai akun lain, jadi tidak didaftarkan otomatis.
+     * shared_with berisi nama akun lain yang memakai HP yang sama, untuk semua keadaan selain off dan none.
+     *
+     * @return array{state: string, hash: ?string, registered_label: ?string, shared_with: list<string>}
      */
-    public function deviceCheck(User $user, mixed $raw, string $label): array
+    public function deviceCheck(User $user, mixed $raw, string $label, ?Carbon $day = null): array
     {
         $hash = self::hashDevice($raw);
         if (! $this->settings->get('device_lock')) {
-            return ['state' => 'off', 'hash' => $hash, 'registered_label' => null];
+            return ['state' => 'off', 'hash' => $hash, 'registered_label' => null, 'shared_with' => []];
         }
+        $shared = $hash !== null ? $this->sharedDeviceUsers($user, $hash, $day ?? now(AttendanceService::TZ)) : [];
         $profile = $this->profile($user);
         if ($profile?->device_hash === null) {
             if ($hash === null) {
-                return ['state' => 'none', 'hash' => null, 'registered_label' => null];
+                return ['state' => 'none', 'hash' => null, 'registered_label' => null, 'shared_with' => []];
+            }
+            // HP milik akun lain tidak boleh otomatis menjadi HP absen akun ini: celah titip absen.
+            if ($shared !== []) {
+                return ['state' => 'shared', 'hash' => $hash, 'registered_label' => null, 'shared_with' => $shared];
             }
             $this->profileFor($user)->forceFill(['device_hash' => $hash, 'device_label' => mb_substr($label, 0, 120), 'device_set_at' => now()])->save();
 
-            return ['state' => 'first', 'hash' => $hash, 'registered_label' => $label];
+            return ['state' => 'first', 'hash' => $hash, 'registered_label' => $label, 'shared_with' => []];
         }
         if ($hash !== null && hash_equals($profile->device_hash, $hash)) {
-            return ['state' => 'ok', 'hash' => $hash, 'registered_label' => $profile->device_label];
+            return ['state' => 'ok', 'hash' => $hash, 'registered_label' => $profile->device_label, 'shared_with' => $shared];
         }
 
-        return ['state' => $hash === null ? 'missing' : 'new', 'hash' => $hash, 'registered_label' => $profile->device_label];
+        return ['state' => $hash === null ? 'missing' : 'new', 'hash' => $hash, 'registered_label' => $profile->device_label, 'shared_with' => $shared];
+    }
+
+    /**
+     * Nama akun aktif lain yang memakai HP yang sama: HP itu terdaftar sebagai HP absennya,
+     * atau dipakai absen masuk akun tersebut di hari yang sama.
+     *
+     * @return list<string>
+     */
+    public function sharedDeviceUsers(User $user, string $hash, Carbon $day): array
+    {
+        $registered = AttendanceProfile::query()->where('device_hash', $hash)->where('user_id', '!=', $user->id)->pluck('user_id');
+        $usedToday = AttendanceRecord::query()->where('check_in_device', $hash)->where('user_id', '!=', $user->id)
+            ->whereDate('attendance_date', $day->toDateString())->pluck('user_id');
+        $ids = $registered->merge($usedToday)->unique()->values();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return User::query()->whereIn('id', $ids)->where('is_active', true)->orderBy('name')->pluck('name')->map(fn ($n): string => (string) $n)->values()->all();
     }
 
     /** Daftarkan HP dari satu catatan absen sebagai HP absen karyawan itu, misalnya saat HP lama rusak. */
@@ -187,7 +214,7 @@ class AttendanceSecurityService
             return;
         }
         // Absen dari HP yang belum terdaftar tidak boleh menjadi foto acuan.
-        if (in_array(($record->ai_raw_json ?? [])['device_state'] ?? null, ['new', 'missing'], true)) {
+        if (in_array(($record->ai_raw_json ?? [])['device_state'] ?? null, ['new', 'missing', 'shared'], true)) {
             return;
         }
         try {
@@ -383,7 +410,11 @@ class AttendanceSecurityService
         $tz = AttendanceService::TZ;
         $today = $now->copy()->startOfDay();
         $records = AttendanceRecord::query()->whereDate('attendance_date', $today->toDateString())
-            ->whereNotNull('check_in_at')->whereNull('check_out_at')->with(['user', 'location'])->get();
+            ->whereNotNull('check_in_at')
+            ->whereNull('check_out_at')
+            ->where('status', '!=', AttendanceRecord::ABSENT)
+            ->where('review_status', '!=', 'rejected')
+            ->with(['user', 'location'])->get();
 
         foreach ($records as $r) {
             $user = $r->user;
@@ -393,8 +424,8 @@ class AttendanceSecurityService
             $sch = $this->attendance->scheduleFor($user);
             $end = Carbon::parse($today->toDateString().' '.$sch['end'].':00', $tz);
             $workHours = $now->lt($end);
-            $native = in_array($r->live_source, ['android', 'background'], true);
-            $seen = $r->live_seen_at ?? $r->live_at;
+            $native = in_array($r->live_source ?? $r->check_in_source, ['android', 'background'], true);
+            $seen = $r->live_seen_at ?? $r->live_at ?? $r->check_in_at;
             $age = $seen !== null ? $now->getTimestamp() - $seen->getTimestamp() : null;
             $fresh = $age !== null && $age <= AttendanceLiveService::STALE_SECONDS;
             $out = $r->mode === 'office' && $fresh && $r->live_zone === 'out';

@@ -1,4 +1,4 @@
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     ArrowDown,
     ArrowUp,
@@ -147,12 +147,12 @@ const textarea =
 const label = "mb-1.5 block text-[13px] font-medium text-text-primary";
 
 const ORDER_BADGE: Record<string, string> = {
-    menunggu_pembayaran: "bg-amber-50 text-amber-800",
-    menunggu_verifikasi: "bg-violet-50 text-violet-800",
-    diproses: "bg-sky-50 text-sky-800",
-    dikirim: "bg-indigo-50 text-indigo-800",
-    selesai: "bg-emerald-50 text-emerald-800",
-    dibatalkan: "bg-rose-50 text-rose-800",
+    menunggu_pembayaran: "border border-amber-200 bg-amber-50 text-amber-800",
+    menunggu_verifikasi: "border border-indigo-200 bg-indigo-50 text-navy",
+    diproses: "border border-sky-200 bg-sky-50 text-sky-800",
+    dikirim: "border border-indigo-200 bg-indigo-50 text-indigo-800",
+    selesai: "border border-emerald-200 bg-emerald-50 text-emerald-800",
+    dibatalkan: "border border-rose-200 bg-rose-50 text-rose-800",
 };
 const MEMBERSHIP_BADGE: Record<string, string> = {
     pending: "bg-amber-50 text-amber-800",
@@ -213,16 +213,23 @@ function useDetail<T>(url: string | null) {
     return { data, error, loading, reload: load };
 }
 
-/** Kirim aksi ke CRM; setelah berhasil, muat ulang daftar dan panel. */
+const inFlightActions = new Set<string>();
+
+/** Kirim aksi ke CRM; cegah kirim ganda untuk URL yang sama dan muat ulang daftar/panel. */
 function postAction(
     url: string,
     data: Record<string, unknown>,
     onDone?: () => void,
 ) {
+    if (inFlightActions.has(url)) return;
+    inFlightActions.add(url);
     router.post(url, data as never, {
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => onDone?.(),
+        onFinish: () => {
+            inFlightActions.delete(url);
+        },
     });
 }
 
@@ -504,6 +511,8 @@ function OrdersTab({
 }
 
 function OrderPanel({ id, onClose }: { id: number; onClose: () => void }) {
+    const { auth } = usePage<SharedProps>().props;
+    const canOpenOrders = auth.user?.role !== "administrator";
     const { data, error, loading, reload } = useDetail<OrderDetail>(
         `${BASE}/detail/pesanan/${id}`,
     );
@@ -557,7 +566,7 @@ function OrderPanel({ id, onClose }: { id: number; onClose: () => void }) {
                                     Tandai selesai
                                 </button>
                             )}
-                            {o.status === "diproses" && (
+                            {o.status === "diproses" && canOpenOrders && (
                                 <a
                                     href={`/orders?search=${encodeURIComponent(o.order_number)}`}
                                     className={btn.secondary}
@@ -1232,7 +1241,10 @@ function VoucherPanel({ id, onClose }: { id: number; onClose: () => void }) {
                                                 type="button"
                                                 className="rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-700"
                                                 aria-label={`Hapus kode ${c.code}`}
-                                                onClick={() => postAction(`${BASE}/vouchers/${id}/codes/${c.id}/delete`, { code: c.code }, after)}
+                                                onClick={() => {
+                                                    if (!window.confirm(`Hapus kode voucher ${c.code}? Tindakan ini tidak bisa dibatalkan.`)) return;
+                                                    postAction(`${BASE}/vouchers/${id}/codes/${c.id}/delete`, { code: c.code }, after);
+                                                }}
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </button>
@@ -2166,7 +2178,7 @@ const SETTING_GROUPS: Array<{ title: string; fields: FieldDef[] }> = [
 ];
 
 const SECRET_LABELS: Record<string, string> = {
-    biteship_api_key: "API key Biteship",
+    biteship_api_key: "Kunci akses Biteship",
     biteship_webhook_token: "Token webhook Biteship",
     doku_client_id: "Client ID DOKU",
     doku_secret_key: "Secret key DOKU",
@@ -2379,7 +2391,7 @@ function BannersForm({ data }: { data: SettingsData }) {
             <h2 className="text-[15px] font-semibold">Banner halaman depan</h2>
             <p className="text-xs text-text-muted">Maksimal 10 banner. Ukuran ideal 1600×600. Kosongkan semua untuk memakai tampilan bawaan.</p>
             {rows.map((r, i) => (
-                <div key={i} className="grid items-end gap-2 rounded-xl border border-border-subtle p-3 sm:grid-cols-[auto_1fr_auto_auto]">
+                <div key={i} className="grid items-end gap-2.5 rounded-xl border border-border-subtle p-3 lg:grid-cols-[minmax(0,18rem)_1fr_auto_auto]">
                     <ImagePicker
                         title={`Banner ${i + 1}`}
                         currentUrl={r.preview}
@@ -2438,7 +2450,7 @@ export default function WebsiteAdminIndex({ tab, filters, summary, data, bridgeE
                 />
 
                 {summary && (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
                         {[
                             { k: "Perlu cek bukti transfer", v: summary.awaiting_verification, href: { tab: "pesanan", status: "menunggu_verifikasi" }, warn: summary.awaiting_verification > 0 },
                             { k: "Menunggu bayar", v: summary.awaiting_payment, href: { tab: "pesanan", status: "menunggu_pembayaran" } },

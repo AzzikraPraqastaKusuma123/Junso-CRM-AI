@@ -238,7 +238,7 @@ class AttendanceAntiFraudTest extends TestCase
         $this->checkIn($budi)->assertOk();
 
         $this->at('17:05:00');
-        $res = $this->actingAs($budi)->postJson('/absensi/pulang', ['lat' => self::LAT + 0.02, 'lng' => self::LNG, 'accuracy' => 15])->assertOk()
+        $res = $this->actingAs($budi)->post('/absensi/pulang', ['lat' => self::LAT + 0.02, 'lng' => self::LNG, 'accuracy' => 15, 'photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertOk()
             ->assertJsonPath('record.checkout_zone', 'out');
         $this->assertStringContainsString('Owner sudah diberi tahu', $res->json('message'));
         $note = ActivityEvent::query()->where('target_user_id', $owner->id)->where('action', 'attendance.checkout.outside')->sole();

@@ -992,86 +992,138 @@ export default function AdminTokensPage() {
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[760px] text-xs tabular-nums">
-                                <thead className="border-b border-border-subtle text-[11px] text-text-muted">
-                                    <tr>
-                                        <th className="py-2 text-left font-medium">
-                                            Waktu
-                                        </th>
-                                        <th className="py-2 text-left font-medium">
-                                            Fitur dan Pengguna
-                                        </th>
-                                        <th className="py-2 text-left font-medium">
-                                            Model
-                                        </th>
-                                        <th className="py-2 text-right font-medium">
-                                            Input
-                                        </th>
-                                        <th className="py-2 text-right font-medium">
-                                            Output
-                                        </th>
-                                        <th className="py-2 text-right font-medium">
-                                            Total Token
-                                        </th>
-                                        <th className="py-2 text-right font-medium">
-                                            Durasi
-                                        </th>
-                                        <th className="py-2 text-right font-medium">
-                                            Status
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border-subtle/60">
-                                    {aiUsage.recent_logs.map((row) => (
-                                        <tr key={row.id}>
-                                            <td className="py-2 whitespace-nowrap text-text-secondary">
-                                                {formatDateTime(row.created_at)}
-                                            </td>
-                                            <td className="py-2">
-                                                <p className="font-medium text-text-primary">
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {aiUsage.recent_logs.map((row) => (
+                                    <div
+                                        key={row.id}
+                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs tabular-nums"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-text-primary">
                                                     {row.feature_label}
                                                 </p>
                                                 <p className="text-[11px] text-text-muted">
-                                                    {row.user_name}
-                                                    {row.error_message
-                                                        ? ` · ${row.error_message}`
-                                                        : ""}
+                                                    {row.user_name} ·{" "}
+                                                    {formatDateTime(row.created_at)}
                                                 </p>
-                                            </td>
-                                            <td className="py-2 font-mono text-[11px] text-text-secondary">
+                                            </div>
+                                            <span
+                                                className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                                    row.status === "success"
+                                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                        : "border-red-200 bg-red-50 text-red-700"
+                                                }`}
+                                            >
+                                                {row.status === "success"
+                                                    ? `OK${row.http_status ? ` ${row.http_status}` : ""}`
+                                                    : `Gagal${row.http_status ? ` ${row.http_status}` : ""}`}
+                                            </span>
+                                        </div>
+                                        {row.error_message && (
+                                            <p className="mt-1.5 text-[11px] text-danger">
+                                                {row.error_message}
+                                            </p>
+                                        )}
+                                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/70 pt-2 text-[11px] text-text-muted">
+                                            <span className="font-mono text-text-secondary">
                                                 {row.model}
-                                            </td>
-                                            <td className="py-2 text-right">
-                                                {fmtNum(row.prompt_tokens)}
-                                            </td>
-                                            <td className="py-2 text-right">
-                                                {fmtNum(row.output_tokens)}
-                                            </td>
-                                            <td className="py-2 text-right font-semibold text-navy">
-                                                {fmtNum(row.total_tokens)}
-                                            </td>
-                                            <td className="py-2 text-right text-text-muted">
-                                                {fmtNum(row.duration_ms)} ms
-                                            </td>
-                                            <td className="py-2 text-right">
-                                                <span
-                                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                                        row.status === "success"
-                                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                                            : "border-red-200 bg-red-50 text-red-700"
-                                                    }`}
-                                                >
-                                                    {row.status === "success"
-                                                        ? `OK${row.http_status ? ` ${row.http_status}` : ""}`
-                                                        : `Gagal${row.http_status ? ` ${row.http_status}` : ""}`}
-                                                </span>
-                                            </td>
+                                            </span>
+                                            <span>
+                                                In {fmtNum(row.prompt_tokens)} · Out{" "}
+                                                {fmtNum(row.output_tokens)} ·{" "}
+                                                <strong className="text-navy">
+                                                    {fmtNum(row.total_tokens)} tok
+                                                </strong>{" "}
+                                                ({fmtNum(row.duration_ms)} ms)
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full min-w-[760px] text-xs tabular-nums">
+                                    <thead className="border-b border-border-subtle text-[11px] text-text-muted">
+                                        <tr>
+                                            <th className="py-2 text-left font-medium">
+                                                Waktu
+                                            </th>
+                                            <th className="py-2 text-left font-medium">
+                                                Fitur dan Pengguna
+                                            </th>
+                                            <th className="py-2 text-left font-medium">
+                                                Model
+                                            </th>
+                                            <th className="py-2 text-right font-medium">
+                                                Input
+                                            </th>
+                                            <th className="py-2 text-right font-medium">
+                                                Output
+                                            </th>
+                                            <th className="py-2 text-right font-medium">
+                                                Total Token
+                                            </th>
+                                            <th className="py-2 text-right font-medium">
+                                                Durasi
+                                            </th>
+                                            <th className="py-2 text-right font-medium">
+                                                Status
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle/60">
+                                        {aiUsage.recent_logs.map((row) => (
+                                            <tr key={row.id}>
+                                                <td className="py-2 whitespace-nowrap text-text-secondary">
+                                                    {formatDateTime(row.created_at)}
+                                                </td>
+                                                <td className="py-2">
+                                                    <p className="font-medium text-text-primary">
+                                                        {row.feature_label}
+                                                    </p>
+                                                    <p className="text-[11px] text-text-muted">
+                                                        {row.user_name}
+                                                        {row.error_message
+                                                            ? ` · ${row.error_message}`
+                                                            : ""}
+                                                    </p>
+                                                </td>
+                                                <td className="py-2 font-mono text-[11px] text-text-secondary">
+                                                    {row.model}
+                                                </td>
+                                                <td className="py-2 text-right">
+                                                    {fmtNum(row.prompt_tokens)}
+                                                </td>
+                                                <td className="py-2 text-right">
+                                                    {fmtNum(row.output_tokens)}
+                                                </td>
+                                                <td className="py-2 text-right font-semibold text-navy">
+                                                    {fmtNum(row.total_tokens)}
+                                                </td>
+                                                <td className="py-2 text-right text-text-muted">
+                                                    {fmtNum(row.duration_ms)} ms
+                                                </td>
+                                                <td className="py-2 text-right">
+                                                    <span
+                                                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                                            row.status === "success"
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                : "border-red-200 bg-red-50 text-red-700"
+                                                        }`}
+                                                    >
+                                                        {row.status === "success"
+                                                            ? `OK${row.http_status ? ` ${row.http_status}` : ""}`
+                                                            : `Gagal${row.http_status ? ` ${row.http_status}` : ""}`}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
                     )}
                 </SectionCard>
                 {/* 5. Diagnostik Koneksi Penuh (1-Klik) dan Auto-Backup Database */}

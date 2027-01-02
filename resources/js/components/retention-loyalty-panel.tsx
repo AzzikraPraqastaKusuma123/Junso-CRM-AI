@@ -10,8 +10,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatDateTime } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type CampaignRow = {
     id: number;
@@ -62,12 +62,18 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
     });
 
     const loadData = useCallback(async () => {
-        const res = await fetch("/customers/retention", {
-            headers: { Accept: "application/json" },
-            credentials: "same-origin",
-        });
-        const data = await res.json();
-        if (data.ok) {
+        const { ok, data, error } = await fetchJson<{
+            ok?: boolean;
+            claim_public_url?: string;
+            campaigns?: CampaignRow[];
+            claims?: ClaimRow[];
+            message?: string;
+        }>("/customers/retention");
+        if (!ok) {
+            setNotice(error ?? "Gagal memuat data retensi pelanggan.");
+            return;
+        }
+        if (data?.ok) {
             if (data.claim_public_url) {
                 setClaimUrl(String(data.claim_public_url));
             }
@@ -86,7 +92,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1800);
         } catch {
-            // abaikan
+            setNotice("Gagal menyalin tautan ke clipboard.");
         }
     };
 
@@ -96,19 +102,20 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
         setSaving(true);
         setNotice(null);
         try {
-            const res = await fetch("/customers/retention/campaigns", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>("/customers/retention/campaigns", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(form),
             });
-            const data = await res.json();
-            setNotice(String(data.message || "Kampanye retensi disimpan."));
-            if (res.ok && data.ok) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menyimpan kampanye retensi.");
+                return;
+            }
+            setNotice(String(data?.message || "Kampanye retensi disimpan."));
+            if (data?.ok) {
                 setShowCreate(false);
                 setForm((f) => ({ ...f, name: "" }));
                 await loadData();
@@ -119,21 +126,29 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
     };
 
     const handleRun = async (id: number, dryRun: boolean) => {
+        if (
+            !dryRun &&
+            !window.confirm(
+                "Kirim broadcast WhatsApp ke seluruh target pelanggan pada kampanye retensi ini sekarang?",
+            )
+        ) {
+            return;
+        }
         setBusyId(id);
         setNotice(null);
         try {
-            const res = await fetch(`/customers/retention/campaigns/${id}/run`, {
+            const { ok, data, error } = await fetchJson<{
+                message?: string;
+            }>(`/customers/retention/campaigns/${id}/run`, {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ dry_run: dryRun }),
             });
-            const data = await res.json();
-            setNotice(String(data.message || "Selesai."));
+            if (!ok) {
+                setNotice(error ?? "Gagal menjalankan kampanye retensi.");
+                return;
+            }
+            setNotice(String(data?.message || "Selesai."));
             await loadData();
         } finally {
             setBusyId(null);
@@ -142,12 +157,16 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
 
     const handleToggle = async (id: number) => {
         setBusyId(id);
+        setNotice(null);
         try {
-            await fetch(`/customers/retention/campaigns/${id}/toggle`, {
-                method: "PATCH",
-                credentials: "same-origin",
-                headers: { Accept: "application/json", ...csrfHeaders() },
-            });
+            const { ok, error } = await fetchJson(
+                `/customers/retention/campaigns/${id}/toggle`,
+                { method: "PATCH" },
+            );
+            if (!ok) {
+                setNotice(error ?? "Gagal mengubah status kampanye.");
+                return;
+            }
             await loadData();
         } finally {
             setBusyId(null);
@@ -157,12 +176,16 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
     const handleDelete = async (id: number) => {
         if (!confirm("Hapus kampanye retensi ini?")) return;
         setBusyId(id);
+        setNotice(null);
         try {
-            await fetch(`/customers/retention/campaigns/${id}`, {
-                method: "DELETE",
-                credentials: "same-origin",
-                headers: { Accept: "application/json", ...csrfHeaders() },
-            });
+            const { ok, error } = await fetchJson(
+                `/customers/retention/campaigns/${id}`,
+                { method: "DELETE" },
+            );
+            if (!ok) {
+                setNotice(error ?? "Gagal menghapus kampanye.");
+                return;
+            }
             await loadData();
         } finally {
             setBusyId(null);
@@ -522,6 +545,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                 }
                                                 className={btn.secondary}
                                                 title="Aktifkan atau nonaktifkan"
+                                                aria-label={`Ubah status aktif kampanye ${c.name}`}
                                             >
                                                 <Power className="h-3.5 w-3.5" />
                                             </button>
@@ -533,6 +557,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                 }
                                                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50"
                                                 title="Hapus kampanye"
+                                                aria-label={`Hapus kampanye ${c.name}`}
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </button>

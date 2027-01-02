@@ -29,6 +29,8 @@ class ChannelController extends Controller
 {
     private const TIKTOK_STATE_KEY = 'tiktok_oauth_state';
 
+    private const SHOPEE_STATE_KEY = 'shopee_oauth_state';
+
     public function index(
         Request $request,
         OmnichannelSyncService $sync,
@@ -38,11 +40,16 @@ class ChannelController extends Controller
     ): Response {
         $sync->ensureDefaultChannels();
 
-        // State acak sekali pakai untuk melindungi callback OAuth TikTok dari CSRF.
+        // State acak sekali pakai untuk melindungi callback OAuth TikTok dan Shopee dari CSRF.
         $tiktokState = (string) $request->session()->get(self::TIKTOK_STATE_KEY, '');
         if ($tiktokState === '') {
             $tiktokState = Str::random(40);
             $request->session()->put(self::TIKTOK_STATE_KEY, $tiktokState);
+        }
+        $shopeeState = (string) $request->session()->get(self::SHOPEE_STATE_KEY, '');
+        if ($shopeeState === '') {
+            $shopeeState = Str::random(40);
+            $request->session()->put(self::SHOPEE_STATE_KEY, $shopeeState);
         }
 
         $channels = Channel::query()
@@ -50,7 +57,7 @@ class ChannelController extends Controller
             ->withCount(['listings', 'orders'])
             ->orderBy('id')
             ->get()
-            ->map(function (Channel $ch) use ($shopee, $tiktok, $settings, $tiktokState): array {
+            ->map(function (Channel $ch) use ($shopee, $tiktok, $settings, $tiktokState, $shopeeState): array {
                 $isConfigured = match ($ch->code) {
                     ChannelCode::WebJunso => $ch->is_active && (string) $settings->get('junso_bridge_secret') !== '',
                     ChannelCode::Shopee => $shopee->isConfigured($ch),
@@ -59,7 +66,7 @@ class ChannelController extends Controller
                 };
 
                 $oauthUrl = match ($ch->code) {
-                    ChannelCode::Shopee => $shopee->authorizationUrl(url('/channels/shopee/callback')),
+                    ChannelCode::Shopee => $shopee->authorizationUrl(url('/channels/shopee/callback').'?state='.rawurlencode($shopeeState)),
                     ChannelCode::TikTok => $tiktok->authorizationUrl($tiktokState),
                     default => null,
                 };
@@ -403,6 +410,12 @@ class ChannelController extends Controller
         SystemAlertService $alerts,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
+        $expectedState = (string) $request->session()->pull(self::SHOPEE_STATE_KEY, '');
+        $givenState = trim((string) $request->query('state', ''));
+        if ($expectedState === '' || $givenState === '' || ! hash_equals($expectedState, $givenState)) {
+            return redirect()->route('channels.index')->with('error', 'Sesi otorisasi Shopee tidak valid atau kedaluwarsa. Klik "Sambungkan Akun" lagi dari halaman Toko Online.');
+        }
+
         $code = trim((string) $request->query('code', ''));
         $shopId = trim((string) $request->query('shop_id', ''));
 

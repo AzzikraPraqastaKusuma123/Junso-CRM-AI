@@ -141,6 +141,7 @@ final class ContextBuilder
         return OmnichannelOrderItem::query()
             ->join('omnichannel_orders as o', 'o.id', '=', 'omnichannel_order_items.omnichannel_order_id')
             ->where('o.ordered_at', '>=', now()->subDays(30))
+            ->where('o.is_sample', false)
             ->whereNotIn('o.status_unified', [UnifiedOrderStatus::Cancelled->value, UnifiedOrderStatus::Unpaid->value])
             ->whereNotNull('omnichannel_order_items.master_sku_id')
             ->groupBy('omnichannel_order_items.master_sku_id')

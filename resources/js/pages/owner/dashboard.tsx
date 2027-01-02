@@ -356,8 +356,11 @@ export default function OwnerDashboard() {
         );
     };
 
+    const [summaryError, setSummaryError] = useState<string | null>(null);
+
     const refreshSummary = async () => {
         setLoadingSummary(true);
+        setSummaryError(null);
         try {
             const res = await fetch("/ai-summary", {
                 method: "POST",
@@ -370,9 +373,31 @@ export default function OwnerDashboard() {
                 },
                 body: JSON.stringify({ period }),
             });
-            if (res.ok) {
-                setSummary((await res.json()) as ExecutiveSummary);
+            const data = (await res.json().catch(() => null)) as
+                | (ExecutiveSummary & { message?: string })
+                | null;
+            if (!res.ok || !data) {
+                setSummaryError(
+                    data?.message ||
+                        (res.status === 419
+                            ? "Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi."
+                            : "Gagal memperbarui ringkasan eksekutif. Silakan coba beberapa saat lagi."),
+                );
+                return;
             }
+            setSummary({
+                ...data,
+                highlights: Array.isArray(data.highlights)
+                    ? data.highlights
+                    : [],
+                action_items: Array.isArray(data.action_items)
+                    ? data.action_items
+                    : [],
+            });
+        } catch {
+            setSummaryError(
+                "Tidak dapat terhubung ke server saat memperbarui ringkasan.",
+            );
         } finally {
             setLoadingSummary(false);
         }
@@ -451,8 +476,9 @@ export default function OwnerDashboard() {
                     ]}
                 />
 
-                {/* Strip Tindakan Cepat */}
+                {/* Strip Tindakan Cepat Khusus Owner */}
                 <DashboardActionStrip
+                    ariaLabel="Prioritas keputusan Owner"
                     items={[
                         {
                             href: "/orders?status=ready_to_ship",
@@ -461,10 +487,11 @@ export default function OwnerDashboard() {
                             unit: "paket",
                         },
                         {
-                            href: "/orders?status=unpaid",
-                            label: "Belum dibayar",
-                            value: kpis.unpaid_count,
-                            unit: "pesanan",
+                            href: "/customers?membership=pending",
+                            label: "Persetujuan VIP",
+                            value: kpis.pending_vips,
+                            unit: "akun",
+                            tone: kpis.pending_vips > 0 ? "danger" : "default",
                         },
                         {
                             href: "/inventory?filter=low_stock",
@@ -481,6 +508,43 @@ export default function OwnerDashboard() {
                         },
                     ]}
                 />
+
+                {/* Pintasan Eksekutif Owner: Absensi Tim, Keuangan, Website, dan Acara */}
+                <div
+                    aria-label="Pintasan kontrol Owner"
+                    className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+                >
+                    <Link
+                        href="/absensi?tab=tim"
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/50"
+                    >
+                        <span className="truncate">Absensi Tim</span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                    </Link>
+                    <Link
+                        href="/finance"
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/50"
+                    >
+                        <span className="truncate">Keuangan dan Laba</span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                    </Link>
+                    <Link
+                        href="/website-admin"
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/50"
+                    >
+                        <span className="truncate">Admin Website</span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                    </Link>
+                    <Link
+                        href="/orders?status=unpaid"
+                        className="flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/50"
+                    >
+                        <span className="truncate">
+                            Belum Dibayar ({kpis.unpaid_count})
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+                    </Link>
+                </div>
 
                 {/* Navigasi Ruang Kerja Beranda */}
                 <DashboardWorkspaceTabs
@@ -729,12 +793,25 @@ export default function OwnerDashboard() {
                                                 .map((o) => (
                                                     <tr
                                                         key={o.id}
+                                                        tabIndex={0}
                                                         onClick={() =>
                                                             router.visit(
                                                                 `/orders/${o.id}`,
                                                             )
                                                         }
-                                                        className="cursor-pointer border-b border-border-subtle last:border-b-0 hover:bg-surface-muted/50"
+                                                        onKeyDown={(e) => {
+                                                            if (
+                                                                e.key ===
+                                                                    "Enter" ||
+                                                                e.key === " "
+                                                            ) {
+                                                                e.preventDefault();
+                                                                router.visit(
+                                                                    `/orders/${o.id}`,
+                                                                );
+                                                            }
+                                                        }}
+                                                        className="cursor-pointer border-b border-border-subtle last:border-b-0 hover:bg-surface-muted/50 focus-visible:bg-surface-muted/60 focus-visible:outline-none"
                                                     >
                                                         <td className="px-5 py-3">
                                                             <Link
@@ -1094,8 +1171,56 @@ export default function OwnerDashboard() {
                         {recapRows.length === 0 ? (
                             <Empty>Belum ada penjualan pada periode ini.</Empty>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[560px] text-[13px] tabular-nums">
+                            <>
+                                <ul className="divide-y divide-border-subtle md:hidden">
+                                    {recapRows.map((row) => (
+                                        <li
+                                            key={row.key}
+                                            className="space-y-1.5 px-4 py-3 text-[13px] tabular-nums"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="font-semibold text-text-primary">
+                                                    {row.label}
+                                                </span>
+                                                <KpiDelta
+                                                    value={row.growth_pct}
+                                                />
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 text-[12px] text-text-muted">
+                                                <span>
+                                                    {row.orders_count} pesanan (
+                                                    {row.units_sold} unit)
+                                                </span>
+                                                <span>
+                                                    Kotor:{" "}
+                                                    {formatRupiah(
+                                                        row.gross_amount,
+                                                    )}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                                                <span className="text-text-muted">
+                                                    Uang bersih
+                                                </span>
+                                                <span className="font-semibold text-text-primary">
+                                                    {formatRupiah(
+                                                        row.net_payout,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        </li>
+                                    ))}
+                                    <li className="flex items-center justify-between gap-2 bg-surface-muted/60 px-4 py-3 text-[13px] font-semibold text-text-primary tabular-nums">
+                                        <span>
+                                            Total ({recapTotals.orders} order)
+                                        </span>
+                                        <span>
+                                            {formatRupiah(recapTotals.net)}
+                                        </span>
+                                    </li>
+                                </ul>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <table className="w-full min-w-[560px] text-[13px] tabular-nums">
                                     <thead>
                                         <tr className="border-y border-border-subtle bg-surface-muted/60 text-xs text-text-muted">
                                             <Th className="text-left">
@@ -1170,7 +1295,8 @@ export default function OwnerDashboard() {
                                         </tr>
                                     </tfoot>
                                 </table>
-                            </div>
+                                </div>
+                            </>
                         )}
                     </Panel>
 
@@ -1211,36 +1337,46 @@ export default function OwnerDashboard() {
                         }
                     >
                         <div className="junso-prose">
+                            {summaryError && (
+                                <p
+                                    role="alert"
+                                    className="mb-3 rounded-lg border border-danger/30 bg-rose-50 px-3 py-2 text-[12.5px] font-medium text-danger"
+                                >
+                                    {summaryError}
+                                </p>
+                            )}
                             <p className="text-[14px] leading-relaxed font-medium text-text-primary">
                                 {summary.headline}
                             </p>
-                            {summary.highlights.length > 0 && (
-                                <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-text-secondary">
-                                    {summary.highlights.map((h, i) => (
-                                        <li key={i} className="flex gap-2.5">
-                                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-navy/50" />
-                                            <span>{h}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                            {summary.action_items.length > 0 && (
-                                <div className="mt-4 border-t border-border-subtle pt-3.5">
-                                    <p className="text-[12px] font-medium text-text-muted">
-                                        Langkah yang disarankan
-                                    </p>
-                                    <ol className="mt-2 space-y-1.5 text-[13.5px] leading-relaxed text-text-primary">
-                                        {summary.action_items.map((a, i) => (
-                                            <li key={i} className="flex gap-2">
-                                                <span className="font-medium text-text-muted tabular-nums">
-                                                    {i + 1}.
-                                                </span>
-                                                <span>{a}</span>
+                            {Array.isArray(summary.highlights) &&
+                                summary.highlights.length > 0 && (
+                                    <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-text-secondary">
+                                        {summary.highlights.map((h, i) => (
+                                            <li key={i} className="flex gap-2.5">
+                                                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-navy/50" />
+                                                <span>{h}</span>
                                             </li>
                                         ))}
-                                    </ol>
-                                </div>
-                            )}
+                                    </ul>
+                                )}
+                            {Array.isArray(summary.action_items) &&
+                                summary.action_items.length > 0 && (
+                                    <div className="mt-4 border-t border-border-subtle pt-3.5">
+                                        <p className="text-[12px] font-medium text-text-muted">
+                                            Langkah yang disarankan
+                                        </p>
+                                        <ol className="mt-2 space-y-1.5 text-[13.5px] leading-relaxed text-text-primary">
+                                            {summary.action_items.map((a, i) => (
+                                                <li key={i} className="flex gap-2">
+                                                    <span className="font-medium text-text-muted tabular-nums">
+                                                        {i + 1}.
+                                                    </span>
+                                                    <span>{a}</span>
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    </div>
+                                )}
                         </div>
                     </Panel>
                 </div>

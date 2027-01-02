@@ -1,11 +1,11 @@
 {
-    "package":  "id.junso.notapp",
-    "label":  "CRM Junso",
-    "version_code":  25,
-    "version_name":  "1.3.8",
-    "notes":  "Pengaman skala huruf sistem HP (textZoom 95%-108%) agar setelan font besar Android tidak merusak tata letak, dipadukan dengan pembaruan tipografi rapi, teks ringkas, dan responsif penuh di seluruh halaman CRM.",
-    "size":  1017393,
-    "sha256":  "4b7c2f86b18cbc43b9e071bc376f4d970cfd30e3cf0323ad8787cc8e168e7957",
-    "uploaded_at":  "2026-12-30T03:31:34+00:00",
-    "uploaded_by":  "Administrator Junso"
+    "package": "id.junso.notapp",
+    "label": "CRM Junso",
+    "version_code": 27,
+    "version_name": "1.4.0",
+    "notes": "Ganti akun di satu HP kini aman. Saat keluar akun, pelacak lokasi ikut berhenti, dan sesi akun baru tidak lagi tertimpa akun sebelumnya, jadi absen dan story tetap di akun yang benar.",
+    "size": 1021969,
+    "sha256": "90d906974df242e2de52ce40f36fce0e044a9a9e531521be8712974811573713",
+    "uploaded_at": "2027-01-01T14:34:21+00:00",
+    "uploaded_by": "Paket deploy"
 }

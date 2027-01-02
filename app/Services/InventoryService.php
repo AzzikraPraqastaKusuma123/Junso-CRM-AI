@@ -58,7 +58,7 @@ class InventoryService
 
         $primaryId = $warehouse?->id ?? Warehouse::query()->where('is_primary', true)->value('id');
 
-        $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent, $primaryId): ?MasterSku {
+        $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent, $primaryId, $occurredAt): ?MasterSku {
             // Kunci baris SKU dulu, baru cek idempoten: dua proses yang memotong
             // stok untuk pesanan yang sama (webhook + sinkron terjadwal) antre di
             // sini, sehingga stok tidak terpotong dua kali.
@@ -91,8 +91,31 @@ class InventoryService
                 'source' => $source,
                 'reference_id' => $referenceId,
                 'note' => $note,
-                'created_at' => now(),
+                'created_at' => $occurredAt !== null ? $occurredAt->copy()->utc() : now(),
             ]);
+
+            // Konsumsi batch FEFO (First-Expired First-Out) saat stok utama keluar.
+            if ($actualDelta < 0) {
+                $remainingToConsume = abs($actualDelta);
+                $batches = \App\Models\StockBatch::query()
+                    ->where('master_sku_id', $locked->id)
+                    ->where('qty_remaining', '>', 0)
+                    ->orderByRaw('CASE WHEN expired_at IS NULL THEN 1 ELSE 0 END')
+                    ->orderBy('expired_at')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                foreach ($batches as $batch) {
+                    if ($remainingToConsume <= 0) {
+                        break;
+                    }
+                    $take = min($remainingToConsume, (int) $batch->qty_remaining);
+                    if ($take > 0) {
+                        $batch->decrement('qty_remaining', $take);
+                        $remainingToConsume -= $take;
+                    }
+                }
+            }
 
             return $locked->refresh();
         });
@@ -167,7 +190,8 @@ class InventoryService
                 'source' => $source,
                 'reference_id' => $referenceId,
                 'note' => $note,
-                'created_at' => $occurredAt ?? now(),
+                // Simpan dalam UTC seperti stok utama, supaya saldo awal setelah pukul 17.00 WIB tidak tercatat 7 jam lebih maju.
+                'created_at' => $occurredAt !== null ? $occurredAt->copy()->utc() : now(),
             ]);
 
             return $locked;
@@ -267,11 +291,11 @@ class InventoryService
                 ->where('reference_id', $entry['reference_id'])
                 ->first();
 
-            if ($deduction !== null) {
-                // Kembalikan ke gudang yang dulu terpotong.
+            if ($deduction !== null && (int) $deduction->delta < 0) {
+                // Kembalikan tepat sebesar yang dulu terpotong agar tidak menciptakan stok hantu.
                 $this->adjustStock(
                     sku: $sku,
-                    delta: $entry['qty'],
+                    delta: abs((int) $deduction->delta),
                     source: $restoreSource,
                     referenceId: $entry['reference_id'],
                     note: 'Batal '.$entry['note'],

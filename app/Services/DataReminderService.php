@@ -2,12 +2,15 @@
 
 namespace App\Services;
 
+use App\Enums\ChannelCode;
 use App\Models\AffiliateContact;
+use App\Models\Channel;
 use App\Models\LiveHostSlot;
 use App\Models\LiveSession;
 use App\Models\MasterSku;
 use App\Models\QcPackage;
 use App\Models\StockBatch;
+use App\Models\WebChatSession;
 use Carbon\CarbonImmutable;
 
 /**
@@ -56,6 +59,18 @@ class DataReminderService
                 'pic' => 'Tim gudang',
                 'href' => '/warehouse',
                 'action' => 'Buka Gudang',
+            ];
+        }
+
+        $webLive = Channel::query()->where('code', ChannelCode::WebJunso->value)->where('is_active', true)->whereNotNull('last_synced_at')->exists();
+        if ($webLive && ! WebChatSession::query()->exists()) {
+            $items[] = [
+                'key' => 'webchat',
+                'title' => 'Chat Website belum pernah menerima pesan',
+                'detail' => 'Belum ada satu pun chat dari widget Tanya JUNSO. Pastikan widget sudah terpasang di website junso.id, lalu coba kirim satu pesan uji dari website.',
+                'pic' => 'Tim chat website',
+                'href' => '/web-chat',
+                'action' => 'Buka Chat Website',
             ];
         }
 

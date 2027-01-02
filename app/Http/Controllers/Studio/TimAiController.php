@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Studio;
 
 use App\Http\Controllers\Controller;
+use App\Models\MasterSku;
 use App\Models\SocialPost;
 use App\Models\StudioClaudeKey;
 use App\Models\StudioProject;
@@ -134,7 +135,13 @@ class TimAiController extends Controller
             if ($photo !== null) {
                 parse_str((string) parse_url((string) $photo['src'], PHP_URL_QUERY), $query);
             }
-            $product = ['id' => (int) ($meta['product']['id'] ?? 0), 'name' => (string) ($meta['product']['name'] ?? ''), 'image_url' => is_string($query['u'] ?? null) ? $query['u'] : null];
+            $productId = (int) ($meta['product']['id'] ?? 0);
+            $imageUrl = is_string($query['u'] ?? null) && $query['u'] !== '' ? $query['u'] : null;
+            if ($imageUrl === null && $productId > 0) {
+                $dbImage = MasterSku::query()->whereKey($productId)->value('image_url');
+                $imageUrl = is_string($dbImage) && trim($dbImage) !== '' ? trim($dbImage) : null;
+            }
+            $product = ['id' => $productId, 'name' => (string) ($meta['product']['name'] ?? ''), 'image_url' => $imageUrl];
         }
         $rawAsset = collect($assets)->first(fn (array $a): bool => ($a['kind'] ?? null) === 'video' && str_starts_with((string) ($a['src'] ?? ''), '/studio/crm/tim-ai/'));
         $raw = ! empty($meta['raw_video']) && $rawAsset !== null ? ['src' => (string) $rawAsset['src'], 'name' => (string) ($rawAsset['name'] ?? 'Video mentah')] : null;
@@ -168,8 +175,10 @@ class TimAiController extends Controller
         }
         $newClips = array_map(fn (array $c): array => isset($c['assetId'], $remap[$c['assetId']]) ? ['assetId' => $remap[$c['assetId']]] + $c : $c, $data['clips']);
 
-        // Rekaman per adegan dan semua lapisan audio tetap seperti sebelumnya.
-        $keep = array_values(array_filter($tracks, fn (array $t): bool => ($t['kind'] ?? null) === 'audio' || (($t['kind'] ?? null) === 'visual' && ($t['name'] ?? '') === 'Rekaman')));
+        // Rekaman per adegan, lapisan visual kustom/MCP, dan semua lapisan audio tetap seperti sebelumnya.
+        $generatedVisualNames = ['Teks', 'Subtitle', 'Ajakan', 'Video', 'Latar'];
+        $keep = array_values(array_filter($tracks, fn (array $t): bool => ($t['kind'] ?? null) === 'audio'
+            || (($t['kind'] ?? null) === 'visual' && ! in_array((string) ($t['name'] ?? ''), $generatedVisualNames, true))));
         $keepIds = array_column($keep, 'id');
         $visual = array_values(array_filter($data['tracks'], fn (array $t): bool => $t['kind'] === 'visual'));
         $audio = array_values(array_filter($keep, fn (array $t): bool => $t['kind'] === 'audio'));

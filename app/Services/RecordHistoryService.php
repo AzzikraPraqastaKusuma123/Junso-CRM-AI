@@ -77,7 +77,18 @@ class RecordHistoryService
     ];
 
     /** Angka keuangan: hanya Owner yang melihat nilainya. */
-    private const SENSITIVE = ['cost_price', 'unit_cost', 'hpp', 'cogs', 'landed_cost', 'total_cost', 'amount'];
+    private const SENSITIVE = [
+        'cost_price', 'unit_cost', 'hpp', 'cogs', 'landed_cost', 'total_cost', 'amount',
+        'gross_amount', 'net_payout', 'platform_fee', 'subtotal', 'discount_amount',
+        'shipping_cost', 'total_amount', 'gmv', 'actual_commission', 'estimated_commission',
+        'unit_cost_hpp', 'loss_amount', 'packaging_cost',
+    ];
+
+    /** Data pribadi pelanggan: disembunyikan dari Administrator. */
+    private const PII_FIELDS = [
+        'buyer_name', 'buyer_phone', 'customer_name', 'customer_phone',
+        'shipping_address', 'email', 'whatsapp', 'whatsapp_normalized', 'phone',
+    ];
 
     private const FIELD_LABELS = [
         'name' => 'Nama', 'product_name' => 'Nama produk', 'sku' => 'SKU', 'price' => 'Harga jual',
@@ -162,13 +173,18 @@ class RecordHistoryService
         if (! $this->isAdmin($viewer)) {
             $query->where('auditable_type', '!=', 'akun');
         }
-        // Koreksi absensi hanya untuk Owner dan Administrator.
+        // Karyawan tidak melihat riwayat biaya, PO, maupun koreksi absensi.
+        // Administrator boleh melihat jejak audit hapus/ubah dengan seluruh angka nominal disensor (SENSITIVE).
         if ($viewer->userRole() === UserRole::Karyawan) {
-            $query->where('auditable_type', '!=', 'absensi');
+            $query->whereNotIn('auditable_type', ['biaya', 'po', 'absensi']);
+        }
+        // Data pesanan dan pelanggan berisi PII pembeli: tidak dibuka untuk Administrator.
+        if ($this->isAdmin($viewer)) {
+            $query->whereNotIn('auditable_type', ['pesanan', 'pelanggan']);
         }
 
         $type = $filters['type'] ?? null;
-        if (is_string($type) && isset(self::TYPES[$type])) {
+        if (is_string($type) && $this->canSeeType($viewer, $type)) {
             $query->where('auditable_type', $type);
         }
 
@@ -214,17 +230,31 @@ class RecordHistoryService
 
     public function canSeeType(User $viewer, string $alias): bool
     {
-        return isset(self::TYPES[$alias]) && ($alias !== 'akun' || $this->isAdmin($viewer))
-            && ($alias !== 'absensi' || $viewer->userRole() !== UserRole::Karyawan);
+        if (! isset(self::TYPES[$alias])) {
+            return false;
+        }
+        if ($alias === 'akun' && ! $this->isAdmin($viewer)) {
+            return false;
+        }
+        if (in_array($alias, ['biaya', 'po', 'absensi'], true) && $viewer->userRole() === UserRole::Karyawan) {
+            return false;
+        }
+        if (in_array($alias, ['pesanan', 'pelanggan'], true) && $this->isAdmin($viewer)) {
+            return false;
+        }
+
+        return true;
     }
 
     /** @return array<string, mixed> */
     private function present(RecordHistory $h, User $viewer): array
     {
         $canSeeMoney = $viewer->canViewFinancialReports();
+        $isAdmin = $this->isAdmin($viewer);
         $fields = [];
         foreach ((array) $h->changes as $key => $pair) {
-            $masked = ! $canSeeMoney && in_array($key, self::SENSITIVE, true);
+            $masked = (! $canSeeMoney && in_array($key, self::SENSITIVE, true))
+                || ($isAdmin && in_array($key, self::PII_FIELDS, true));
             $fields[] = [
                 'field' => self::FIELD_LABELS[$key] ?? ucfirst(str_replace('_', ' ', (string) $key)),
                 'old' => array_key_exists('old', (array) $pair) ? ($masked ? 'disembunyikan' : $this->display($pair['old'])) : null,

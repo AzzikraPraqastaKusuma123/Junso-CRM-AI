@@ -138,7 +138,8 @@ class OrderController extends Controller
 
         $unitsAgg = DB::table('omnichannel_order_items')
             ->join('omnichannel_orders', 'omnichannel_orders.id', '=', 'omnichannel_order_items.omnichannel_order_id')
-            ->where('omnichannel_orders.status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
+            ->whereIn('omnichannel_orders.status_unified', $paidStatuses)
+            ->where('omnichannel_orders.is_sample', false)
             ->selectRaw('omnichannel_orders.channel_id AS channel_id, COALESCE(SUM(omnichannel_order_items.qty), 0) AS units_count')
             ->groupBy('omnichannel_orders.channel_id')
             ->pluck('units_count', 'channel_id');
@@ -171,6 +172,7 @@ class OrderController extends Controller
         $eventMap = $event?->qtyMap() ?? [];
         $sellableSkus = $request->user() !== null
             ? MasterSku::query()
+                ->with('bundleItems.component')
                 ->where('is_active', true)
                 ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
                 ->orderBy('sku')

@@ -1,8 +1,8 @@
 import { Plus, RefreshCw, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SectionCard, btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatRupiah } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type BlendedSummary = {
     total_gross_revenue: number;
@@ -55,16 +55,19 @@ export function BlendedRoasPanel() {
     const loadData = useCallback(async (periodDays: number) => {
         setLoading(true);
         try {
-            const res = await fetch(
-                `/finance/blended-roas?days=${periodDays}`,
-                {
-                    headers: { Accept: "application/json" },
-                    credentials: "same-origin",
-                },
-            );
-            const data = await res.json();
-            if (data.ok) {
-                setSummary(data.summary as BlendedSummary);
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                summary?: BlendedSummary;
+                campaigns?: CampaignRow[];
+                tiktok_ads_configured?: boolean;
+                meta_ads_configured?: boolean;
+            }>(`/finance/blended-roas?days=${periodDays}`);
+            if (!ok) {
+                setNotice(error ?? "Gagal memuat ringkasan Blended ROAS.");
+                return;
+            }
+            if (data?.ok) {
+                if (data.summary) setSummary(data.summary);
                 setCampaigns(
                     Array.isArray(data.campaigns) ? data.campaigns : [],
                 );
@@ -85,23 +88,22 @@ export function BlendedRoasPanel() {
         setSyncing(platform);
         setNotice(null);
         try {
-            const res = await fetch(`/finance/${platform}-ads/sync`, {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>(`/finance/${platform}-ads/sync`, {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ days }),
             });
-            const data = await res.json();
-            setNotice(String(data.message || `Sinkron ${label} selesai.`));
-            if (res.ok && data.ok) {
+            if (!ok) {
+                setNotice(error ?? `Gagal menarik ${label}.`);
+                return;
+            }
+            setNotice(String(data?.message || `Sinkron ${label} selesai.`));
+            if (data?.ok) {
                 await loadData(days);
             }
-        } catch {
-            setNotice(`Gagal menghubungi server saat menarik ${label}.`);
         } finally {
             setSyncing(null);
         }
@@ -113,14 +115,12 @@ export function BlendedRoasPanel() {
         setSavingManual(true);
         setNotice(null);
         try {
-            const res = await fetch("/finance/tiktok-ads/manual", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>("/finance/tiktok-ads/manual", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     platform: manualForm.platform,
                     campaign_name: manualForm.campaign_name.trim(),
@@ -130,9 +130,12 @@ export function BlendedRoasPanel() {
                     conversions: Number(manualForm.conversions) || 0,
                 }),
             });
-            const data = await res.json();
-            setNotice(String(data.message || "Data iklan tersimpan."));
-            if (res.ok && data.ok) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menyimpan data iklan manual.");
+                return;
+            }
+            setNotice(String(data?.message || "Data iklan tersimpan."));
+            if (data?.ok) {
                 setShowManual(false);
                 setManualForm({
                     platform: "tiktok_ads",
@@ -183,7 +186,7 @@ export function BlendedRoasPanel() {
                         />
                         {syncing === "tiktok"
                             ? "Menarik Data..."
-                            : "Tarik TikTok Ads API"}
+                            : "Tarik Data TikTok Ads"}
                     </button>
                     <button
                         type="button"
@@ -196,7 +199,7 @@ export function BlendedRoasPanel() {
                         />
                         {syncing === "meta"
                             ? "Menarik Data..."
-                            : "Tarik Meta Ads API"}
+                            : "Tarik Data Meta Ads"}
                     </button>
                     <button
                         type="button"
@@ -371,7 +374,7 @@ export function BlendedRoasPanel() {
                                 Blended ROAS (MER)
                             </p>
                             <p className="mt-1 text-[18px] font-semibold text-navy tabular-nums sm:text-[19px]">
-                                {summary.blended_roas.toFixed(2)}x
+                                {Number(summary.blended_roas ?? 0).toFixed(2)}x
                             </p>
                             <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                                 Omzet{" "}
@@ -414,7 +417,7 @@ export function BlendedRoasPanel() {
                         title="Rincian Kampanye Iklan Lintas Kanal"
                         subtitle={
                             !tiktokConfigured || !metaConfigured
-                                ? `${[!tiktokConfigured ? "TikTok Ads" : null, !metaConfigured ? "Meta Ads" : null].filter(Boolean).join(" dan ")} belum tersambung. Administrator bisa melengkapinya di halaman Pengaturan API, atau catat manual lewat tombol di atas.`
+                                ? `${[!tiktokConfigured ? "TikTok Ads" : null, !metaConfigured ? "Meta Ads" : null].filter(Boolean).join(" dan ")} belum tersambung. Minta Administrator melengkapinya di pengaturan sistem, atau catat manual lewat tombol di atas.`
                                 : undefined
                         }
                     >
@@ -476,7 +479,7 @@ export function BlendedRoasPanel() {
                                                     {c.conversions}
                                                 </td>
                                                 <td className="px-3 py-2 text-right font-semibold tabular-nums">
-                                                    {c.roas.toFixed(2)}x
+                                                    {Number(c.roas ?? 0).toFixed(2)}x
                                                 </td>
                                             </tr>
                                         ))}

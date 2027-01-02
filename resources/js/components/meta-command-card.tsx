@@ -1,4 +1,4 @@
-import { Link } from "@inertiajs/react";
+import { Link, usePage } from "@inertiajs/react";
 import {
     Activity,
     BarChart3,
@@ -23,7 +23,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openAssistantPanel } from "@/components/assistant-blocks";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
+import { fetchJson } from "@/lib/fetch-json";
+import type { SharedProps } from "@/types";
 
 export type MetaSuiteDashboardData = {
     connected: boolean;
@@ -240,6 +241,19 @@ export function MetaCommandCard({
     canToggleCampaign?: boolean;
     defaultExpanded?: boolean;
 }) {
+    const { auth } = usePage<SharedProps>().props;
+    const isAdmin = auth.user?.role === "administrator";
+    const canMutateSales =
+        !isAdmin &&
+        (auth.user?.role === "owner" ||
+            Boolean(auth.user?.permissions?.includes("sales.manage")));
+    const visibleTabs = useMemo(
+        () =>
+            isAdmin
+                ? META_TABS.filter((t) => t.key !== "inbox")
+                : META_TABS,
+        [isAdmin],
+    );
     const [panelOpen, setPanelOpen] = useState(defaultExpanded);
     const [activeTab, setActiveTab] = useState<MetaTabKey>("analytics");
     const [banner, setBanner] = useState<{
@@ -321,25 +335,39 @@ export function MetaCommandCard({
         try {
             const res = await fetch(`/meta-suite/analytics?days=${days}`, {
                 headers: { Accept: "application/json" },
+                credentials: "same-origin",
             });
-            setAnalytics((await res.json()) as MetaAnalyticsData);
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json) {
+                setAnalytics(null);
+                flash(
+                    "error",
+                    String(json?.message || `Gagal memuat analitik Meta (HTTP ${res.status}).`),
+                );
+                return;
+            }
+            setAnalytics(json as MetaAnalyticsData);
         } catch {
             setAnalytics(null);
+            flash("error", "Tidak dapat terhubung ke server saat memuat analitik Meta.");
         } finally {
             setAnalyticsLoading(false);
         }
-    }, []);
+    }, [flash]);
 
     const loadComments = useCallback(async (plat: string) => {
         setCommentsLoading(true);
         try {
             const res = await fetch(
                 `/meta-suite/comments?platform=${encodeURIComponent(plat)}`,
-                { headers: { Accept: "application/json" } },
+                { headers: { Accept: "application/json" }, credentials: "same-origin" },
             );
-            const json = await res.json();
-            setComments(Array.isArray(json.items) ? json.items : []);
-            setCommentsMsg(json.message ?? null);
+            const json = await res.json().catch(() => null);
+            setComments(Array.isArray(json?.items) ? json.items : []);
+            setCommentsMsg(
+                json?.message ??
+                    (!res.ok ? `Gagal memuat komentar Meta (HTTP ${res.status}).` : null),
+            );
         } catch {
             setCommentsMsg("Gagal memuat komentar Meta.");
         } finally {
@@ -352,14 +380,17 @@ export function MetaCommandCard({
         try {
             const res = await fetch(
                 `/meta-suite/inbox/conversations?platform=${encodeURIComponent(plat)}`,
-                { headers: { Accept: "application/json" } },
+                { headers: { Accept: "application/json" }, credentials: "same-origin" },
             );
-            const json = await res.json();
-            const list = Array.isArray(json.conversations)
+            const json = await res.json().catch(() => null);
+            const list = Array.isArray(json?.conversations)
                 ? (json.conversations as MetaConversationItem[])
                 : [];
             setConversations(list);
-            setInboxMsg(json.message ?? null);
+            setInboxMsg(
+                json?.message ??
+                    (!res.ok ? `Gagal memuat Inbox DM Meta (HTTP ${res.status}).` : null),
+            );
             setSelectedConvId((prev) =>
                 prev && list.some((c) => c.conversation_id === prev)
                     ? prev
@@ -377,12 +408,18 @@ export function MetaCommandCard({
         try {
             const res = await fetch(
                 `/meta-suite/inbox/conversations/${encodeURIComponent(convId)}/messages`,
-                { headers: { Accept: "application/json" } },
+                { headers: { Accept: "application/json" }, credentials: "same-origin" },
             );
-            const json = await res.json();
-            setMessages(Array.isArray(json.messages) ? json.messages : []);
+            const json = await res.json().catch(() => null);
+            if (!res.ok) {
+                setMessages([]);
+                setInboxMsg(String(json?.message || `Gagal memuat isi DM (HTTP ${res.status}).`));
+                return;
+            }
+            setMessages(Array.isArray(json?.messages) ? json.messages : []);
         } catch {
             setMessages([]);
+            setInboxMsg("Tidak dapat memuat isi DM Meta. Periksa koneksi.");
         } finally {
             setMessagesLoading(false);
         }
@@ -393,28 +430,50 @@ export function MetaCommandCard({
         try {
             const res = await fetch(`/meta-suite/ads?days=${days}`, {
                 headers: { Accept: "application/json" },
+                credentials: "same-origin",
             });
-            setAdsData((await res.json()) as MetaAdsData);
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json) {
+                setAdsData(null);
+                flash(
+                    "error",
+                    String(json?.message || `Gagal memuat laporan Meta Ads (HTTP ${res.status}).`),
+                );
+                return;
+            }
+            setAdsData(json as MetaAdsData);
         } catch {
             setAdsData(null);
+            flash("error", "Tidak dapat terhubung ke server saat memuat Meta Ads.");
         } finally {
             setAdsLoading(false);
         }
-    }, []);
+    }, [flash]);
 
     const loadCapi = useCallback(async () => {
         setCapiLoading(true);
         try {
             const res = await fetch("/meta-suite/capi/status", {
                 headers: { Accept: "application/json" },
+                credentials: "same-origin",
             });
-            setCapiStatus((await res.json()) as MetaCapiStatus);
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json) {
+                setCapiStatus(null);
+                flash(
+                    "error",
+                    String(json?.message || `Gagal memuat status Meta CAPI (HTTP ${res.status}).`),
+                );
+                return;
+            }
+            setCapiStatus(json as MetaCapiStatus);
         } catch {
             setCapiStatus(null);
+            flash("error", "Tidak dapat terhubung ke server saat memuat status Meta CAPI.");
         } finally {
             setCapiLoading(false);
         }
-    }, []);
+    }, [flash]);
 
     useEffect(() => {
         if (!panelOpen) return;
@@ -453,18 +512,15 @@ export function MetaCommandCard({
     const handleSyncFeeds = async () => {
         setSyncingFeeds(true);
         try {
-            const res = await fetch("/meta-suite/sync-feeds", {
-                method: "POST",
-                headers: { Accept: "application/json", ...csrfHeaders() },
-            });
-            const json = await res.json();
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
+                "/meta-suite/sync-feeds",
+                { method: "POST" },
+            );
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Sinkron feed selesai.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Sinkron feed selesai.",
             );
             void loadAnalytics(analyticsDays);
-        } catch {
-            flash("error", "Gagal menghubungi server saat sinkron feed Meta.");
         } finally {
             setSyncingFeeds(false);
         }
@@ -473,21 +529,33 @@ export function MetaCommandCard({
     const handleDiagnoseContent = async () => {
         setDiagnosingContent(true);
         try {
-            const res = await fetch("/meta-suite/analytics/diagnose", {
+            const res = await fetchJson<{
+                ok?: boolean;
+                provider?: string;
+                message?: string;
+                diagnosis?: {
+                    headline: string;
+                    strengths: string[];
+                    bottlenecks: string[];
+                    content_ideas: string[];
+                };
+            }>("/meta-suite/analytics/diagnose", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ days: analyticsDays }),
             });
-            const json = await res.json();
-            if (res.ok && json.ok && json.diagnosis) {
+            if (res.ok && res.data?.ok && res.data.diagnosis) {
                 setContentDiag({
-                    provider: json.provider ?? "local",
-                    ...json.diagnosis,
+                    provider: res.data.provider ?? "local",
+                    ...res.data.diagnosis,
                 });
+            } else {
+                flash(
+                    "error",
+                    res.data?.message ??
+                        res.error ??
+                        "Diagnosis AI konten Meta gagal.",
+                );
             }
         } finally {
             setDiagnosingContent(false);
@@ -497,24 +565,29 @@ export function MetaCommandCard({
     const handleAiCommentReply = async (c: MetaCommentItem) => {
         setCommentBusyId(c.comment_id);
         try {
-            const res = await fetch("/meta-suite/comments/ai-reply", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const res = await fetchJson<{ reply?: string; message?: string }>(
+                "/meta-suite/comments/ai-reply",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        text: c.text,
+                        post_caption: c.post_caption,
+                    }),
                 },
-                body: JSON.stringify({
-                    text: c.text,
-                    post_caption: c.post_caption,
-                }),
-            });
-            const json = await res.json();
-            if (res.ok && json.reply) {
+            );
+            if (res.ok && res.data?.reply) {
                 setReplyDrafts((prev) => ({
                     ...prev,
-                    [c.comment_id]: String(json.reply),
+                    [c.comment_id]: String(res.data?.reply),
                 }));
+            } else {
+                flash(
+                    "error",
+                    res.data?.message ??
+                        res.error ??
+                        "Gagal membuat draf balasan AI.",
+                );
             }
         } finally {
             setCommentBusyId(null);
@@ -526,27 +599,22 @@ export function MetaCommandCard({
         if (!msg) return;
         setCommentBusyId(c.comment_id);
         try {
-            const res = await fetch(
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
                 `/meta-suite/comments/${encodeURIComponent(c.comment_id)}/reply`,
                 {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Accept: "application/json",
-                        ...csrfHeaders(),
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         platform: c.platform,
                         message: msg,
                     }),
                 },
             );
-            const json = await res.json();
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Selesai.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Selesai.",
             );
-            if (res.ok && json.ok) {
+            if (res.ok && res.data?.ok) {
                 setReplyDrafts((prev) => ({ ...prev, [c.comment_id]: "" }));
             }
         } finally {
@@ -557,27 +625,22 @@ export function MetaCommandCard({
     const handleHideComment = async (c: MetaCommentItem) => {
         setCommentBusyId(c.comment_id);
         try {
-            const res = await fetch(
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
                 `/meta-suite/comments/${encodeURIComponent(c.comment_id)}/hide`,
                 {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Accept: "application/json",
-                        ...csrfHeaders(),
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         platform: c.platform,
                         hide: !c.is_hidden,
                     }),
                 },
             );
-            const json = await res.json();
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Selesai.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Selesai.",
             );
-            if (res.ok && json.ok) {
+            if (res.ok && res.data?.ok) {
                 setComments((prev) =>
                     prev.map((row) =>
                         row.comment_id === c.comment_id
@@ -601,20 +664,27 @@ export function MetaCommandCard({
             "Halo kak";
         setDraftingDm(true);
         try {
-            const res = await fetch("/meta-suite/inbox/ai-reply", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const res = await fetchJson<{ reply?: string; message?: string }>(
+                "/meta-suite/inbox/ai-reply",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        text: lastIncoming,
+                        sender_name: activeConversation.sender_name,
+                    }),
                 },
-                body: JSON.stringify({
-                    text: lastIncoming,
-                    sender_name: activeConversation.sender_name,
-                }),
-            });
-            const json = await res.json();
-            if (res.ok && json.reply) setDmText(String(json.reply));
+            );
+            if (res.ok && res.data?.reply) {
+                setDmText(String(res.data.reply));
+            } else {
+                flash(
+                    "error",
+                    res.data?.message ??
+                        res.error ??
+                        "Gagal membuat draf DM AI.",
+                );
+            }
         } finally {
             setDraftingDm(false);
         }
@@ -626,26 +696,25 @@ export function MetaCommandCard({
         setSendingDm(true);
         const text = dmText.trim();
         try {
-            const res = await fetch("/meta-suite/inbox/messages/send", {
+            const res = await fetchJson<{
+                ok?: boolean;
+                message_id?: string;
+                message?: string;
+            }>("/meta-suite/inbox/messages/send", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     platform: activeConversation.platform,
                     recipient_id: activeConversation.recipient_id,
                     content: text,
                 }),
             });
-            const json = await res.json();
-            if (res.ok && json.ok) {
+            if (res.ok && res.data?.ok) {
                 setDmText("");
                 setMessages((prev) => [
                     ...prev,
                     {
-                        message_id: json.message_id || `local_${Date.now()}`,
+                        message_id: res.data?.message_id || `local_${Date.now()}`,
                         sender_role: "SELLER",
                         sender_name: data.page_name ?? "JUNSO",
                         content: text,
@@ -653,7 +722,10 @@ export function MetaCommandCard({
                     },
                 ]);
             } else {
-                flash("error", json.message ?? "Gagal mengirim DM.");
+                flash(
+                    "error",
+                    res.data?.message ?? res.error ?? "Gagal mengirim DM.",
+                );
             }
         } finally {
             setSendingDm(false);
@@ -664,24 +736,22 @@ export function MetaCommandCard({
         if (!activeConversation) return;
         setSavingCustomer(true);
         try {
-            const res = await fetch("/meta-suite/inbox/save-customer", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
+                "/meta-suite/inbox/save-customer",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: activeConversation.sender_name,
+                        platform: activeConversation.platform,
+                        username: activeConversation.sender_username,
+                        notes: activeConversation.last_message_preview,
+                    }),
                 },
-                body: JSON.stringify({
-                    name: activeConversation.sender_name,
-                    platform: activeConversation.platform,
-                    username: activeConversation.sender_username,
-                    notes: activeConversation.last_message_preview,
-                }),
-            });
-            const json = await res.json();
+            );
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Kontak disimpan.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Kontak disimpan.",
             );
         } finally {
             setSavingCustomer(false);
@@ -692,26 +762,26 @@ export function MetaCommandCard({
         campaignId: string,
         nextStatus: "ACTIVE" | "PAUSED",
     ) => {
+        const confirmMsg =
+            nextStatus === "ACTIVE"
+                ? "Aktifkan kampanye Meta Ads ini sekarang? Biaya iklan akan mulai berjalan."
+                : "Jeda kampanye Meta Ads ini sekarang? Penayangan iklan akan dihentikan sementara.";
+        if (!window.confirm(confirmMsg)) return;
         setTogglingCampId(campaignId);
         try {
-            const res = await fetch(
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
                 `/meta-suite/ads/campaigns/${encodeURIComponent(campaignId)}/status`,
                 {
                     method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Accept: "application/json",
-                        ...csrfHeaders(),
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ status: nextStatus }),
                 },
             );
-            const json = await res.json();
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Status kampanye diperbarui.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Status kampanye diperbarui.",
             );
-            if (res.ok && json.ok) void loadAds(adsDays);
+            if (res.ok && res.data?.ok) void loadAds(adsDays);
         } finally {
             setTogglingCampId(null);
         }
@@ -720,23 +790,31 @@ export function MetaCommandCard({
     const handleDiagnoseAds = async () => {
         setDiagnosingAds(true);
         try {
-            const res = await fetch("/meta-suite/ads/diagnose", {
+            const res = await fetchJson<{
+                ok?: boolean;
+                provider?: string;
+                message?: string;
+                diagnosis?: {
+                    headline: string;
+                    strengths: string[];
+                    warnings: string[];
+                    action_plan: string[];
+                };
+            }>("/meta-suite/ads/diagnose", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ days: adsDays }),
             });
-            const json = await res.json();
-            if (res.ok && json.ok && json.diagnosis) {
+            if (res.ok && res.data?.ok && res.data.diagnosis) {
                 setAdsDiag({
-                    provider: json.provider ?? "local",
-                    ...json.diagnosis,
+                    provider: res.data.provider ?? "local",
+                    ...res.data.diagnosis,
                 });
             } else {
-                flash("error", json.message ?? "Diagnosis iklan gagal.");
+                flash(
+                    "error",
+                    res.data?.message ?? res.error ?? "Diagnosis iklan gagal.",
+                );
             }
         } finally {
             setDiagnosingAds(false);
@@ -746,19 +824,17 @@ export function MetaCommandCard({
     const handleCapiAction = async (kind: "sync" | "test") => {
         setCapiBusy(true);
         try {
-            const res = await fetch(`/meta-suite/capi/${kind}`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
+            const res = await fetchJson<{ ok?: boolean; message?: string }>(
+                `/meta-suite/capi/${kind}`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ days: 7 }),
                 },
-                body: JSON.stringify({ days: 7 }),
-            });
-            const json = await res.json();
+            );
             flash(
-                res.ok && json.ok ? "success" : "error",
-                json.message ?? "Selesai.",
+                res.ok && res.data?.ok ? "success" : "error",
+                res.data?.message ?? res.error ?? "Selesai.",
             );
             void loadCapi();
         } finally {
@@ -854,7 +930,7 @@ export function MetaCommandCard({
                     <p className="mt-0.5 text-[11.5px] text-text-muted">
                         {data.capi_enabled
                             ? "Event Purchase (30 hari)"
-                            : "Belum diaktifkan di Setelan API"}
+                            : "Belum diaktifkan Administrator"}
                     </p>
                 </div>
 
@@ -891,9 +967,9 @@ export function MetaCommandCard({
                 )}
             </div>
 
-            {/* Navigasi 5 Tab Meta */}
+            {/* Navigasi Tab Meta */}
             <div className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle bg-surface-muted/35 px-4 py-2 sm:px-5">
-                {META_TABS.map((t) => {
+                {visibleTabs.map((t) => {
                     const Icon = t.icon;
                     const active = panelOpen && activeTab === t.key;
                     return (
@@ -930,6 +1006,8 @@ export function MetaCommandCard({
                             <button
                                 type="button"
                                 onClick={() => setBanner(null)}
+                                aria-label="Tutup pemberitahuan"
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
                             >
                                 <X className="h-3.5 w-3.5" />
                             </button>
@@ -1208,7 +1286,7 @@ export function MetaCommandCard({
                                         ) : (
                                             <p className="rounded-xl border border-dashed border-border-subtle py-8 text-center text-xs text-text-muted">
                                                 {analytics?.message ??
-                                                    "Sambungkan Meta di Setelan API lalu klik Tarik Feed IG/FB/Threads."}
+                                                    "Minta Administrator menyambungkan akun Meta, lalu klik Tarik Feed IG/FB/Threads."}
                                             </p>
                                         )}
                                     </>
@@ -1297,85 +1375,89 @@ export function MetaCommandCard({
                                                             {c.post_caption}
                                                         </p>
                                                     </div>
-                                                    <button
-                                                        type="button"
-                                                        disabled={
-                                                            commentBusyId ===
-                                                            c.comment_id
-                                                        }
-                                                        onClick={() =>
-                                                            void handleHideComment(
-                                                                c,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle px-2 text-[11px] font-medium text-text-muted hover:bg-surface-muted"
-                                                    >
-                                                        <EyeOff className="h-3 w-3" />
-                                                        {c.is_hidden
-                                                            ? "Tampilkan"
-                                                            : "Sembunyikan"}
-                                                    </button>
+                                                    {canMutateSales && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                commentBusyId ===
+                                                                c.comment_id
+                                                            }
+                                                            onClick={() =>
+                                                                void handleHideComment(
+                                                                    c,
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-muted hover:bg-surface-muted"
+                                                        >
+                                                            <EyeOff className="h-3 w-3" />
+                                                            {c.is_hidden
+                                                                ? "Tampilkan"
+                                                                : "Sembunyikan"}
+                                                        </button>
+                                                    )}
                                                 </div>
 
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    <input
-                                                        type="text"
-                                                        value={
-                                                            replyDrafts[
-                                                                c.comment_id
-                                                            ] ?? ""
-                                                        }
-                                                        onChange={(e) =>
-                                                            setReplyDrafts(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [c.comment_id]:
-                                                                        e.target
-                                                                            .value,
-                                                                }),
-                                                            )
-                                                        }
-                                                        placeholder="Tulis balasan komentar..."
-                                                        className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        disabled={
-                                                            commentBusyId ===
-                                                            c.comment_id
-                                                        }
-                                                        onClick={() =>
-                                                            void handleAiCommentReply(
-                                                                c,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-navy/25 bg-indigo-50 px-2.5 text-[11px] font-semibold text-navy hover:bg-indigo-100"
-                                                    >
-                                                        <Sparkles className="h-3 w-3" />
-                                                        Bantu AI
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        disabled={
-                                                            commentBusyId ===
-                                                                c.comment_id ||
-                                                            !(
+                                                {canMutateSales && (
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <input
+                                                            type="text"
+                                                            value={
                                                                 replyDrafts[
                                                                     c.comment_id
                                                                 ] ?? ""
-                                                            ).trim()
-                                                        }
-                                                        onClick={() =>
-                                                            void handleSendCommentReply(
-                                                                c,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
-                                                    >
-                                                        <Send className="h-3 w-3" />
-                                                        Balas
-                                                    </button>
-                                                </div>
+                                                            }
+                                                            onChange={(e) =>
+                                                                setReplyDrafts(
+                                                                    (prev) => ({
+                                                                        ...prev,
+                                                                        [c.comment_id]:
+                                                                            e.target
+                                                                                .value,
+                                                                    }),
+                                                                )
+                                                            }
+                                                            placeholder="Tulis balasan komentar..."
+                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                commentBusyId ===
+                                                                c.comment_id
+                                                            }
+                                                            onClick={() =>
+                                                                void handleAiCommentReply(
+                                                                    c,
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-navy/25 bg-indigo-50 px-2.5 text-[11px] font-semibold text-navy hover:bg-indigo-100"
+                                                        >
+                                                            <Sparkles className="h-3 w-3" />
+                                                            Bantu AI
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                commentBusyId ===
+                                                                    c.comment_id ||
+                                                                !(
+                                                                    replyDrafts[
+                                                                        c.comment_id
+                                                                    ] ?? ""
+                                                                ).trim()
+                                                            }
+                                                            onClick={() =>
+                                                                void handleSendCommentReply(
+                                                                    c,
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                                                        >
+                                                            <Send className="h-3 w-3" />
+                                                            Balas
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -1637,7 +1719,7 @@ export function MetaCommandCard({
                                 {adsLoading ? (
                                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-text-muted">
                                         <Loader2 className="h-4 w-4 animate-spin text-navy" />
-                                        Memuat data Meta Marketing API...
+                                        Memuat data iklan Meta...
                                     </div>
                                 ) : adsData?.ok && adsData.summary ? (
                                     <>
@@ -1910,7 +1992,7 @@ export function MetaCommandCard({
                                 ) : (
                                     <p className="rounded-xl border border-dashed border-border-subtle py-8 text-center text-xs text-text-muted">
                                         {adsData?.message ??
-                                            "Isi Meta Ad Account ID dan sambungkan akun Meta di Setelan API untuk memantau kampanye iklan."}
+                                            "Minta Administrator menghubungkan akun Meta Ads untuk memantau kampanye iklan."}
                                     </p>
                                 )}
                             </div>

@@ -107,7 +107,7 @@ export default function ExecutivePrintReport() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-100 text-slate-900 print:bg-white">
+        <div className="min-h-dvh bg-slate-100 text-slate-900 print:bg-white">
             <Head title={`Laporan Eksekutif · ${periodLabel}`} />
 
             <style>{`
@@ -119,7 +119,7 @@ export default function ExecutivePrintReport() {
             `}</style>
 
             {/* Toolbar (tersembunyi saat cetak PDF) */}
-            <div className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface">
+            <div className="no-print pt-safe sticky top-0 z-20 border-b border-border-subtle bg-surface">
                 <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <Link
@@ -137,7 +137,7 @@ export default function ExecutivePrintReport() {
                                     onClick={() => changePeriod(opt.key)}
                                     className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                                         period === opt.key
-                                            ? "bg-[#0B1739] text-white"
+                                            ? "bg-navy text-white"
                                             : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
@@ -149,7 +149,7 @@ export default function ExecutivePrintReport() {
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B1739] px-4 text-xs font-semibold text-white hover:bg-[#132559]"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         <Printer className="h-3.5 w-3.5" />
                         Cetak / Simpan PDF
@@ -160,9 +160,9 @@ export default function ExecutivePrintReport() {
             {/* Dokumen A4 */}
             <main className="mx-auto my-4 max-w-4xl rounded-[10px] border border-slate-200 bg-white p-5 shadow-sm sm:p-8 print:my-0 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
                 {/* Kop Laporan */}
-                <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0B1739] pb-4">
+                <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#09103A] pb-4 print:break-inside-avoid">
                     <div>
-                        <p className="text-[11px] font-bold tracking-wider text-[#0B1739] uppercase">
+                        <p className="text-[11px] font-bold tracking-wider text-[#09103A] uppercase">
                             JUNSO OMNICHANNEL CRM · LAPORAN EKSEKUTIF
                         </p>
                         <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
@@ -182,8 +182,8 @@ export default function ExecutivePrintReport() {
                 </header>
 
                 {/* 1. Ringkasan Keuangan */}
-                <section className="mt-5">
-                    <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
+                <section className="mt-5 print:break-inside-avoid">
+                    <h2 className="text-xs font-bold tracking-wide text-[#09103A] uppercase">
                         1. Kinerja Keuangan dan Margin
                     </h2>
                     <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -216,12 +216,12 @@ export default function ExecutivePrintReport() {
                 </section>
 
                 {/* 2. Profitabilitas per Kanal */}
-                <section className="mt-6">
-                    <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
+                <section className="mt-6 print:break-inside-avoid">
+                    <h2 className="text-xs font-bold tracking-wide text-[#09103A] uppercase">
                         2. Profitabilitas per Kanal Penjualan
                     </h2>
-                    <div className="mt-2 overflow-x-auto">
-                        <table className="w-full min-w-[540px] border-collapse text-xs tabular-nums">
+                    <div className="mt-2 overflow-x-auto print:overflow-visible">
+                        <table className="w-full min-w-[540px] border-collapse text-xs tabular-nums print:min-w-0">
                             <thead>
                                 <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
                                     <th className="px-2.5 py-2 text-left font-semibold">
@@ -281,9 +281,9 @@ export default function ExecutivePrintReport() {
                 </section>
 
                 {/* 3. Produk Terlaris dan Performa LIVE/Konten */}
-                <section className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+                <section className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 print:break-inside-avoid">
                     <div>
-                        <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
+                        <h2 className="text-xs font-bold tracking-wide text-[#09103A] uppercase">
                             3. Produk Terlaris ({periodLabel})
                         </h2>
                         {bestSellers.length === 0 ? (
@@ -291,8 +291,8 @@ export default function ExecutivePrintReport() {
                                 Belum ada penjualan pada periode ini.
                             </p>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="mt-2 w-full min-w-[440px] text-xs tabular-nums">
+                            <div className="overflow-x-auto print:overflow-visible">
+                                <table className="mt-2 w-full min-w-[440px] text-xs tabular-nums print:min-w-0">
                                     <thead>
                                         <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
                                             <th className="px-2 py-1.5 text-left font-semibold">
@@ -310,7 +310,7 @@ export default function ExecutivePrintReport() {
                                         {bestSellers.map((b) => (
                                             <tr key={b.sku}>
                                                 <td className="px-2 py-1.5">
-                                                    <span className="font-mono text-[11px] font-semibold text-[#0B1739]">
+                                                    <span className="font-mono text-[11px] font-semibold text-[#09103A]">
                                                         {b.sku}
                                                     </span>
                                                     <p className="line-clamp-2 text-[11px] text-slate-600">
@@ -332,7 +332,7 @@ export default function ExecutivePrintReport() {
                     </div>
 
                     <div>
-                        <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
+                        <h2 className="text-xs font-bold tracking-wide text-[#09103A] uppercase">
                             4. Ringkasan LIVE, Konten dan Pelanggan
                         </h2>
                         <div className="mt-2 space-y-2 text-xs">
@@ -404,8 +404,8 @@ export default function ExecutivePrintReport() {
                 </section>
 
                 {/* 5. Prediksi Stok Habis dan Rekomendasi PO */}
-                <section className="mt-6">
-                    <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
+                <section className="mt-6 print:break-inside-avoid">
+                    <h2 className="text-xs font-bold tracking-wide text-[#09103A] uppercase">
                         5. Prediksi Stok Habis dan Rekomendasi Restock Maklon
                     </h2>
                     {restockAlerts.length === 0 ? (
@@ -413,8 +413,8 @@ export default function ExecutivePrintReport() {
                             Seluruh stok SKU berada pada level aman.
                         </p>
                     ) : (
-                        <div className="mt-2 overflow-x-auto">
-                            <table className="w-full min-w-[540px] border-collapse text-xs tabular-nums">
+                        <div className="mt-2 overflow-x-auto print:overflow-visible">
+                            <table className="w-full min-w-[540px] border-collapse text-xs tabular-nums print:min-w-0">
                                 <thead>
                                     <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
                                         <th className="px-2.5 py-1.5 text-left font-semibold">
@@ -438,7 +438,7 @@ export default function ExecutivePrintReport() {
                                     {restockAlerts.map((item) => (
                                         <tr key={item.master_sku_id}>
                                             <td className="px-2.5 py-1.5">
-                                                <span className="font-mono font-semibold text-[#0B1739]">
+                                                <span className="font-mono font-semibold text-[#09103A]">
                                                     {item.sku}
                                                 </span>{" "}
                                                 — {item.name}
@@ -464,7 +464,7 @@ export default function ExecutivePrintReport() {
                                                     ? `±${item.days_of_inventory} hari`
                                                     : "Di bawah buffer"}
                                             </td>
-                                            <td className="px-2.5 py-1.5 text-right font-bold text-[#0B1739]">
+                                            <td className="px-2.5 py-1.5 text-right font-bold text-[#09103A]">
                                                 {item.suggested_po_qty > 0
                                                     ? `+${item.suggested_po_qty} pcs`
                                                     : "Aman"}
@@ -499,9 +499,9 @@ function MetricBox({
 }) {
     return (
         <div
-            className={`rounded-xl border p-3 ${
+            className={`rounded-xl border p-3 print:break-inside-avoid ${
                 highlight
-                    ? "border-[#0B1739] bg-[#0B1739] text-white"
+                    ? "border-[#09103A] bg-[#09103A] text-white"
                     : "border-slate-200 bg-slate-50/70 text-slate-900"
             }`}
         >

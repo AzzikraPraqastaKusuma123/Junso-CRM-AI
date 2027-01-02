@@ -188,7 +188,9 @@ class ReturnInspectionService
      */
     public function decide(ReturnInspection $inspection, string $condition, string $disposition, ?string $notes, User $actor): array
     {
-        return DB::transaction(function () use ($inspection, $condition, $disposition, $notes, $actor): array {
+        $touchedSkus = [];
+
+        $result = DB::transaction(function () use ($inspection, $condition, $disposition, $notes, $actor, &$touchedSkus): array {
             /** @var ReturnInspection $locked */
             $locked = ReturnInspection::query()->lockForUpdate()->findOrFail($inspection->id);
             if ($locked->disposition !== 'pending') {
@@ -197,30 +199,50 @@ class ReturnInspectionService
             $inspection = $locked;
 
             $sku = $inspection->master_sku_id
-                ? MasterSku::query()->lockForUpdate()->find($inspection->master_sku_id)
-                : ($inspection->sku ? MasterSku::query()->lockForUpdate()->where('sku', $inspection->sku)->first() : null);
+                ? MasterSku::query()->with('bundleItems.component')->lockForUpdate()->find($inspection->master_sku_id)
+                : ($inspection->sku ? MasterSku::query()->with('bundleItems.component')->lockForUpdate()->where('sku', $inspection->sku)->first() : null);
 
-            $hpp = $sku ? max(0, (int) $sku->cost_price) : max(0, (int) $inspection->unit_cost_hpp);
+            $hpp = $sku ? max(0, (int) $sku->effectiveCostPrice()) : max(0, (int) $inspection->unit_cost_hpp);
             $loss = 0;
 
             if ($disposition === 'restocked' && $sku !== null) {
-                $sku->stock_on_hand = (int) $sku->stock_on_hand + (int) $inspection->qty;
-                $sku->save();
+                // Cegah restock ganda bila pembatalan pesanan sudah pernah mengembalikan stok untuk nomor pesanan ini.
+                $alreadyRestoredByCancel = $inspection->order_number !== '' && InventoryMovement::query()
+                    ->where('source', 'like', 'order_cancel_%')
+                    ->where('reference_id', $inspection->order_number)
+                    ->exists();
 
-                InventoryMovement::query()->create([
-                    'master_sku_id' => $sku->id,
-                    'delta' => (int) $inspection->qty,
-                    'stock_after' => (int) $sku->stock_on_hand,
-                    'source' => 'return_restock',
-                    'reference_id' => 'RET-'.$inspection->id,
-                    'note' => "Retur layak jual kembali (Order {$inspection->order_number})".($notes ? " — {$notes}" : ''),
-                    'created_at' => now(),
-                ]);
+                if (! $alreadyRestoredByCancel) {
+                    $inventory = app(InventoryService::class);
+                    $qty = max(1, (int) $inspection->qty);
+                    $components = $sku->is_bundle
+                        ? $sku->bundleItems->filter(fn ($part) => $part->component !== null)
+                            ->map(fn ($part): array => ['sku' => $part->component, 'qty' => $qty * max(1, (int) $part->qty)])
+                            ->all()
+                        : [['sku' => $sku, 'qty' => $qty]];
+
+                    foreach ($components as $entry) {
+                        /** @var MasterSku $target */
+                        $target = $entry['sku'];
+                        $updated = $inventory->adjustStock(
+                            sku: $target,
+                            delta: (int) $entry['qty'],
+                            source: 'return_restock',
+                            referenceId: 'RET-'.$inspection->id.':'.$target->sku,
+                            note: "Retur layak jual kembali (Order {$inspection->order_number})".($notes ? " — {$notes}" : ''),
+                            idempotent: true,
+                            pushToChannels: false,
+                        );
+                        if ($updated !== null) {
+                            $touchedSkus[$updated->id] = $updated;
+                        }
+                    }
+                }
             } elseif ($disposition === 'write_off') {
                 $loss = $hpp * (int) $inspection->qty;
                 if ($loss > 0 && Schema::hasTable('erp_expenses')) {
                     ErpExpense::query()->create([
-                        'expense_date' => now()->toDateString(),
+                        'expense_date' => now('Asia/Jakarta')->toDateString(),
                         'category' => 'return_write_off',
                         'title' => "Kerugian Retur Rusak/Expired · {$inspection->product_name} ({$inspection->qty} pcs)",
                         'amount' => $loss,
@@ -267,5 +289,18 @@ class ReturnInspectionService
 
             return ['ok' => true, 'message' => $msg, 'inspection' => $inspection->fresh()];
         });
+
+        if (($result['ok'] ?? false) && $touchedSkus !== [] && app(CrmSettingsService::class)->get('auto_sync_stock')) {
+            $inventory = app(InventoryService::class);
+            foreach ($touchedSkus as $sku) {
+                try {
+                    $inventory->pushSkuAndParentBundles($sku);
+                } catch (Throwable) {
+                    // Push stok kanal tidak membatalkan hasil inspeksi yang sudah tersimpan.
+                }
+            }
+        }
+
+        return $result;
     }
 }

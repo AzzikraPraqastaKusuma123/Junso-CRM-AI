@@ -577,13 +577,20 @@ class MarketplaceOrderImportService
         }
 
         $clean = str_ireplace(['rp', 'idr', ' '], '', $trimmed);
-        if (preg_match('/^\d{1,3}(\.\d{3})+$/', $clean) === 1) {
-            $clean = str_replace('.', '', $clean);
-        } elseif (preg_match('/^\d+(\.\d+)?$/', $clean) === 1) {
-            return (int) round((float) $clean);
-        } else {
-            $clean = preg_replace('/[^\d\-]/', '', $clean) ?? '';
+        if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $clean) === 1) {
+            return (int) round((float) str_replace(',', '.', str_replace('.', '', $clean)));
         }
+        if (preg_match('/^-?\d+(,\d{1,4})$/', $clean) === 1) {
+            return (int) round((float) str_replace(',', '.', $clean));
+        }
+        if (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $clean) === 1) {
+            return (int) round((float) str_replace(',', '', $clean));
+        }
+        if (preg_match('/^-?\d+(\.\d+)?$/', $clean) === 1) {
+            return (int) round((float) $clean);
+        }
+
+        $clean = preg_replace('/[^\d\-]/', '', $clean) ?? '';
 
         return $clean !== '' && is_numeric($clean) ? (int) $clean : null;
     }

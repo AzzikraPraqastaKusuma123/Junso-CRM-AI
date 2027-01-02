@@ -231,7 +231,21 @@ class AttendancePetService
         $streak = $this->hatchedStreak($records, (int) ($stat['streak'] ?? 0));
         $monthScore = $stat['score'] ?? null;
 
-        $streakBonus = $this->streakBonus($streak);
+        // Bonus streak seumur hidup dihitung dari rekor streak terbaik pasca menetas agar pergantian bulan
+        // atau pindah filter ?bulan= tidak pernah menurunkan level maupun menimbulkan utang koin.
+        $bestStreak = $streak;
+        $run = 0;
+        foreach ($records as $r) {
+            if (in_array($r->status, [AttendanceRecord::ON_TIME, AttendanceRecord::FIELD], true) && $r->review_status !== 'rejected') {
+                $run++;
+                if ($run > $bestStreak) {
+                    $bestStreak = $run;
+                }
+            } elseif (in_array($r->status, [AttendanceRecord::LATE, AttendanceRecord::ABSENT], true)) {
+                $run = 0;
+            }
+        }
+        $streakBonus = $this->streakBonus($bestStreak);
         $xp = max(0, self::HATCH_WELCOME_BONUS + $totals['xp'] + $streakBonus);
         $coinsEarned = max(0, self::HATCH_WELCOME_BONUS + $totals['coins'] + $streakBonus);
         $coins = max(0, $coinsEarned - (int) $pet->coins_spent);
@@ -808,14 +822,26 @@ class AttendancePetService
             ->all();
         $excusedSet = array_flip($excusedRecords);
 
+        // Ambil seluruh pengajuan disetujui dalam rentang sekali saja (menghilangkan N+1 query).
+        $approvedReqs = \App\Models\AttendanceRequest::query()
+            ->where('user_id', $user->id)
+            ->where('status', 'approved')
+            ->whereDate('start_date', '<=', $yesterday->toDateString())
+            ->whereDate('end_date', '>=', $firstCheck->toDateString())
+            ->get(['start_date', 'end_date']);
+
         for ($d = $yesterday->copy(); $d->gte($firstCheck); $d->subDay()) {
             if (! $this->attendance->isWorkday($d)) {
                 continue;
             }
-            if (isset($excusedSet[$d->toDateString()])) {
+            $ds = $d->toDateString();
+            if (isset($excusedSet[$ds])) {
                 continue;
             }
-            if ($this->attendance->approvedRequestOn($user, $d) !== null) {
+            $coveredByRequest = $approvedReqs->contains(
+                fn ($req): bool => $req->start_date->toDateString() <= $ds && $req->end_date->toDateString() >= $ds
+            );
+            if ($coveredByRequest) {
                 continue;
             }
 

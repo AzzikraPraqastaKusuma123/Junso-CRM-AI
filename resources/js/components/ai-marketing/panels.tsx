@@ -387,6 +387,7 @@ export function BriefPanel({
 
                 const res = await fetch("/ai-marketing/videos/chunk", {
                     method: "POST",
+                    credentials: "same-origin",
                     headers: {
                         Accept: "application/json",
                         "X-XSRF-TOKEN": readXsrfToken(),
@@ -576,8 +577,8 @@ export function BriefPanel({
                         icon={<TriangleAlert className="h-4 w-4" />}
                     >
                         Analisis video membutuhkan{" "}
-                        <span className="font-semibold">Google Gemini API</span>{" "}
-                        di Setelan API (saat ini memakai {aiProvider}).
+                        <span className="font-semibold">Google Gemini</span>{" "}
+                        yang diaktifkan Administrator (saat ini memakai {aiProvider}).
                     </Callout>
                 ) : null}
 
@@ -698,8 +699,8 @@ export function BriefPanel({
                         tone="danger"
                         icon={<TriangleAlert className="h-4 w-4" />}
                     >
-                        AI belum diatur. Minta Administrator mengisi kunci AI di
-                        Setelan API.
+                        AI belum diatur. Minta Administrator mengaktifkan kunci
+                        AI di pengaturan sistem.
                     </Callout>
                 ) : null}
                 {(!demo || isVideoMode) && aiReady && limitReached ? (

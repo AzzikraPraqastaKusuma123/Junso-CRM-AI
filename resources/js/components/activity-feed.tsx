@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openAssistantPanel } from "@/components/assistant-blocks";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import type { ActivityFeedData, PermissionCode, SharedProps } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -86,6 +87,9 @@ export function AccessRequestDialog() {
         if (required) open(required);
     }, [required, open]);
 
+    const closeDialog = useCallback(() => setPermission(null), []);
+    useModalBehavior(permission !== null, closeDialog);
+
     if (permission === null) return null;
     const option = options.find((o) => o.value === permission);
 
@@ -95,6 +99,7 @@ export function AccessRequestDialog() {
         try {
             const res = await fetch("/access-requests", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
@@ -245,7 +250,10 @@ export function useActivityFeed(initial: ActivityFeedData | undefined) {
     useEffect(() => {
         const tick = () => {
             if (document.visibilityState !== "visible") return;
-            fetch("/activity", { headers: { Accept: "application/json" } })
+            fetch("/activity", {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            })
                 .then((r) => (r.ok ? r.json() : null))
                 .then((d: ActivityFeedData | null) => d && apply(d))
                 .catch(() => undefined);
@@ -270,6 +278,7 @@ export function useActivityFeed(initial: ActivityFeedData | undefined) {
         );
         fetch("/activity/read", {
             method: "POST",
+            credentials: "same-origin",
             headers: {
                 Accept: "application/json",
                 "X-Requested-With": "XMLHttpRequest",
@@ -418,6 +427,7 @@ const MODULE_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
     Stok: { icon: Boxes, tone: "bg-amber-50 text-amber-700" },
     Pesanan: { icon: ShoppingBag, tone: "bg-indigo-50 text-navy" },
     "Koneksi API": { icon: Wifi, tone: "bg-surface-muted text-text-secondary" },
+    "Koneksi Toko": { icon: Wifi, tone: "bg-surface-muted text-text-secondary" },
 };
 
 function ModuleIcon({ module, unread, size }: { module: string; unread: boolean; size: "sm" | "md" }) {

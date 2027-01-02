@@ -41,7 +41,7 @@ export default function ClaudeGate() {
             aria-labelledby="claude-gate-title"
             className="fixed inset-0 z-[150] flex items-center justify-center bg-[#05070c]/80 p-4 backdrop-blur-md"
         >
-            <div className="studio-pop w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)]">
+            <div className="studio-pop max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-panel shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)]">
                 <div className="relative overflow-hidden px-7 pt-7 pb-6">
                     <span
                         aria-hidden
@@ -98,7 +98,7 @@ export default function ClaudeGate() {
                     </ol>
                     <p className="mt-4 flex items-center gap-1.5 text-[11px] text-muted">
                         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />{" "}
-                        Memakai langganan Claude Anda sendiri, tanpa API key di
+                        Memakai langganan Claude Anda sendiri, tanpa kunci akses tambahan di
                         CRM.
                     </p>
                 </div>

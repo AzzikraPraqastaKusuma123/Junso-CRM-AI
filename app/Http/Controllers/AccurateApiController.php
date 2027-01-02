@@ -40,7 +40,7 @@ class AccurateApiController extends Controller
         $target = $this->landingPath($request);
         $expectedState = (string) $request->session()->pull(self::OAUTH_STATE_KEY, '');
         $givenState = trim((string) $request->query('state', ''));
-        if ($expectedState !== '' && ($givenState === '' || ! hash_equals($expectedState, $givenState))) {
+        if ($expectedState === '' || $givenState === '' || ! hash_equals($expectedState, $givenState)) {
             return redirect()->to($target)->with('error', 'Sesi otorisasi Accurate Online tidak valid atau kedaluwarsa. Coba sambungkan ulang.');
         }
 

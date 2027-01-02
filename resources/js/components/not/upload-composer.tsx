@@ -66,6 +66,7 @@ import {
     type Props,
 } from "@/components/not/upload-shared";
 import { btn } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 
 type CType = "post" | "carousel" | "reel" | "story";
 type Mode = "now" | "schedule" | "draft";
@@ -443,6 +444,8 @@ export function UploadComposer({
     const [aiNote, setAiNote] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
     const [suggesting, setSuggesting] = useState(false);
     const [confirm, setConfirm] = useState<Mode | null>(null);
+    const closeConfirm = useCallback(() => setConfirm(null), []);
+    useModalBehavior(confirm !== null, closeConfirm);
     const [submitting, setSubmitting] = useState(false);
     const [serverErrors, setServerErrors] = useState<string[]>([]);
     const [issuesOpen, setIssuesOpen] = useState(false);
@@ -544,13 +547,21 @@ export function UploadComposer({
     const tiktokDirect = selected.includes("tiktok") && formatFor("tiktok") === "langsung";
     const loadPrivacy = useCallback(async () => {
         setTiktokError("");
-        const res = await fetch("/agen/jadwal/tiktok-creator", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
-        const d = (await res.json().catch(() => ({}))) as { message?: string; creator?: { privacy_level_options: string[] } };
-        if (!res.ok || !d.creator) {
-            setTiktokError(d.message ?? "Pilihan privasi TikTok tidak bisa dibaca. Pastikan akun TikTok tersambung.");
-            return;
+        try {
+            const res = await fetch("/agen/jadwal/tiktok-creator", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
+            const d = (await res.json().catch(() => ({}))) as { message?: string; creator?: { privacy_level_options?: string[] } };
+            if (!res.ok || !d.creator) {
+                setTiktokError(d.message ?? "Pilihan privasi TikTok tidak bisa dibaca. Pastikan akun TikTok tersambung.");
+                return;
+            }
+            setPrivacyOptions(
+                Array.isArray(d.creator.privacy_level_options)
+                    ? d.creator.privacy_level_options
+                    : [],
+            );
+        } catch {
+            setTiktokError("Tidak dapat terhubung ke server saat memuat pengaturan privasi TikTok.");
         }
-        setPrivacyOptions(d.creator.privacy_level_options);
     }, []);
     // Tanggal yang diklik di kalender mengisi jadwal tayang, dalam WIB.
     const prefillKey = prefill?.key;
@@ -824,7 +835,14 @@ export function UploadComposer({
             const qs = new URLSearchParams({ date: when.date });
             ordered.forEach((k) => qs.append("platforms[]", k));
             const res = await fetch(`/agen/upload/suggest-times?${qs.toString()}`, { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
-            const d = (await res.json().catch(() => ({}))) as { times?: Partial<Record<PlatformKey, { date: string | null; time: string | null; reason: string }>> };
+            const d = (await res.json().catch(() => null)) as {
+                message?: string;
+                times?: Partial<Record<PlatformKey, { date: string | null; time: string | null; reason: string }>>;
+            } | null;
+            if (!res.ok || !d?.times) {
+                setTiktokError(d?.message ?? "Gagal memuat saran jam tayang terbaik. Coba lagi.");
+                return;
+            }
             const next: Partial<Record<PlatformKey, When>> = { ...times };
             ordered.forEach((k) => {
                 const s = d.times?.[k];
@@ -839,6 +857,8 @@ export function UploadComposer({
             });
             setTimes(next);
             setPerPlatform(true);
+        } catch {
+            setTiktokError("Koneksi terputus saat mengambil saran jam tayang.");
         } finally {
             setSuggesting(false);
         }
@@ -1047,7 +1067,15 @@ export function UploadComposer({
                                                 </span>
                                             </span>
                                         </label>
-                                        {conn.ready ? (
+                                        {conn.ready && conn.problem ? (
+                                            <span className="flex max-w-[45%] shrink-0 flex-col items-end text-right" title={conn.problem}>
+                                                <span className="inline-flex items-center gap-1 text-[12px] font-medium text-red-700">
+                                                    <AlertTriangle className="h-3.5 w-3.5" />
+                                                    Perlu sambung ulang
+                                                </span>
+                                                <span className="line-clamp-2 text-[11px] text-text-muted">Platform menolak sambungan. Minta Administrator memeriksa ulang koneksi dan izin akun.</span>
+                                            </span>
+                                        ) : conn.ready ? (
                                             <span className="flex shrink-0 flex-col items-end">
                                                 <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700">
                                                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1812,7 +1840,7 @@ export function UploadComposer({
             </div>
 
             {/* Bilah aksi (utuh di dasar panel & aman dari tombol Asisten AI di pojok kanan bawah) */}
-            <div className="sticky bottom-0 z-20 border-t border-border-subtle bg-surface px-3 py-2.5 sm:px-5 md:pr-20">
+            <div className="sticky bottom-0 z-20 border-t border-border-subtle bg-surface px-3 py-2.5 pr-16 sm:px-5 sm:pr-20">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
                     <div className="relative min-w-0 max-sm:w-full sm:flex-1">
                         {allIssues.length > 0 ? (
@@ -1878,7 +1906,7 @@ export function UploadComposer({
 
             {confirm && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="cc-confirm-title">
-                    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
+                    <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
                         <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
                             <h3 id="cc-confirm-title" className="text-[16px] font-semibold text-text-primary">
                                 {!approver ? "Kirim untuk disetujui?" : confirm === "now" ? "Posting sekarang?" : confirm === "schedule" ? "Jadwalkan konten ini?" : "Simpan sebagai draf?"}

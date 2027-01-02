@@ -141,7 +141,7 @@ function AssetCard({
                             title="Hapus dari proyek"
                             aria-label={`Hapus ${a.name} dari proyek`}
                             onClick={() => onRemove(a)}
-                            className="flex h-7 w-7 items-center justify-center rounded-md bg-black/75 opacity-0 group-hover:opacity-100 hover:text-red-300 focus-visible:opacity-100"
+                            className="flex h-7 w-7 items-center justify-center rounded-md bg-black/75 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 hover:text-red-300 focus-visible:opacity-100"
                         >
                             <Trash2 className="h-3.5 w-3.5" />
                         </button>

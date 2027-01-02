@@ -17,10 +17,13 @@ use App\Models\User;
 use App\Services\Agents\AiScheduleService;
 use App\Services\Social\Broadcast\BroadcastMedia;
 use App\Services\Social\PostingTimeAdvisor;
+use App\Services\Social\SocialErrorHint;
 use App\Services\Social\SocialPublishService;
 use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\TikTokPublisher;
 use App\Services\Social\UploadRules;
+use App\Support\LocalConnectGuard;
+use App\Support\MetaApiBreaker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,19 +80,28 @@ class ScheduleAgentController extends Controller
             'connections' => fn () => $this->service->connections(),
             'threads' => fn () => $threads->status(),
             'publishHere' => SocialPublishService::enabledHere(),
-            'items' => fn () => ContentPlannerItem::query()
-                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'POSTED'))
-                ->latest('id')
-                ->limit(60)
-                ->get(['id', 'title', 'approval_status', 'post_date', 'platforms', 'status'])
-                ->map(fn (ContentPlannerItem $i): array => [
+            'items' => function (): array {
+                $rows = ContentPlannerItem::query()
+                    ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'POSTED'))
+                    ->latest('id')
+                    ->limit(60)
+                    ->get(['id', 'title', 'approval_status', 'post_date', 'platforms', 'status']);
+                $videoByItem = $rows->isEmpty()
+                    ? []
+                    : ContentPlannerVideo::query()
+                        ->whereIn('content_planner_item_id', $rows->pluck('id')->all())
+                        ->pluck('original_name', 'content_planner_item_id')
+                        ->all();
+
+                return $rows->map(fn (ContentPlannerItem $i): array => [
                     'id' => $i->id,
                     'title' => $i->title,
                     'approved' => $i->approval_status === 'APPROVED',
                     'post_date' => $i->post_date?->format('Y-m-d'),
                     'status' => $i->status,
-                    'video' => ContentPlannerVideo::query()->where('content_planner_item_id', $i->id)->value('original_name'),
-                ]),
+                    'video' => $videoByItem[$i->id] ?? null,
+                ])->all();
+            },
             'briefs' => fn () => ContentBrief::query()
                 ->whereIn('status', ['disetujui', 'terjadwal'])
                 ->latest()
@@ -259,6 +271,9 @@ class ScheduleAgentController extends Controller
         if (! $threads->isConfigured()) {
             return redirect()->route('agents.schedule')->with('error', 'Isi THREADS_APP_ID dan THREADS_APP_SECRET di file .env server terlebih dahulu.');
         }
+        if (LocalConnectGuard::blocks($request)) {
+            return redirect()->route('settings.index')->with('error', LocalConnectGuard::message('Threads'));
+        }
 
         $state = Str::random(40);
         $request->session()->put(self::STATE_KEY, $state);
@@ -277,9 +292,19 @@ class ScheduleAgentController extends Controller
         }
 
         try {
-            $threads->exchangeCode(trim((string) $request->query('code', '')));
+            $code = trim((string) $request->query('code', ''));
+            if ($code === '') {
+                return redirect()->route('agents.schedule')->with('error', 'Threads tidak mengirimkan kode otorisasi. Coba sambungkan ulang.');
+            }
+            // Login ulang sengaja diminta, jadi tetap dikirim walau panggilan otomatis ke Threads sedang dijeda.
+            MetaApiBreaker::bypass(fn () => $threads->exchangeCode($code));
         } catch (Throwable $e) {
             return redirect()->route('agents.schedule')->with('error', 'Gagal menyambungkan Threads: '.$e->getMessage());
+        }
+
+        // Uji izin posting saat itu juga, supaya blokir atau izin yang kurang ketahuan sekarang.
+        if (MetaApiBreaker::bypass(fn () => $threads->checkHealth()) === false) {
+            return redirect()->route('agents.schedule')->with('error', 'Login Threads tersimpan, tetapi Threads menolak posting: '.($threads->problem() ?? 'izin belum lengkap.'));
         }
 
         $name = $threads->status()['username'];
@@ -374,7 +399,7 @@ class ScheduleAgentController extends Controller
                         'post' => $target ? [
                             'status' => $target->status,
                             'url' => $target->post_url,
-                            'error' => $target->last_error,
+                            'error' => SocialErrorHint::display($target->last_error),
                             'broadcast_id' => $target instanceof SocialBroadcast ? $target->id : null,
                         ] : null,
                         'views' => $s->views,

@@ -38,7 +38,7 @@ class GeminiAssistant
     /** Batas panjang jawaban chat, cukup untuk strategi marketing lengkap dan skrip panjang. */
     private const CHAT_MAX_OUTPUT = 4096;
 
-    private const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    private const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
 
     private const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -123,6 +123,9 @@ class GeminiAssistant
             return $this->answerWithGemini($user, $message, $history, $page, $attached, $earlier);
         } finally {
             $this->taskModel = null;
+            $this->extraBlocks = [];
+            $this->contextFiles = [];
+            $this->history = [];
         }
     }
 
@@ -282,11 +285,12 @@ class GeminiAssistant
             $cut = ($res['choices'][0]['finish_reason'] ?? '') === 'length';
         } else {
             $parts = [...($mediaParts ?? []), ['text' => $prompt]];
+            $thinkingBudget = $maxOutputTokens <= 1024 ? 0 : 256;
             $res = $this->callGemini([
                 'systemInstruction' => ['parts' => [['text' => $system]]],
                 'contents' => [['role' => 'user', 'parts' => $parts]],
                 'generationConfig' => [
-                    ...$this->geminiGenerationConfig(0.4, $maxOutputTokens, 256, $model),
+                    ...$this->geminiGenerationConfig(0.4, $maxOutputTokens, $thinkingBudget, $model),
                     'responseMimeType' => 'application/json',
                     'responseSchema' => $schema,
                 ],
@@ -983,7 +987,8 @@ class GeminiAssistant
             array_values((array) ($args['baris'] ?? [])),
         );
 
-        if ($user->userRole() !== UserRole::Owner && preg_match('/\bRp\s?\d/i', json_encode($args['baris'] ?? []).(string) ($args['ringkasan'] ?? ''))) {
+        $haystack = json_encode([$args['judul'] ?? '', $args['kolom'] ?? [], $args['baris'] ?? [], $args['ringkasan'] ?? ''], JSON_UNESCAPED_UNICODE) ?: '';
+        if ($user->userRole() !== UserRole::Owner && preg_match('/\b(Rp|IDR)\s?-?\d/iu', $haystack)) {
             Storage::disk('local')->delete($file->path);
             $file->delete();
             throw new InvalidArgumentException('File untuk peran ini tidak boleh berisi rupiah.');
@@ -1329,7 +1334,26 @@ class GeminiAssistant
         }
 
         if ($role !== UserRole::Owner) {
-            $text = (string) preg_replace('/Rp\s?-?[\d.,]+(\s?(jt|juta|rb|ribu|miliar|m)\b)?/iu', '(disembunyikan)', $text);
+            $scrubCurrency = static fn (string $s): string => (string) preg_replace(
+                '/\b(?:Rp|IDR)\s?-?[\d.,]+(\s?(?:jt|juta|rb|ribu|miliar|m)\b)?/iu',
+                '(disembunyikan)',
+                $s
+            );
+            $text = $scrubCurrency($text);
+            $scrubRecursive = static function (mixed $node) use (&$scrubRecursive, $scrubCurrency): mixed {
+                if (is_string($node)) {
+                    return $scrubCurrency($node);
+                }
+                if (is_array($node)) {
+                    foreach ($node as $k => $v) {
+                        $node[$k] = $scrubRecursive($v);
+                    }
+                }
+
+                return $node;
+            };
+            $blocks = $scrubRecursive($blocks);
+            $this->extraBlocks = $scrubRecursive($this->extraBlocks);
         }
 
         $hasAction = collect($this->extraBlocks)->contains(fn ($b) => ($b['type'] ?? null) === 'action');

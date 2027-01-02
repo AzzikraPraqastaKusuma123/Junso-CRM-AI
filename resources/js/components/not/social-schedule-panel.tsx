@@ -742,8 +742,8 @@ function ConnectionStatus({
                             : `Jadwal hanya bisa dibuat untuk platform yang sudah siap.`}
                     </p>
                     <p className="mt-0.5">
-                        Yang bisa menyambungkan: <b>Administrator</b>, di menu
-                        Setelan API
+                        Yang bisa menyambungkan: <b>Administrator</b> di menu
+                        pengaturan sistem
                         {metaMissing.length > 0
                             ? `, bagian Meta untuk ${metaMissing.map((p) => PLATFORM_LABEL[p]).join(" dan ")}`
                             : ""}
@@ -1202,8 +1202,8 @@ function ScheduleForm({
     const blockers = (p: Platform): string | null => {
         if (!data.connections[p].ready) {
             return p === "tiktok"
-                ? "Akun TikTok belum tersambung dengan izin posting. Minta Administrator mengaktifkannya di Setelan API."
-                : `${PLATFORM_LABEL[p]} belum tersambung. Minta Administrator menyambungkan Meta di Setelan API.`;
+                ? "Akun TikTok belum tersambung dengan izin posting. Minta Administrator mengaktifkannya."
+                : `${PLATFORM_LABEL[p]} belum tersambung. Minta Administrator menyambungkan akun Meta terlebih dahulu.`;
         }
         if (p === "tiktok" && creatorError) return creatorError;
         return videoProblem(p, data.video, data.limits, creator);
@@ -1466,7 +1466,7 @@ function ScheduleForm({
                     {selected.some((p) => p === "instagram" || p === "facebook") && (
                         <>
                             <p>
-                                <b>Aturan Meta API:</b> Instagram disiapkan{" "}
+                                <b>Aturan Meta:</b> Instagram disiapkan{" "}
                                 {data.limits.instagram_prepare_minutes ?? 30}{" "}
                                 menit sebelumnya (container aktif{" "}
                                 {data.limits.instagram_container_ttl_hours ??
@@ -1489,14 +1489,14 @@ function ScheduleForm({
                     )}
                     {selected.includes("threads") && (
                         <p>
-                            <b>Aturan Threads API:</b> caption maksimal{" "}
+                            <b>Aturan Threads:</b> caption maksimal{" "}
                             {data.limits.caption_max.threads ?? 500} karakter, batas{" "}
                             {data.limits.daily_limit.threads ?? 250} posting/24 jam.
                         </p>
                     )}
                     {selected.includes("tiktok") && (
                         <p>
-                            <b>Aturan TikTok API v2:</b> Direct Post dijalankan
+                            <b>Aturan TikTok:</b> Direct Post dijalankan
                             tepat pada jam terjadwal, batas{" "}
                             {data.limits.tiktok_init_per_minute ?? 6}{" "}
                             upload/menit dan aman{" "}

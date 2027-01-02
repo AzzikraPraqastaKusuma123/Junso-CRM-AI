@@ -61,6 +61,7 @@ class RestockForecastService
         $directById = OmnichannelOrderItem::query()
             ->join('omnichannel_orders', 'omnichannel_orders.id', '=', 'omnichannel_order_items.omnichannel_order_id')
             ->whereIn('omnichannel_orders.status_unified', self::PAID_STATUSES)
+            ->where('omnichannel_orders.is_sample', false)
             ->where('omnichannel_orders.ordered_at', '>=', $sinceUtc)
             ->whereNotNull('omnichannel_order_items.master_sku_id')
             ->groupBy('omnichannel_order_items.master_sku_id')
@@ -68,6 +69,41 @@ class RestockForecastService
             ->pluck('qty_sold', 'master_sku_id')
             ->map(fn ($v): int => (int) $v)
             ->all();
+
+        $skuByLowerCode = [];
+        foreach ($skus as $sku) {
+            $skuByLowerCode[strtolower($sku->sku)] = $sku->id;
+            if ($sku->accurate_code !== null && $sku->accurate_code !== '') {
+                $skuByLowerCode[strtolower($sku->accurate_code)] = $sku->id;
+            }
+        }
+        $unlinkedByCode = OmnichannelOrderItem::query()
+            ->join('omnichannel_orders', 'omnichannel_orders.id', '=', 'omnichannel_order_items.omnichannel_order_id')
+            ->whereIn('omnichannel_orders.status_unified', self::PAID_STATUSES)
+            ->where('omnichannel_orders.is_sample', false)
+            ->where('omnichannel_orders.ordered_at', '>=', $sinceUtc)
+            ->whereNull('omnichannel_order_items.master_sku_id')
+            ->groupBy('omnichannel_order_items.sku')
+            ->select('omnichannel_order_items.sku', DB::raw('SUM(omnichannel_order_items.qty) as qty_sold'))
+            ->pluck('qty_sold', 'sku');
+        foreach ($unlinkedByCode as $code => $qty) {
+            $matchedId = $skuByLowerCode[strtolower(trim((string) $code))] ?? null;
+            if ($matchedId !== null) {
+                $directById[$matchedId] = ($directById[$matchedId] ?? 0) + (int) $qty;
+            }
+        }
+
+        // Kurangi kebutuhan PO dengan jumlah PO aktif yang sudah dipesan dan belum diterima.
+        $incomingPoBySku = \Illuminate\Support\Facades\Schema::hasTable('purchase_order_items')
+            ? DB::table('purchase_order_items')
+                ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
+                ->where('purchase_orders.status', 'ordered')
+                ->groupBy('purchase_order_items.master_sku_id')
+                ->selectRaw('purchase_order_items.master_sku_id, SUM(CASE WHEN purchase_order_items.qty_ordered > COALESCE(purchase_order_items.qty_received, 0) THEN purchase_order_items.qty_ordered - COALESCE(purchase_order_items.qty_received, 0) ELSE 0 END) as incoming_qty')
+                ->pluck('incoming_qty', 'master_sku_id')
+                ->map(fn ($v): int => (int) $v)
+                ->all()
+            : [];
 
         // Akumulasikan kebutuhan komponen dari penjualan SKU bundle.
         $soldPerSku = $directById;
@@ -90,6 +126,7 @@ class RestockForecastService
 
         foreach ($skus as $sku) {
             $effective = $sku->effectiveStock();
+            $incomingPo = (int) ($incomingPoBySku[$sku->id] ?? 0);
             $buffer = max(0, (int) $sku->safety_buffer);
             $sold30d = (int) ($soldPerSku[$sku->id] ?? 0);
             $avgDaily = round($sold30d / self::WINDOW_DAYS, 2);
@@ -105,9 +142,9 @@ class RestockForecastService
             if (! $sku->is_bundle) {
                 if ($avgDaily > 0) {
                     $targetQty = (int) ceil(($avgDaily * self::TARGET_COVER_DAYS) + $buffer);
-                    $suggestedPo = max(0, $targetQty - $effective);
+                    $suggestedPo = max(0, $targetQty - $effective - $incomingPo);
                 } elseif ($buffer > 0 && $effective <= $buffer) {
-                    $suggestedPo = max(0, ($buffer * 2) - $effective);
+                    $suggestedPo = max(0, ($buffer * 2) - $effective - $incomingPo);
                 }
             }
 

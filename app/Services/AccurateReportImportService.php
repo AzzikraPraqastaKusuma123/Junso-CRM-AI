@@ -199,36 +199,60 @@ class AccurateReportImportService
                     'line_total' => $lineTotal,
                 ];
 
-                if ($alreadyDeductedByApi || $sku->is_bundle) {
+                if ($alreadyDeductedByApi) {
                     $stockDeductionsSkipped++;
 
                     continue;
                 }
 
-                if (! $this->shouldDeductForDate($sku, $invoice['invoice_date'])) {
-                    $stockDeductionsSkipped++;
+                // Uraikan SKU bundle menjadi komponen fisiknya agar stok komponen ikut terpotong.
+                $targets = [];
+                if ($sku->is_bundle) {
+                    $sku->loadMissing('bundleItems.component');
+                    foreach ($sku->bundleItems as $part) {
+                        if ($part->component !== null && ! $part->component->is_bundle) {
+                            $targets[] = ['sku' => $part->component, 'qty' => $qty * max(1, (int) $part->qty)];
+                        }
+                    }
+                    if ($targets === []) {
+                        $stockDeductionsSkipped++;
 
-                    continue;
-                }
-
-                $refId = "{$invoice['invoice_no']}:sku:{$sku->sku}";
-                $deducted = $this->deductStockIdempotent(
-                    sku: $sku,
-                    qty: $qty,
-                    source: 'accurate_faktur',
-                    referenceId: $refId,
-                    note: "Faktur Accurate {$invoice['invoice_no']} ({$invoice['customer_name']})",
-                    inventory: $inventory,
-                );
-
-                if ($deducted) {
-                    $stockDeductions++;
-                    $unitsDeducted += $qty;
-                    if ($sku->is_sellable) {
-                        $touchedSellableSkus[$sku->id] = $sku->fresh() ?? $sku;
+                        continue;
                     }
                 } else {
-                    $stockDeductionsSkipped++;
+                    $targets[] = ['sku' => $sku, 'qty' => $qty];
+                }
+
+                foreach ($targets as $targetEntry) {
+                    /** @var MasterSku $targetSku */
+                    $targetSku = $targetEntry['sku'];
+                    $targetQty = (int) $targetEntry['qty'];
+
+                    if (! $this->shouldDeductForDate($targetSku, $invoice['invoice_date'])) {
+                        $stockDeductionsSkipped++;
+
+                        continue;
+                    }
+
+                    $refId = "{$invoice['invoice_no']}:sku:{$targetSku->sku}";
+                    $deducted = $this->deductStockIdempotent(
+                        sku: $targetSku,
+                        qty: $targetQty,
+                        source: 'accurate_faktur',
+                        referenceId: $refId,
+                        note: "Faktur Accurate {$invoice['invoice_no']} ({$invoice['customer_name']})",
+                        inventory: $inventory,
+                    );
+
+                    if ($deducted) {
+                        $stockDeductions++;
+                        $unitsDeducted += $targetQty;
+                        if ($targetSku->is_sellable) {
+                            $touchedSellableSkus[$targetSku->id] = $targetSku->fresh() ?? $targetSku;
+                        }
+                    } else {
+                        $stockDeductionsSkipped++;
+                    }
                 }
             }
 
@@ -1216,13 +1240,19 @@ class AccurateReportImportService
 
     private function parseNumber(string $raw): float
     {
-        $clean = trim(str_ireplace(['rp', ' '], '', $raw));
+        $clean = trim(str_ireplace(['rp', 'idr', ' '], '', $raw));
         if ($clean === '') {
             return 0.0;
         }
 
-        if (preg_match('/^-?\d{1,3}(\.\d{3})+$/', $clean) === 1) {
-            return (float) str_replace('.', '', $clean);
+        // Format Indonesia bertitik ribuan + koma desimal (mis. 1.500.000,00 atau 279.000,50)
+        if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $clean) === 1) {
+            return (float) str_replace(',', '.', str_replace('.', '', $clean));
+        }
+
+        // Format Indonesia desimal koma tanpa titik ribuan (mis. 279000,00)
+        if (preg_match('/^-?\d+(,\d{1,4})$/', $clean) === 1) {
+            return (float) str_replace(',', '.', $clean);
         }
 
         if (preg_match('/^-?\d+(\.\d+)?$/', $clean) === 1) {

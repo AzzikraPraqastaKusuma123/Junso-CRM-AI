@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ContentPlannerItem;
+use App\Services\AiMarketing\ContentLinkAnalyzer;
+use App\Services\ContentPlannerLinkService;
 use App\Services\ContentPlannerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +28,8 @@ class ContentPlannerController extends Controller
     public function update(Request $request, ContentPlannerItem $contentPlannerItem, ContentPlannerService $planner): RedirectResponse
     {
         $data = $request->validate($this->rules());
-        $planner->updateItem($contentPlannerItem, $data, $request->user());
+        $before = $contentPlannerItem->post_link;
+        $this->relink($planner->updateItem($contentPlannerItem, $data, $request->user()), $before);
 
         return back()->with('success', 'Jadwal konten berhasil diperbarui.');
     }
@@ -41,7 +44,8 @@ class ContentPlannerController extends Controller
             'video_link' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $planner->updateStatus($contentPlannerItem, $data, $request->user());
+        $before = $contentPlannerItem->post_link;
+        $this->relink($planner->updateStatus($contentPlannerItem, $data, $request->user()), $before);
 
         return back()->with('success', 'Status konten diperbarui.');
     }
@@ -85,6 +89,17 @@ class ContentPlannerController extends Controller
     }
 
     /** @return array<string, mixed> */
+    /** Link postingan yang diganti orang disambungkan ulang ke konten tersinkron supaya angka analisisnya resmi. */
+    private function relink(ContentPlannerItem $item, ?string $before): void
+    {
+        if (! ContentPlannerLinkService::ready() || trim((string) $item->post_link) === trim((string) $before)) {
+            return;
+        }
+        $url = trim((string) $item->post_link);
+        $post = $url !== '' ? app(ContentLinkAnalyzer::class)->syncedPostFor($url) : null;
+        $item->forceFill(['content_post_id' => $post?->id, 'link_source' => $url !== '' ? 'manual' : null])->saveQuietly();
+    }
+
     private function rules(): array
     {
         return [

@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
 import { PageHeader, SectionCard } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import {
     channelBadgeClass,
     formatDateTime,
@@ -117,7 +118,10 @@ export default function OrderShow() {
                     buyer_user_id: order.tiktok_buyer_user_id ?? undefined,
                 }),
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                conversation_id?: string | number;
+            };
             if (res.ok && data.ok && data.conversation_id) {
                 router.visit(
                     `/web-chat?channel=tiktok&conversation=${encodeURIComponent(String(data.conversation_id))}`,
@@ -145,7 +149,20 @@ export default function OrderShow() {
                 headers: { Accept: "application/json" },
                 credentials: "same-origin",
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                tracking?: typeof trackingEvents;
+                message?: string;
+            };
+            if (!res.ok) {
+                setTrackingEvents([]);
+                setTrackingMsg(
+                    String(
+                        data.message ||
+                            `Gagal memuat pelacakan paket (HTTP ${res.status}).`,
+                    ),
+                );
+                return;
+            }
             setTrackingEvents(Array.isArray(data.tracking) ? data.tracking : []);
             setTrackingMsg(String(data.message || ""));
         } catch {
@@ -164,15 +181,17 @@ export default function OrderShow() {
     }, []);
 
     const handleShip = () => {
-        router.post(
-            `/orders/${order.id}/ship`,
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setShipping(true),
-                onFinish: () => setShipping(false),
-            },
-        );
+        guard("orders.manage", () => {
+            router.post(
+                `/orders/${order.id}/ship`,
+                {},
+                {
+                    preserveScroll: true,
+                    onStart: () => setShipping(true),
+                    onFinish: () => setShipping(false),
+                },
+            );
+        });
     };
 
     return (
@@ -523,9 +542,14 @@ export default function OrderShow() {
                                 title="Catatan Data Teknis Toko"
                                 subtitle="Data mentah yang dikirim dari sistem toko asal"
                             >
-                                <pre className="max-h-56 overflow-auto rounded-xl bg-surface-muted p-3 font-mono text-[11px] text-text-muted">
-                                    {JSON.stringify(order.raw_payload, null, 2)}
-                                </pre>
+                                <details className="group">
+                                    <summary className="cursor-pointer select-none text-[12.5px] font-medium text-navy hover:underline">
+                                        Lihat rincian data mentah toko
+                                    </summary>
+                                    <pre className="mt-2.5 max-h-56 overflow-auto rounded-xl bg-surface-muted p-3 font-mono text-[11px] text-text-muted">
+                                        {JSON.stringify(order.raw_payload, null, 2)}
+                                    </pre>
+                                </details>
                             </SectionCard>
                         )}
                     </div>
@@ -634,6 +658,9 @@ function EditOfflineOrderModal({
         );
     };
 
+    useModalBehavior(true, onClose);
+    const errorList = Object.values(form.errors).filter(Boolean);
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.put(`/orders/${order.id}`, {
@@ -647,6 +674,9 @@ function EditOfflineOrderModal({
             role="dialog"
             aria-modal="true"
             aria-label="Update Data Pesanan"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
         >
             <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6">
@@ -664,13 +694,22 @@ function EditOfflineOrderModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
+                        aria-label="Tutup form update pesanan"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted sm:h-8 sm:w-8"
                     >
                         <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 <form onSubmit={submit} className="space-y-3.5">
+                    {errorList.length > 0 && (
+                        <div
+                            role="alert"
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                        >
+                            {errorList[0]}
+                        </div>
+                    )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">

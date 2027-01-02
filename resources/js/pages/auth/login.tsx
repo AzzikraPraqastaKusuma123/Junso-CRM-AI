@@ -29,7 +29,7 @@ function newCaptchaId(): string {
 }
 
 export default function Login() {
-    usePage<LoginProps>();
+    const { flash } = usePage<LoginProps>().props;
     const [captchaId, setCaptchaId] = useState<string>(newCaptchaId);
     const captchaIssuedAt = useRef<number>(Date.now());
     const captchaSrc = `/auth/captcha?id=${encodeURIComponent(captchaId)}`;
@@ -141,8 +141,29 @@ export default function Login() {
                         </p>
                     </div>
 
+                    {flash?.error && (
+                        <div
+                            role="alert"
+                            className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-danger"
+                        >
+                            {flash.error}
+                        </div>
+                    )}
+
+                    {flash?.success && !helpSent && (
+                        <div
+                            role="status"
+                            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-emerald-800"
+                        >
+                            {flash.success}
+                        </div>
+                    )}
+
                     {helpSent && (
-                        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-emerald-800">
+                        <div
+                            role="status"
+                            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-emerald-800"
+                        >
                             {helpSent}
                         </div>
                     )}
@@ -160,10 +181,14 @@ export default function Login() {
                                 barunya.
                             </div>
                             <div>
-                                <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                                <label
+                                    htmlFor="help-email"
+                                    className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                                >
                                     Email Akun
                                 </label>
                                 <input
+                                    id="help-email"
                                     type="email"
                                     required
                                     autoFocus
@@ -181,13 +206,17 @@ export default function Login() {
                                 )}
                             </div>
                             <div>
-                                <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                                <label
+                                    htmlFor="help-contact"
+                                    className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                                >
                                     No. WhatsApp{" "}
                                     <span className="font-normal text-text-muted">
                                         (opsional, agar Admin bisa menghubungi)
                                     </span>
                                 </label>
                                 <input
+                                    id="help-contact"
                                     type="text"
                                     inputMode="tel"
                                     maxLength={120}
@@ -200,13 +229,17 @@ export default function Login() {
                                 />
                             </div>
                             <div>
-                                <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                                <label
+                                    htmlFor="help-message"
+                                    className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                                >
                                     Pesan untuk Admin{" "}
                                     <span className="font-normal text-text-muted">
                                         (opsional)
                                     </span>
                                 </label>
                                 <textarea
+                                    id="help-message"
                                     rows={3}
                                     maxLength={500}
                                     value={help.data.message}
@@ -261,10 +294,14 @@ export default function Login() {
                         <>
                             <form onSubmit={submit} className="space-y-4">
                                 <div>
-                                    <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                                    <label
+                                        htmlFor="login-email"
+                                        className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                                    >
                                         Email Akun
                                     </label>
                                     <input
+                                        id="login-email"
                                         type="email"
                                         required
                                         autoFocus
@@ -287,11 +324,15 @@ export default function Login() {
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-[13px] font-medium text-text-primary">
+                                    <label
+                                        htmlFor="login-password"
+                                        className="mb-1.5 block text-[13px] font-medium text-text-primary"
+                                    >
                                         Kata Sandi
                                     </label>
                                     <div className="relative">
                                         <input
+                                            id="login-password"
                                             type={
                                                 showPassword
                                                     ? "text"
@@ -334,7 +375,10 @@ export default function Login() {
                                 {/* Verifikasi CAPTCHA Gambar Lokal */}
                                 <div className="rounded-lg border border-border-subtle bg-surface-muted/60 p-3.5">
                                     <div className="mb-2.5 flex items-center justify-between gap-2">
-                                        <label className="flex items-center gap-1.5 text-[13px] font-medium text-text-primary">
+                                        <label
+                                            htmlFor="login-captcha"
+                                            className="flex items-center gap-1.5 text-[13px] font-medium text-text-primary"
+                                        >
                                             <ShieldCheck className="h-4 w-4 text-navy" />
                                             Kode Keamanan CAPTCHA
                                         </label>
@@ -356,6 +400,7 @@ export default function Login() {
                                             className="h-[52px] w-full max-w-[176px] shrink-0 rounded-lg border border-border-subtle bg-surface object-contain"
                                         />
                                         <input
+                                            id="login-captcha"
                                             ref={captchaInputRef}
                                             type="text"
                                             required

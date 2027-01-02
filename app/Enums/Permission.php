@@ -23,6 +23,8 @@ enum Permission: string
     case AffiliateAutoChat = 'affiliate.auto_chat';
     case AttendanceManage = 'attendance.manage';
     case AttendanceReview = 'attendance.review';
+    case AttendanceView = 'attendance.view';
+    case ActivityViewAll = 'activity.view_all';
 
     public function label(): string
     {
@@ -42,6 +44,8 @@ enum Permission: string
             self::AffiliateAutoChat => 'Auto-Chat dan AI Inbox Affiliate',
             self::AttendanceManage => 'Kelola Kontrol Absensi',
             self::AttendanceReview => 'Review absensi tim',
+            self::AttendanceView => 'Lihat absensi tim',
+            self::ActivityViewAll => 'Lihat semua Riwayat Aktivitas',
         };
     }
 
@@ -63,6 +67,8 @@ enum Permission: string
             self::AffiliateAutoChat => 'Mengatur data penawaran, template outreach, aturan AI Auto-Reply, simulasi, dan menjalankan antrean Auto-Chat ke kreator TikTok Affiliate. Administrator dan Owner sudah punya akses otomatis.',
             self::AttendanceManage => 'Mengatur lokasi kantor dan zona GPS, jam kerja, hari libur, aturan foto AI, serta koreksi manual absensi yang tercatat di Riwayat Aktivitas.',
             self::AttendanceReview => 'Melihat absensi tim, lalu menyetujui atau menolak foto absen yang perlu dicek serta pengajuan izin, sakit, cuti, dan dinas luar. Owner sudah bisa lewat perannya.',
+            self::AttendanceView => 'Hanya melihat absensi semua karyawan: rekap harian, Story, foto, peta, dan riwayat bulanan. Tidak bisa menyetujui, menolak, atau mengubah absen.',
+            self::ActivityViewAll => 'Melihat aktivitas semua karyawan di Riwayat Aktivitas seperti Owner. Catatan biaya, PO, dan koreksi absensi tetap tersembunyi.',
         };
     }
 
@@ -87,6 +93,9 @@ enum Permission: string
             self::AttendanceManage => [UserRole::Owner, UserRole::Karyawan],
             // Owner sudah bisa review lewat perannya; izin ini untuk staf HR yang ditunjuk.
             self::AttendanceReview => [UserRole::Karyawan],
+            // Izin lihat saja untuk Karyawan yang ditunjuk Admin; Owner sudah melihat semua lewat perannya.
+            self::AttendanceView => [UserRole::Karyawan],
+            self::ActivityViewAll => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }

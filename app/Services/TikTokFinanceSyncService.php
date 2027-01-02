@@ -51,7 +51,7 @@ class TikTokFinanceSyncService
         $orders = OmnichannelOrder::query()
             ->where('channel_id', $channel->id)
             ->where('ordered_at', '>=', $since)
-            ->where(fn ($q) => $q->whereNull('fee_source')->orWhere('fee_source', '!=', 'tiktok_settled'))
+            ->where(fn ($q) => $q->whereNull('fee_source')->orWhereNotIn('fee_source', ['tiktok_settled', 'manual', 'none']))
             ->orderBy('fee_synced_at')
             ->latest('ordered_at')
             ->limit($limit)
@@ -76,6 +76,14 @@ class TikTokFinanceSyncService
         $firstError = $unsettled['ok'] ? null : ($unsettled['message'] ?? null);
 
         foreach ($orders as $order) {
+            // Lewati pesanan manual/CSV/Accurate/checkout agar tidak menyumbat antrean Finance API resmi.
+            $rawSource = is_array($order->raw_payload) ? (string) ($order->raw_payload['source'] ?? '') : '';
+            if (in_array($rawSource, ['manual_entry', 'accurate_faktur', 'csv_import', 'stock_checkout'], true)) {
+                $order->update(['fee_source' => 'manual', 'fee_synced_at' => now()]);
+
+                continue;
+            }
+
             if ($order->status_unified === UnifiedOrderStatus::Cancelled) {
                 $order->update(['platform_fee' => 0, 'net_payout' => 0, 'fee_source' => 'none', 'fee_synced_at' => now()]);
 

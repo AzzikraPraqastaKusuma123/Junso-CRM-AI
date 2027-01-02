@@ -11,6 +11,7 @@ class EnsureUserHasRole
 {
     public function handle(Request $request, Closure $next, string ...$allowedRoles): Response
     {
+        $wantsJson = $request->expectsJson() && ! $request->header('X-Inertia');
         $user = $request->user();
         if ($user === null) {
             return redirect()->route('login');
@@ -29,6 +30,10 @@ class EnsureUserHasRole
         }
 
         if ($allowedRoles !== [] && ! in_array($fresh->userRole()->value, $allowedRoles, true)) {
+            if ($wantsJson) {
+                return response()->json(['message' => 'Akses ditolak: role akun Anda tidak memiliki izin untuk halaman ini.'], 403);
+            }
+
             abort(403, 'Akses ditolak: role akun Anda tidak memiliki izin untuk halaman ini.');
         }
 

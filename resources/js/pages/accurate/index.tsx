@@ -161,7 +161,7 @@ export default function AccurateIndex() {
                                 onClick={analyze}
                                 title={
                                     !aiReady
-                                        ? "AI belum diatur di Setelan API"
+                                        ? "Layanan AI belum diaktifkan Administrator"
                                         : !hasData
                                           ? "Belum ada data Accurate di periode ini"
                                           : undefined
@@ -261,8 +261,8 @@ export default function AccurateIndex() {
                         {!aiReady ? (
                             <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                AI belum diatur. Minta Administrator mengisi
-                                kunci AI di Setelan API.
+                                AI belum diatur. Minta Administrator mengaktifkan
+                                layanan AI di pengaturan sistem.
                             </p>
                         ) : null}
                         {insight ? (

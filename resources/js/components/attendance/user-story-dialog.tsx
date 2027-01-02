@@ -6,6 +6,7 @@ import {
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { StoryTimeline, useStory } from "@/components/attendance/story-panel";
 import type { RecapData, RecapDay } from "@/components/attendance/types";
 
@@ -127,7 +128,8 @@ function DayRow({
                 <div className="flex items-center gap-2">
                     <Thumb
                         src={day.photo_out}
-                        label={`Foto pulang ${day.day}, ${day.date_label}, ${day.check_out ?? ""} WIB`}
+                        late={day.out_flag === true}
+                        label={`Foto pulang ${day.day}, ${day.date_label}, ${day.check_out ?? ""} WIB${day.out_flag ? ", foto perlu dicek" : ""}`}
                         onPhoto={onPhoto}
                     />
                     <span>
@@ -182,11 +184,10 @@ export function UserStoryDialog({
     );
     const showPhoto = (src: string, label: string) => setPhoto({ src, label });
 
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+    useModalBehavior(true, onClose);
+    useModalBehavior(photo !== null, () => setPhoto(null), {
+        lockScroll: false,
+    });
 
     return (
         <div

@@ -226,11 +226,32 @@ class BoothEventService
             ->selectRaw('stock_checkouts.booth_event_id as event_id, stock_checkout_items.master_sku_id as sku_id, stock_checkouts.status as status, SUM(stock_checkout_items.qty) as qty')
             ->get();
 
+        // Uraikan SKU bundle ke komponen fisiknya agar pemakaian & sisa alokasi acara akurat.
+        $skuIds = $rows->pluck('sku_id')->unique()->filter()->all();
+        $bundles = $skuIds !== []
+            ? MasterSku::query()->with('bundleItems')->whereIn('id', $skuIds)->where('is_bundle', true)->get()->keyBy('id')
+            : collect();
+
         $usage = [];
         foreach ($rows as $row) {
             $key = $row->status === StockCheckout::DONE ? 'sold' : 'waiting';
-            $usage[(int) $row->event_id][(int) $row->sku_id] ??= ['sold' => 0, 'waiting' => 0];
-            $usage[(int) $row->event_id][(int) $row->sku_id][$key] += (int) $row->qty;
+            $eventId = (int) $row->event_id;
+            $skuId = (int) $row->sku_id;
+            $qty = (int) $row->qty;
+
+            $bundle = $bundles->get($skuId);
+            if ($bundle !== null && $bundle->bundleItems->isNotEmpty()) {
+                foreach ($bundle->bundleItems as $part) {
+                    $compId = (int) $part->component_sku_id;
+                    $usage[$eventId][$compId] ??= ['sold' => 0, 'waiting' => 0];
+                    $usage[$eventId][$compId][$key] += $qty * max(1, (int) $part->qty);
+                }
+
+                continue;
+            }
+
+            $usage[$eventId][$skuId] ??= ['sold' => 0, 'waiting' => 0];
+            $usage[$eventId][$skuId][$key] += $qty;
         }
 
         return $usage;

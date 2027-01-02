@@ -29,10 +29,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { VoiceInputButton } from "@/components/voice-input-button";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import {
     PULSE_BRIEFING_EVENT,
     PULSE_NOT_EVENT,
 } from "@/hooks/use-realtime-pulse";
+import {
+    safeLocalGet,
+    safeLocalSet,
+    safeSessionGet,
+    safeSessionSet,
+} from "@/lib/safe-storage";
 import {
     AssistantBlockView,
     AssistantRichText,
@@ -224,19 +231,31 @@ export function AssistantWidget({
     const feedSeenKey = `junso.assistant.feed.${userId}`;
     const expandKey = `junso.assistant.fullscreen.${userId}`;
     const [open, setOpen] = useState(false);
-    // HP: tombol asisten bersembunyi saat halaman digulir ke bawah agar tidak menutupi isi,
-    // dan muncul lagi saat digulir ke atas.
+    // HP: tombol asisten bersembunyi saat halaman atau panel chat digulir ke bawah agar tidak menutupi isi,
+    // dan muncul lagi saat digulir ke atas (capture phase agar bekerja juga di ruang kerja overflow-hidden).
     const [fabTucked, setFabTucked] = useState(false);
     useEffect(() => {
-        let last = window.scrollY;
-        const onScroll = () => {
-            const y = window.scrollY;
-            if (Math.abs(y - last) < 8) return;
-            setFabTucked(y > last && y > 120);
-            last = y;
+        const lastByTarget = new WeakMap<EventTarget, number>();
+        let lastWindowY = window.scrollY;
+        const onScroll = (ev: Event) => {
+            const target = ev.target;
+            if (target === document || target === window || !target) {
+                const y = window.scrollY;
+                if (Math.abs(y - lastWindowY) < 8) return;
+                setFabTucked(y > lastWindowY && y > 120);
+                lastWindowY = y;
+                return;
+            }
+            if (target instanceof HTMLElement && target.scrollHeight > target.clientHeight + 80) {
+                const y = target.scrollTop;
+                const prev = lastByTarget.get(target) ?? 0;
+                if (Math.abs(y - prev) < 8) return;
+                setFabTucked(y > prev && y > 120);
+                lastByTarget.set(target, y);
+            }
         };
-        window.addEventListener("scroll", onScroll, { passive: true });
-        return () => window.removeEventListener("scroll", onScroll);
+        window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+        return () => window.removeEventListener("scroll", onScroll, { capture: true });
     }, []);
     const [expanded, setExpanded] = useState(false);
     const [messages, setMessages] = useState<Message[]>([]);
@@ -370,7 +389,7 @@ export function AssistantWidget({
                                         setUnreadAdmin(true);
                                     }
                                 }
-                                window.localStorage.setItem(
+                                safeLocalSet(
                                     feedSeenKey,
                                     String(maxId),
                                 );
@@ -394,7 +413,7 @@ export function AssistantWidget({
                         if (!d.briefing) return;
                         setBriefing(d.briefing);
                         setBriefingSeen(
-                            window.localStorage.getItem(seenKey) ===
+                            safeLocalGet(seenKey) ===
                                 d.briefing.id,
                         );
                     },
@@ -433,6 +452,33 @@ export function AssistantWidget({
             window.removeEventListener(PULSE_BRIEFING_EVENT, onRealtimePulse);
         };
     }, [seenKey, feedSeenKey]);
+
+    const [mobileVh, setMobileVh] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (!open || typeof window === "undefined") {
+            setMobileVh(null);
+            return;
+        }
+        const vv = window.visualViewport;
+        if (!vv) return;
+        const sync = () => {
+            const isMobile = window.innerWidth < 768;
+            if (!isMobile) {
+                setMobileVh(null);
+                return;
+            }
+            const h = Math.round(vv.height);
+            setMobileVh(h < window.innerHeight - 100 ? h : null);
+        };
+        sync();
+        vv.addEventListener("resize", sync);
+        window.addEventListener("resize", sync);
+        return () => {
+            vv.removeEventListener("resize", sync);
+            window.removeEventListener("resize", sync);
+        };
+    }, [open]);
 
     useEffect(() => {
         if (open) setUnreadAdmin(false);
@@ -584,7 +630,7 @@ export function AssistantWidget({
                     engine: item.engine,
                 },
             ]);
-            window.localStorage.setItem(seenKey, item.id);
+            safeLocalSet(seenKey, item.id);
             setBriefingSeen(true);
         },
         [seenKey],
@@ -601,6 +647,7 @@ export function AssistantWidget({
         try {
             const res = await fetch("/assistant/briefing/refresh", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
                     "X-Requested-With": "XMLHttpRequest",
@@ -608,16 +655,25 @@ export function AssistantWidget({
                 },
             });
             if (res.ok) {
-                const d = (await res.json()) as {
-                    briefing: Briefing | null;
+                const d = (await res.json().catch(() => null)) as {
+                    briefing?: Briefing | null;
                     history?: Briefing[];
-                };
-                if (d.history) setBriefingHistory(d.history);
-                if (d.briefing) {
+                } | null;
+                if (d?.history) setBriefingHistory(d.history);
+                if (d?.briefing) {
                     setBriefing(d.briefing);
                     showBriefingItem(d.briefing);
                 }
             }
+        } catch {
+            setMessages((m) => [
+                ...m,
+                {
+                    id: uid(),
+                    role: "error",
+                    text: "Gagal memperbarui laporan harian. Periksa koneksi lalu coba lagi.",
+                },
+            ]);
         } finally {
             setRefreshingBriefing(false);
         }
@@ -638,16 +694,29 @@ export function AssistantWidget({
 
     useEffect(() => {
         try {
-            const raw = window.sessionStorage.getItem(storageKey);
+            const raw = safeSessionGet(storageKey);
             if (raw) {
                 const data = JSON.parse(raw) as Stored;
-                setMessages(data.messages ?? []);
+                const safeMessages = Array.isArray(data.messages)
+                    ? data.messages.map((msg) =>
+                          msg.role === "assistant"
+                              ? {
+                                    ...msg,
+                                    blocks: Array.isArray(msg.blocks)
+                                        ? msg.blocks
+                                        : [],
+                                    suggestions: Array.isArray(msg.suggestions)
+                                        ? msg.suggestions
+                                        : [],
+                                }
+                              : msg,
+                      )
+                    : [];
+                setMessages(safeMessages);
                 setContext(data.context ?? {});
             }
-            setOpen(
-                window.sessionStorage.getItem(`${storageKey}.open`) === "1",
-            );
-            const savedExpand = window.localStorage.getItem(expandKey);
+            setOpen(safeSessionGet(`${storageKey}.open`) === "1");
+            const savedExpand = safeLocalGet(expandKey);
             setExpanded(savedExpand === "1");
         } catch {
             /* data rusak: abaikan */
@@ -656,7 +725,7 @@ export function AssistantWidget({
 
     useEffect(() => {
         try {
-            window.sessionStorage.setItem(
+            safeSessionSet(
                 storageKey,
                 JSON.stringify({
                     messages: messages.slice(-MAX_STORED),
@@ -669,7 +738,7 @@ export function AssistantWidget({
     }, [messages, context, storageKey]);
 
     useEffect(() => {
-        window.sessionStorage.setItem(`${storageKey}.open`, open ? "1" : "0");
+        safeSessionSet(`${storageKey}.open`, open ? "1" : "0");
         if (open && window.matchMedia("(min-width: 768px)").matches) {
             window.setTimeout(() => inputRef.current?.focus(), 60);
         }
@@ -678,11 +747,7 @@ export function AssistantWidget({
     const toggleExpanded = () => {
         setExpanded((prev) => {
             const next = !prev;
-            try {
-                window.localStorage.setItem(expandKey, next ? "1" : "0");
-            } catch {
-                /* ignore */
-            }
+            safeLocalSet(expandKey, next ? "1" : "0");
             return next;
         });
     };
@@ -717,13 +782,24 @@ export function AssistantWidget({
         });
     }, [messages, busy, open]);
 
+    useModalBehavior(
+        open,
+        () => {
+            if (reportDraft !== null) {
+                setReportDraft(null);
+                return;
+            }
+            setOpen(false);
+        },
+        { lockScroll: expanded },
+    );
+
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
                 e.preventDefault();
                 setOpen((v) => !v);
             }
-            if (e.key === "Escape") setOpen(false);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
@@ -787,7 +863,16 @@ export function AssistantWidget({
                 setContext(data.context ?? {});
                 setMessages((m) => [
                     ...m,
-                    { id: uid(), role: "assistant", ...data },
+                    {
+                        id: uid(),
+                        role: "assistant",
+                        ...data,
+                        reply: typeof data.reply === "string" ? data.reply : "",
+                        blocks: Array.isArray(data.blocks) ? data.blocks : [],
+                        suggestions: Array.isArray(data.suggestions)
+                            ? data.suggestions
+                            : [],
+                    },
                 ]);
             } catch {
                 setMessages((m) => [
@@ -880,12 +965,12 @@ export function AssistantWidget({
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim") ||
                         currentUrl.startsWith("/web-chat")
-                            ? `right-3.5 bottom-[4.85rem] inline-flex h-11 w-11 md:right-5 md:bottom-[4.5rem] md:h-11 md:w-11 ${
+                            ? `right-3.5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inline-flex h-11 w-11 md:right-5 md:bottom-[4.5rem] md:h-11 md:w-11 ${
                                   fabTucked
                                       ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
                                       : ""
                               }`
-                            : `right-4 bottom-[5.25rem] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-12 md:w-12 ${
+                            : `right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-12 md:w-12 ${
                                   fabTucked
                                       ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
                                       : ""
@@ -919,9 +1004,10 @@ export function AssistantWidget({
                     role="dialog"
                     aria-modal="true"
                     aria-label={assistantName}
+                    style={mobileVh ? { height: mobileVh } : undefined}
                     className={`animate-fade-up fixed z-[60] flex flex-col bg-surface transition-[width,height] duration-150 ${
                         expanded
-                            ? "inset-0 h-[100dvh] w-screen rounded-none border-0 shadow-none"
+                            ? "inset-0 h-[100dvh] w-full rounded-none border-0 shadow-none"
                             : "inset-0 h-[100dvh] w-full md:top-3 md:right-3 md:bottom-3 md:left-auto md:h-auto md:w-[560px] lg:w-[620px] md:overflow-hidden md:rounded-[12px] md:border md:border-border-subtle md:shadow-xl"
                     }`}
                 >
@@ -1436,7 +1522,7 @@ export function AssistantWidget({
                             e.preventDefault();
                             void ask(input);
                         }}
-                        className="pb-safe shrink-0 border-t border-border-subtle bg-surface px-3.5 pt-2.5 pb-3 sm:px-6 sm:pt-3"
+                        className="shrink-0 border-t border-border-subtle bg-surface px-3.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3"
                     >
                         <div
                             className={`mx-auto ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
@@ -1696,17 +1782,20 @@ function MessageView({
 
     const eng = engineLabel(message.engine);
     const updatedWib = formatTimeWib(message.updatedAt);
+    const safeBlocks = Array.isArray(message.blocks) ? message.blocks : [];
 
     const handleCopy = () => {
         const plain = [
             stripLeadingEmojis(message.reply),
-            ...message.blocks
+            ...safeBlocks
                 .filter((b) => b.type === "list")
                 .flatMap((b) =>
                     b.type === "list"
                         ? [
                               b.title ? `\n${b.title}:` : "",
-                              ...b.items.map((it) => `• ${it.text}`),
+                              ...(Array.isArray(b.items) ? b.items : []).map(
+                                  (it) => `• ${it.text}`,
+                              ),
                           ]
                         : [],
                 ),
@@ -1796,15 +1885,15 @@ function MessageView({
                 </div>
 
                 {(() => {
-                    const chartBlocks = message.blocks.filter(
+                    const chartBlocks = safeBlocks.filter(
                         (b): b is Extract<Block, { type: "bar" | "line" }> =>
                             b.type === "bar" || b.type === "line",
                     );
-                    const statsBlocks = message.blocks.filter(
+                    const statsBlocks = safeBlocks.filter(
                         (b): b is Extract<Block, { type: "stats" }> =>
                             b.type === "stats",
                     );
-                    const otherBlocks = message.blocks.filter(
+                    const otherBlocks = safeBlocks.filter(
                         (b) =>
                             b.type !== "stats" &&
                             b.type !== "bar" &&
@@ -1862,7 +1951,7 @@ function MessageView({
                         );
                     }
 
-                    return message.blocks.map((b, i) =>
+                    return safeBlocks.map((b, i) =>
                         b.type === "action" ? (
                             <ActionCard
                                 key={b.id}
@@ -2084,14 +2173,14 @@ function ActionCard({
                     {action.title}
                 </p>
                 <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadge[action.status].cls}`}
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${(statusBadge[action.status] ?? statusBadge.pending).cls}`}
                 >
-                    {statusBadge[action.status].label}
+                    {(statusBadge[action.status] ?? statusBadge.pending).label}
                 </span>
             </div>
 
             <dl className="space-y-1.5 px-3.5 py-3 text-[12px]">
-                {action.fields.map((f) => (
+                {(Array.isArray(action.fields) ? action.fields : []).map((f) => (
                     <div
                         key={f.label}
                         className="grid grid-cols-[88px_minmax(0,1fr)] gap-2"
@@ -2102,7 +2191,7 @@ function ActionCard({
                         </dd>
                     </div>
                 ))}
-                {action.files.length > 0 && (
+                {Array.isArray(action.files) && action.files.length > 0 && (
                     <div className="grid grid-cols-[88px_1fr] gap-2">
                         <dt className="text-text-muted">Lampiran</dt>
                         <dd className="space-y-1">

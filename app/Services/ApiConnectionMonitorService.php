@@ -52,7 +52,12 @@ class ApiConnectionMonitorService
     private const SYNC_IGNORED_TOPICS = ['channel.test', 'orders.csv_import', 'eskalasi', 'affiliate.marketplace_probe'];
 
     /** Koneksi tanpa toko yang punya topik sinkron sendiri. */
-    private const TOPIC_ITEM = ['tiktok_content.sync' => 'tiktok_content', 'meta.organic_feeds_sync' => 'meta'];
+    private const TOPIC_ITEM = [
+        'tiktok_content.sync' => 'tiktok_content',
+        'meta.organic_feeds_sync' => 'meta',
+        'shopee_video.sync' => 'shopee_video',
+        'shopee_live.sync' => 'shopee_live',
+    ];
 
     public function __construct(
         private readonly CrmSettingsService $settings,
@@ -157,18 +162,25 @@ class ApiConnectionMonitorService
             oauthUrl: '/channels',
         );
 
-        // 4. TikTok Konten (Display API)
-        $items[] = $this->buildOAuthItem(
+        // 4. TikTok Konten (Display API). Token yang ditolak TikTok tidak boleh tampil Terhubung.
+        $tcReconnect = $this->tiktokContent->isConnected() && $this->tiktokContent->needsReconnect();
+        $tcItem = $this->buildOAuthItem(
             key: 'tiktok_content',
             name: 'TikTok Konten',
             group: 'social',
             configured: $this->tiktokContent->isConfigured(),
-            connected: $this->tiktokContent->isConfigured() && $this->tiktokContent->isConnected(),
-            expired: false,
+            connected: $this->tiktokContent->isConfigured() && $this->tiktokContent->isConnected() && ! $tcReconnect,
+            expired: $tcReconnect,
             missingKeyMsg: 'Client Key dan Client Secret TikTok Konten belum diisi.',
             needsOauthMsg: 'Kunci sudah diisi, akun TikTok konten belum disambungkan.',
             oauthUrl: '/settings',
         );
+        if ($tcReconnect && str_contains(strtolower((string) $this->settings->get('tiktok_content_last_error')), 'client key or secret')) {
+            $tcItem['status_label'] = 'Kunci Ditolak';
+            $tcItem['detail'] = 'TikTok menolak Client Key atau Client Secret. Salin ulang keduanya dari TikTok for Developers, simpan di Setelan API, lalu klik Sambungkan Ulang.';
+            $tcItem['action_label'] = 'Perbaiki Kunci';
+        }
+        $items[] = $tcItem;
 
         // 5. Shopee Video API
         $items[] = $this->buildOAuthItem(
@@ -197,17 +209,22 @@ class ApiConnectionMonitorService
         );
 
         // 7. Meta (Instagram & Facebook)
-        $items[] = $this->buildOAuthItem(
+        $metaProblem = $this->metaConnection->problem();
+        $metaItem = $this->buildOAuthItem(
             key: 'meta',
             name: 'Meta (IG dan FB)',
             group: 'social',
             configured: $this->metaConnection->isConfigured(),
-            connected: $this->metaConnection->isConfigured() && $this->metaConnection->isConnected(),
-            expired: false,
+            connected: $this->metaConnection->isConfigured() && $this->metaConnection->isConnected() && $metaProblem === null,
+            expired: $this->metaConnection->isConnected() && $metaProblem !== null,
             missingKeyMsg: 'App ID dan App Secret Meta belum diisi.',
             needsOauthMsg: 'Kunci Meta sudah diisi, Halaman FB / akun IG belum disambungkan.',
             oauthUrl: '/settings',
         );
+        if ($metaProblem !== null && $this->metaConnection->isConnected()) {
+            $metaItem['detail'] = mb_substr($metaProblem, 0, 220);
+        }
+        $items[] = $metaItem;
 
         // 8. AI Provider (Gemini / OpenAI)
         $aiProvider = strtolower(trim((string) $this->settings->get('ai_provider')));
@@ -282,10 +299,25 @@ class ApiConnectionMonitorService
         };
 
         $waReady = $filled('wa_group_token', 'wa_group_webhook_secret');
+        $threadsProblem = $this->threads->problem();
+        $threadsItem = $this->buildOAuthItem(
+            key: 'threads',
+            name: 'Threads',
+            group: 'optional',
+            configured: $this->threads->isConfigured(),
+            connected: $this->threads->isConfigured() && $this->threads->isConnected() && $threadsProblem === null,
+            expired: $this->threads->isConnected() && $threadsProblem !== null,
+            missingKeyMsg: 'Threads App ID dan App Secret belum diisi.',
+            needsOauthMsg: 'Kunci Threads sudah diisi, akun Threads belum disambungkan.',
+            oauthUrl: '/settings',
+        );
+        if ($threadsProblem !== null && $this->threads->isConnected()) {
+            $threadsItem['detail'] = mb_substr($threadsProblem, 0, 220);
+        }
+        $threadsItem['optional'] = true;
 
         return [
-            $item('threads', 'Threads', $this->threads->isConfigured(), $this->threads->isConfigured() && $this->threads->isConnected(),
-                'Threads App ID dan App Secret belum diisi.', 'Kunci Threads sudah diisi, akun Threads belum disambungkan.', '/settings'),
+            $threadsItem,
             $item('meta_ads', 'Meta Ads', $filled('meta_ad_account_id'), $filled('meta_ad_account_id') && $metaConnected,
                 'Meta Ad Account ID belum diisi.', 'Ad Account ID sudah diisi, akun Meta belum disambungkan.', '/settings'),
             $item('meta_capi', 'Meta Pixel dan CAPI', $filled('meta_pixel_id', 'meta_capi_access_token'), $filled('meta_pixel_id', 'meta_capi_access_token') && (bool) $this->settings->get('meta_capi_enabled'),
@@ -479,13 +511,12 @@ class ApiConnectionMonitorService
 
             if (! $recentlySent) {
                 $this->activity->record(null, 'Koneksi API', $message, $message, '/settings', null, UserRole::Administrator, $actionKey);
-                $this->activity->record(null, 'Koneksi API', $message, $message, '/owner', null, UserRole::Owner, $actionKey);
 
                 if (! app()->runningUnitTests()) {
                     try {
                         $userIds = User::query()
                             ->where('is_active', true)
-                            ->whereIn('role', [UserRole::Administrator->value, UserRole::Owner->value])
+                            ->where('role', UserRole::Administrator->value)
                             ->pluck('id')
                             ->map(fn ($id): int => (int) $id)
                             ->all();

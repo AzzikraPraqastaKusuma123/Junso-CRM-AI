@@ -12,8 +12,8 @@ use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Services\CrmSettingsService;
 use App\Services\SystemAlertService;
+use App\Support\PlatformCallGuard;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -5732,7 +5732,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
         // Permintaan baca diulang sekali bila koneksi ke TikTok sempat putus atau lambat.
         // Permintaan tulis tidak diulang agar tidak terkirim dua kali.
         if ($method === 'GET') {
-            $req = $req->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+            $req = $req->retry(2, 1000, fn (Throwable $e): bool => PlatformCallGuard::shouldRetry($e), throw: false);
         }
         $response = $method === 'GET'
             ? $req->get($url)

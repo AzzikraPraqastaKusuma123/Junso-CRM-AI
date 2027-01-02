@@ -96,6 +96,7 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
     const [showForm, setShowForm] = useState(false);
     const [draft, setDraft] = useState<{ id: number; text: string; engine: string } | null>(null);
     const [draftErr, setDraftErr] = useState("");
+    const [contactBusyKey, setContactBusyKey] = useState<string | null>(null);
     const query = new URLSearchParams(f).toString();
     const today = new Date().toISOString().slice(0, 10);
 
@@ -249,10 +250,21 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
                                             {!c.responded_at && (
                                                 <button
                                                     type="button"
+                                                    disabled={contactBusyKey !== null}
                                                     className={btn.secondary}
-                                                    onClick={() => router.post(`/agen/operasional/contacts/${c.id}/responded`, {}, { preserveScroll: true })}
+                                                    onClick={() =>
+                                                        router.post(
+                                                            `/agen/operasional/contacts/${c.id}/responded`,
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                                onStart: () => setContactBusyKey(`resp-${c.id}`),
+                                                                onFinish: () => setContactBusyKey(null),
+                                                            },
+                                                        )
+                                                    }
                                                 >
-                                                    <MessageCircleReply /> Sudah membalas
+                                                    <MessageCircleReply /> {contactBusyKey === `resp-${c.id}` ? "Menyimpan..." : "Sudah membalas"}
                                                 </button>
                                             )}
                                             <FollowUpButton contact={c} />
@@ -261,9 +273,18 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
                                             </button>
                                             <select
                                                 className={`${field} w-auto`}
+                                                disabled={contactBusyKey !== null}
                                                 value={c.outcome}
                                                 onChange={(e) =>
-                                                    router.patch(`/agen/operasional/contacts/${c.id}`, { outcome: e.target.value, notes: c.notes }, { preserveScroll: true })
+                                                    router.patch(
+                                                        `/agen/operasional/contacts/${c.id}`,
+                                                        { outcome: e.target.value, notes: c.notes },
+                                                        {
+                                                            preserveScroll: true,
+                                                            onStart: () => setContactBusyKey(`out-${c.id}`),
+                                                            onFinish: () => setContactBusyKey(null),
+                                                        },
+                                                    )
                                                 }
                                             >
                                                 {Object.entries(outcomes).map(([k, v]) => (
@@ -274,9 +295,17 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
                                             </select>
                                             <button
                                                 type="button"
+                                                disabled={contactBusyKey !== null}
                                                 className={btn.ghost}
                                                 aria-label="Hapus kontak"
-                                                onClick={() => confirm(`Hapus kontak @${c.handle}?`) && router.delete(`/agen/operasional/contacts/${c.id}`, { preserveScroll: true })}
+                                                onClick={() =>
+                                                    confirm(`Hapus kontak @${c.handle}?`) &&
+                                                    router.delete(`/agen/operasional/contacts/${c.id}`, {
+                                                        preserveScroll: true,
+                                                        onStart: () => setContactBusyKey(`del-${c.id}`),
+                                                        onFinish: () => setContactBusyKey(null),
+                                                    })
+                                                }
                                             >
                                                 <Trash2 />
                                             </button>
@@ -453,6 +482,7 @@ function Screenings({
 }) {
     const [message, setMessage] = useState<{ id: number; text: string; url: string | null; engine: string } | null>(null);
     const [err, setErr] = useState("");
+    const [screenBusyKey, setScreenBusyKey] = useState<string | null>(null);
 
     const askMessage = async (s: Screening) => {
         setErr("");
@@ -474,8 +504,23 @@ function Screenings({
             subtitle={`Syarat: followers minimal ${rules.min_followers.toLocaleString("id-ID")} dan sudah ada penjualan TikTok Shop 30 hari. Bobot: ${weights}. ${rules.priority_at}% ke atas Prioritas, ${rules.review_at} sampai ${rules.priority_at - 1}% Perlu dicek, di bawahnya Belum layak.`}
         >
             <div className="mb-3 flex flex-wrap items-center gap-2 text-[12.5px]" data-tour="ops-screen">
-                <button type="button" className={btn.secondary} onClick={() => router.post("/agen/operasional/screen", {}, { preserveScroll: true })}>
-                    <Sparkles /> Nilai pendaftar baru{unscreened > 0 ? ` (${unscreened})` : ""}
+                <button
+                    type="button"
+                    disabled={screenBusyKey !== null}
+                    className={btn.secondary}
+                    onClick={() =>
+                        router.post(
+                            "/agen/operasional/screen",
+                            {},
+                            {
+                                preserveScroll: true,
+                                onStart: () => setScreenBusyKey("screen-all"),
+                                onFinish: () => setScreenBusyKey(null),
+                            },
+                        )
+                    }
+                >
+                    <Sparkles /> {screenBusyKey === "screen-all" ? "Menilai..." : `Nilai pendaftar baru${unscreened > 0 ? ` (${unscreened})` : ""}`}
                 </button>
                 <span className="text-text-muted">
                     AI hanya membaca angka dari screenshot. Persen dihitung rumus tetap. Angka yang tidak terbaca ditulis belum tersedia, bukan nol. Pendaftar otomatis dinilai tiap 10 menit di hosting.
@@ -488,13 +533,22 @@ function Screenings({
                     </span>
                     <button
                         type="button"
+                        disabled={screenBusyKey !== null}
                         className={btn.secondary}
                         onClick={() =>
                             confirm("Tambahkan pertanyaan wajib SS Pusat Kreator TikTok Shop ke formulir pendaftaran affiliate yang aktif?") &&
-                            router.post("/agen/operasional/forms/creator-screenshot", {}, { preserveScroll: true })
+                            router.post(
+                                "/agen/operasional/forms/creator-screenshot",
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onStart: () => setScreenBusyKey("add-shot"),
+                                    onFinish: () => setScreenBusyKey(null),
+                                },
+                            )
                         }
                     >
-                        Tambahkan ke formulir
+                        {screenBusyKey === "add-shot" ? "Menambahkan..." : "Tambahkan ke formulir"}
                     </button>
                 </div>
             )}
@@ -553,15 +607,61 @@ function Screenings({
                                     <a className={btn.ghost} href={`/affiliates?search=${encodeURIComponent(s.handle)}`}>
                                         Data affiliate
                                     </a>
-                                    <button type="button" className={btn.secondary} onClick={() => router.post("/agen/operasional/screen", { submission_id: s.submission_id }, { preserveScroll: true })}>
-                                        <RefreshCw /> Nilai ulang
+                                    <button
+                                        type="button"
+                                        disabled={screenBusyKey !== null}
+                                        className={btn.secondary}
+                                        onClick={() =>
+                                            router.post(
+                                                "/agen/operasional/screen",
+                                                { submission_id: s.submission_id },
+                                                {
+                                                    preserveScroll: true,
+                                                    onStart: () => setScreenBusyKey(`re-${s.id}`),
+                                                    onFinish: () => setScreenBusyKey(null),
+                                                },
+                                            )
+                                        }
+                                    >
+                                        <RefreshCw /> {screenBusyKey === `re-${s.id}` ? "Menilai..." : "Nilai ulang"}
                                     </button>
                                     {canDecide && !s.decision && (
                                         <>
-                                            <button type="button" className={btn.primary} onClick={() => router.post(`/agen/operasional/screenings/${s.id}/decide`, { decision: "diterima" }, { preserveScroll: true })}>
+                                            <button
+                                                type="button"
+                                                disabled={screenBusyKey !== null}
+                                                className={btn.primary}
+                                                onClick={() =>
+                                                    router.post(
+                                                        `/agen/operasional/screenings/${s.id}/decide`,
+                                                        { decision: "diterima" },
+                                                        {
+                                                            preserveScroll: true,
+                                                            onStart: () => setScreenBusyKey(`acc-${s.id}`),
+                                                            onFinish: () => setScreenBusyKey(null),
+                                                        },
+                                                    )
+                                                }
+                                            >
                                                 <Check /> Terima
                                             </button>
-                                            <button type="button" className={btn.danger} onClick={() => confirm(`Tolak @${s.handle}?`) && router.post(`/agen/operasional/screenings/${s.id}/decide`, { decision: "ditolak" }, { preserveScroll: true })}>
+                                            <button
+                                                type="button"
+                                                disabled={screenBusyKey !== null}
+                                                className={btn.danger}
+                                                onClick={() =>
+                                                    confirm(`Tolak @${s.handle}?`) &&
+                                                    router.post(
+                                                        `/agen/operasional/screenings/${s.id}/decide`,
+                                                        { decision: "ditolak" },
+                                                        {
+                                                            preserveScroll: true,
+                                                            onStart: () => setScreenBusyKey(`rej-${s.id}`),
+                                                            onFinish: () => setScreenBusyKey(null),
+                                                        },
+                                                    )
+                                                }
+                                            >
                                                 <X /> Tolak
                                             </button>
                                         </>

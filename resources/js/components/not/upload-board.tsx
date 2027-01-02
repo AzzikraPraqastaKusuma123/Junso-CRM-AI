@@ -28,6 +28,7 @@ import {
     useState,
 } from "react";
 import { field, label, wib } from "@/components/agents/agent-shell";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { UploadAnalytics } from "@/components/not/upload-analytics";
 import { UploadCalendar } from "@/components/not/upload-calendar";
 import { UploadLibrary, type LibraryPicked } from "@/components/not/upload-library";
@@ -200,6 +201,11 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
                         @{c.account.replace(/^@/, "")}
                     </p>
                 )}
+                {c.ready && c.problem && (
+                    <p className="mt-1.5 line-clamp-3 rounded-md bg-red-50 px-2 py-1 text-[11px] leading-snug text-red-800" title={c.problem}>
+                        Perlu sambung ulang. {c.problem}
+                    </p>
+                )}
                 <div className="mt-3 flex items-baseline justify-between gap-2">
                     <p className="text-[18px] font-semibold tracking-tight text-text-primary tabular-nums">
                         {q.used}
@@ -324,7 +330,11 @@ function UploadList({ plans, canEdit }: Props) {
 
 function PlanCard({ plan, canEdit }: { plan: Plan; canEdit: boolean }) {
     const composing = plan.status === "menyusun";
-    const status = PLAN_STATUS[plan.status];
+    const status = PLAN_STATUS[plan.status] ?? {
+        text: plan.status,
+        tone: "bg-slate-100 text-slate-600 ring-slate-200",
+    };
+    const [updatingStats, setUpdatingStats] = useState(false);
     const hasPublished = plan.slots.some((s) => s.post?.status === "published");
     const cover = plan.media[0];
 
@@ -367,9 +377,24 @@ function PlanCard({ plan, canEdit }: { plan: Plan; canEdit: boolean }) {
                     {plan.video_summary && <p className="mt-1.5 text-[12px] leading-relaxed text-text-muted">Isi video menurut AI: {plan.video_summary}</p>}
                 </div>
                 {hasPublished && (
-                    <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/plans/${plan.id}/stats`, {}, { preserveScroll: true })}>
+                    <button
+                        type="button"
+                        disabled={updatingStats}
+                        className={btn.secondary}
+                        onClick={() =>
+                            router.post(
+                                `/agen/jadwal/plans/${plan.id}/stats`,
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onStart: () => setUpdatingStats(true),
+                                    onFinish: () => setUpdatingStats(false),
+                                },
+                            )
+                        }
+                    >
                         <BarChart3 />
-                        Perbarui views
+                        {updatingStats ? "Memperbarui..." : "Perbarui views"}
                     </button>
                 )}
             </div>
@@ -393,33 +418,54 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
     });
     const [tiktok, setTiktok] = useState({ privacy_level: "", allow_comment: true, allow_duet: false, allow_stitch: false, brand_organic: false, brand_content: false, consent: false });
     const [privacy, setPrivacy] = useState<string[] | null>(null);
+    const [loadingCreator, setLoadingCreator] = useState(false);
+    const [slotBusy, setSlotBusy] = useState<string | null>(null);
     const [tiktokError, setTiktokError] = useState("");
     const [expanded, setExpanded] = useState(false);
     const fmt = form.data.format || slot.format || "";
     const direct = slot.platform === "tiktok" && fmt !== "draf";
     const canComment = ["instagram", "facebook"].includes(slot.platform) && ["reels", "feed"].includes(fmt);
     const isStory = fmt === "story";
+    const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
 
     const loadCreator = async () => {
+        if (loadingCreator) return;
+        setLoadingCreator(true);
         setTiktokError("");
-        const res = await fetch("/agen/jadwal/tiktok-creator", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
-        const data = (await res.json().catch(() => ({}))) as { message?: string; creator?: { privacy_level_options: string[] } };
-        if (!res.ok || !data.creator) {
-            setTiktokError(data.message ?? "Info akun TikTok tidak bisa dibaca.");
-            return;
+        try {
+            const res = await fetch("/agen/jadwal/tiktok-creator", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } });
+            const data = (await res.json().catch(() => ({}))) as { message?: string; creator?: { privacy_level_options?: string[] } };
+            if (!res.ok || !data.creator) {
+                setTiktokError(data.message ?? "Info akun TikTok tidak bisa dibaca.");
+                return;
+            }
+            setPrivacy(
+                Array.isArray(data.creator.privacy_level_options)
+                    ? data.creator.privacy_level_options
+                    : [],
+            );
+        } catch {
+            setTiktokError("Tidak dapat terhubung ke server saat memuat info akun TikTok.");
+        } finally {
+            setLoadingCreator(false);
         }
-        setPrivacy(data.creator.privacy_level_options);
     };
 
     const save = (then?: () => void) => form.put(`/agen/upload/slots/${slot.id}`, { preserveScroll: true, onSuccess: () => then?.() });
     const approve = () => {
-        const run = () => router.post(`/agen/upload/slots/${slot.id}/approve`, direct ? { tiktok } : {}, { preserveScroll: true });
+        if (slotBusy || form.processing) return;
+        const run = () =>
+            router.post(`/agen/upload/slots/${slot.id}/approve`, direct ? { tiktok } : {}, {
+                preserveScroll: true,
+                onStart: () => setSlotBusy("approve"),
+                onFinish: () => setSlotBusy(null),
+            });
         if (form.isDirty) save(run);
         else run();
     };
 
     const post = slot.post;
-    const postStatus = post ? (fmt === "draf" && post.status === "published" ? { text: "Masuk draf TikTok", tone: POST_STATUS.published.tone } : POST_STATUS[post.status]) : null;
+    const postStatus = post ? (fmt === "draf" && post.status === "published" ? { text: "Masuk draf TikTok", tone: POST_STATUS.published.tone } : (POST_STATUS[post.status] ?? POST_STATUS.scheduled)) : null;
     const pill =
         slot.status === "draf"
             ? { text: "Menunggu persetujuan", tone: "bg-amber-50 text-amber-800 ring-amber-200" }
@@ -498,8 +544,8 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
                     {direct && (
                         <div className="space-y-2 rounded-lg bg-surface-muted/60 p-3 text-[12px]">
                             {privacy === null ? (
-                                <button type="button" className={btn.secondary} onClick={loadCreator}>
-                                    Muat pilihan privasi TikTok
+                                <button type="button" className={btn.secondary} disabled={loadingCreator} onClick={() => void loadCreator()}>
+                                    {loadingCreator ? "Memuat..." : "Muat pilihan privasi TikTok"}
                                 </button>
                             ) : (
                                 <select className={field} value={tiktok.privacy_level} onChange={(e) => setTiktok({ ...tiktok, privacy_level: e.target.value })}>
@@ -526,19 +572,35 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
                             {tiktokError && <p className="text-red-700">{tiktokError}</p>}
                         </div>
                     )}
+                    {Object.values(form.errors).length > 0 && (
+                        <p role="alert" className="rounded-lg border border-danger/30 bg-rose-50 px-3 py-2 text-[12px] text-danger">
+                            {Object.values(form.errors)[0]}
+                        </p>
+                    )}
                     <div className="flex flex-wrap gap-2 pt-0.5">
-                        <button type="button" className={btn.primary} onClick={approve} disabled={form.processing}>
+                        <button type="button" className={btn.primary} onClick={approve} disabled={form.processing || slotBusy !== null}>
                             <Check />
-                            Setujui dan jadwalkan
+                            {slotBusy === "approve" ? "Memproses..." : "Setujui dan jadwalkan"}
                         </button>
                         {form.isDirty && (
-                            <button type="button" className={btn.secondary} onClick={() => save()} disabled={form.processing}>
+                            <button type="button" className={btn.secondary} onClick={() => save()} disabled={form.processing || slotBusy !== null}>
                                 Simpan
                             </button>
                         )}
-                        <button type="button" className={btn.ghost} onClick={() => router.post(`/agen/jadwal/slots/${slot.id}/reject`, {}, { preserveScroll: true })}>
+                        <button
+                            type="button"
+                            className={btn.ghost}
+                            disabled={form.processing || slotBusy !== null}
+                            onClick={() =>
+                                router.post(`/agen/jadwal/slots/${slot.id}/reject`, {}, {
+                                    preserveScroll: true,
+                                    onStart: () => setSlotBusy("reject"),
+                                    onFinish: () => setSlotBusy(null),
+                                })
+                            }
+                        >
                             <X />
-                            Tolak
+                            {slotBusy === "reject" ? "Menolak..." : "Tolak"}
                         </button>
                     </div>
                 </div>
@@ -582,20 +644,44 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
                     {canEdit && post?.broadcast_id && ["failed", "scheduled"].includes(post.status) && (
                         <div className="flex flex-wrap gap-2">
                             {post.status === "failed" && (
-                                <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/broadcasts/${post.broadcast_id}/retry`, {}, { preserveScroll: true })}>
+                                <button
+                                    type="button"
+                                    className={btn.secondary}
+                                    disabled={slotBusy !== null}
+                                    onClick={() =>
+                                        router.post(`/agen/jadwal/broadcasts/${post.broadcast_id}/retry`, {}, {
+                                            preserveScroll: true,
+                                            onStart: () => setSlotBusy("retry"),
+                                            onFinish: () => setSlotBusy(null),
+                                        })
+                                    }
+                                >
                                     <RotateCcw />
-                                    Coba lagi
+                                    {slotBusy === "retry" ? "Mengirim..." : "Coba lagi"}
                                 </button>
                             )}
                             <button
                                 type="button"
                                 className={btn.danger}
-                                onClick={() => {
-                                    if (window.confirm("Batalkan postingan ini?")) router.post(`/agen/jadwal/broadcasts/${post.broadcast_id}/cancel`, {}, { preserveScroll: true });
+                                disabled={slotBusy !== null}
+                                onClick={async () => {
+                                    const ok = await askConfirm({
+                                        title: "Batalkan postingan ini?",
+                                        message:
+                                            "Jadwal postingan ini akan dibatalkan dan tidak akan dikirim ke platform.",
+                                        confirmLabel: "Batalkan postingan",
+                                        danger: true,
+                                    });
+                                    if (!ok) return;
+                                    router.post(`/agen/jadwal/broadcasts/${post.broadcast_id}/cancel`, {}, {
+                                        preserveScroll: true,
+                                        onStart: () => setSlotBusy("cancel"),
+                                        onFinish: () => setSlotBusy(null),
+                                    });
                                 }}
                             >
                                 <Trash2 />
-                                Batalkan
+                                {slotBusy === "cancel" ? "Membatalkan..." : "Batalkan"}
                             </button>
                         </div>
                     )}
@@ -607,6 +693,7 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
                 </div>
             )}
             {slot.reason && slot.status === "draf" && <p className="mt-2.5 border-t border-border-subtle pt-2 text-[11.5px] leading-relaxed text-text-muted">Alasan jam: {slot.reason}</p>}
+            {confirmDialog}
         </div>
     );
 }
@@ -661,7 +748,7 @@ export function SpreadsheetCard({ sheet, canEdit }: Props) {
                     ) : (
                         <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-text-muted">
                             <li className={sheet.has_key ? "text-emerald-700" : ""}>
-                                Buat akun layanan di Google Cloud, aktifkan Google Sheets API, lalu unduh kunci JSON-nya.
+                                Minta Administrator menyiapkan akun layanan Google Sheets lalu mengunduh kunci akses JSON-nya.
                             </li>
                             <li className={sheet.has_key ? "text-emerald-700" : ""}>
                                 Pasang file itu sendiri di server sebagai <span className="font-mono text-[11.5px]">storage/app/private/google-sheets.json</span>. Jangan dikirim lewat halaman atau chat.

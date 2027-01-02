@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Services\Social\MetaConnectionService;
+use App\Services\Social\ThreadsConnectionService;
+use App\Support\LocalConnectGuard;
+use App\Support\MetaApiBreaker;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -19,6 +23,9 @@ class MetaConnectionController extends Controller
     {
         if (! $meta->isConfigured()) {
             return redirect()->route('settings.index')->with('error', 'Isi App ID dan App Secret Meta di bagian "Meta: Facebook dan Instagram" lalu simpan terlebih dahulu.');
+        }
+        if (LocalConnectGuard::blocks($request)) {
+            return redirect()->route('settings.index')->with('error', LocalConnectGuard::message('Meta'));
         }
 
         $state = Str::random(40);
@@ -45,9 +52,15 @@ class MetaConnectionController extends Controller
         }
 
         try {
-            $meta->exchangeCode($code);
+            // Login ulang sengaja diminta Administrator, jadi tetap dikirim walau panggilan otomatis sedang dijeda.
+            MetaApiBreaker::bypass(fn () => $meta->exchangeCode($code));
         } catch (Throwable $e) {
             return redirect()->route('settings.index')->with('error', 'Gagal menyambungkan Meta: '.$e->getMessage());
+        }
+
+        // Uji token Halaman terpilih saat itu juga, supaya masalah izin ketahuan sekarang, bukan saat jam posting.
+        if (MetaApiBreaker::bypass(fn () => $meta->checkHealth()) === false) {
+            return redirect()->route('settings.index')->with('error', 'Login Meta tersimpan, tetapi Meta menolak token Halaman: '.($meta->problem() ?? 'izin belum lengkap.'));
         }
 
         $status = $meta->status();
@@ -64,12 +77,40 @@ class MetaConnectionController extends Controller
         $data = $request->validate(['page_id' => ['required', 'string', 'max:64']]);
 
         try {
-            $meta->selectPage($data['page_id']);
+            MetaApiBreaker::bypass(fn () => $meta->selectPage($data['page_id']));
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', 'Halaman Facebook untuk posting otomatis diganti.');
+    }
+
+    /** Hasil cek izin Meta untuk tombol Cek izin di Setelan API. */
+    public function check(MetaConnectionService $meta): JsonResponse
+    {
+        return response()->json($this->withPause(MetaApiBreaker::bypass(fn () => $meta->permissionReport()), 'meta'));
+    }
+
+    /** Hasil cek izin Threads untuk tombol Cek izin di Setelan API. */
+    public function checkThreads(ThreadsConnectionService $threads): JsonResponse
+    {
+        return response()->json($this->withPause(MetaApiBreaker::bypass(fn () => $threads->permissionReport()), 'threads'));
+    }
+
+    /**
+     * Tambahkan keterangan jeda panggilan otomatis ke hasil Cek izin, bila masih berlaku.
+     *
+     * @param  array<string, mixed>  $report
+     * @return array<string, mixed>
+     */
+    private function withPause(array $report, string $family): array
+    {
+        $pause = MetaApiBreaker::describe($family);
+        if ($pause !== null) {
+            $report['items'][] = ['label' => 'Jeda panggilan otomatis', 'ok' => false, 'detail' => $pause];
+        }
+
+        return $report;
     }
 
     public function disconnect(MetaConnectionService $meta): RedirectResponse

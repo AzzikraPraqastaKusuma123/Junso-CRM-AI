@@ -194,6 +194,9 @@ class ContentPlannerService
             ])
             ->all();
 
+        // Skor analisis AI terakhir per jadwal, satu kueri untuk semua kartu.
+        $badges = app(ContentPlannerLinkService::class)->badges($filtered->pluck('id'));
+
         return [
             'can_edit' => $canEdit,
             'today' => CarbonImmutable::now(self::TZ)->toDateString(),
@@ -229,7 +232,7 @@ class ContentPlannerService
                 'pending_approval' => $allItems->filter(fn (ContentPlannerItem $i): bool => $i->approval_status === null || $i->approval_status === '')->count(),
             ],
             'creator_recap' => $recap,
-            'items' => $filtered->map(fn (ContentPlannerItem $item): array => $this->present($item))->values()->all(),
+            'items' => $filtered->map(fn (ContentPlannerItem $item): array => $this->present($item, $badges[$item->id] ?? null))->values()->all(),
             'logs' => $logs,
         ];
     }
@@ -518,7 +521,8 @@ class ContentPlannerService
     }
 
     /** @return array<string, mixed> */
-    private function present(ContentPlannerItem $item): array
+    /** @param  array{status: string, skor: ?int, rencana: ?int}|null  $analysis */
+    private function present(ContentPlannerItem $item, ?array $analysis = null): array
     {
         return [
             'id' => $item->id,
@@ -544,6 +548,8 @@ class ContentPlannerService
             'caption' => $item->caption,
             'video_link' => $item->video_link,
             'post_link' => $item->post_link,
+            'link_source' => $item->link_source,
+            'analysis' => $analysis,
             'status' => $item->status ?: 'SCHEDULED',
             'note' => $item->note,
             'source_sheet' => $item->source_sheet,

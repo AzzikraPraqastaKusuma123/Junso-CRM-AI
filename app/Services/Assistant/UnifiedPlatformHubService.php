@@ -127,7 +127,7 @@ class UnifiedPlatformHubService
             ? LiveSession::query()->official()->where('started_at', '>=', $sinceUtc)->count()
             : 0;
         $affApproved = Schema::hasTable('affiliate_submissions')
-            ? AffiliateSubmission::query()->where('status', 'approved')->count()
+            ? AffiliateSubmission::query()->whereIn('status', ['aktif', 'vip'])->count()
             : 0;
 
         // C. Agen AI SOP & Tim AI Marketing

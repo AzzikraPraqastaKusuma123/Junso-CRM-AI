@@ -477,7 +477,7 @@ export default function StudioShell({
                     <nav aria-label="Menu Studio" className="mt-5 px-3">
                         {NAV.map((g) => (
                             <div key={g.group} className="mb-5">
-                                <p className="mb-1.5 hidden px-3 text-[10px] font-semibold tracking-[0.08em] text-muted/70 uppercase xl:block">
+                                <p className="mb-1.5 hidden px-3 text-[10px] font-semibold tracking-[0.08em] text-white/65 uppercase xl:block">
                                     {g.group}
                                 </p>
                                 <div className="space-y-0.5">
@@ -542,7 +542,7 @@ export default function StudioShell({
                             >
                                 Studio
                             </Link>
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted/60" />
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
                             <span className="truncate font-medium">
                                 {title}
                             </span>

@@ -47,17 +47,40 @@ class SyncLogController extends Controller
             ]);
 
         $since24h = now()->subDay();
+        $since48h = now()->subHours(48);
         $webOverview = $sync->getWebBridgeOverview();
+
+        // Ringkasan error berulang 48 jam terakhir agar 1 gangguan yang terjadi ratusan kali
+        // langsung terbaca dalam satu baris ringkas. Pakai SUBSTR agar kompatibel MySQL dan SQLite.
+        $repeatedFailures = SyncLog::query()
+            ->selectRaw("channel_id, topic, SUBSTR(COALESCE(message, ''), 1, 180) as short_msg, COUNT(*) as total, MAX(created_at) as last_at")
+            ->where('status', 'failed')
+            ->where('created_at', '>=', $since48h)
+            ->groupByRaw("channel_id, topic, SUBSTR(COALESCE(message, ''), 1, 180)")
+            ->orderByDesc('total')
+            ->limit(5)
+            ->get();
+
+        $channelNames = Channel::query()->pluck('name', 'id');
+        $groupedFailures = $repeatedFailures->map(fn ($row): array => [
+            'channel_id' => $row->channel_id ? (int) $row->channel_id : null,
+            'channel_name' => $row->channel_id ? (string) ($channelNames[$row->channel_id] ?? 'System') : 'System',
+            'topic' => (string) $row->topic,
+            'message' => (string) $row->short_msg,
+            'count' => (int) $row->total,
+            'last_at' => $row->last_at ? (string) $row->last_at : null,
+        ])->values()->all();
 
         return Inertia::render('sync-logs/index', [
             'logs' => $logs,
-            'channels' => Channel::query()->get(['id', 'name']),
+            'channels' => Channel::query()->get(['id', 'code', 'name']),
             'syncSummary' => [
                 'success_24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'success')->count(),
                 'failed_24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
                 'web_source_url' => $webOverview['source_url'],
                 'web_last_synced_at' => $webOverview['last_synced_at'],
             ],
+            'repeatedFailures' => $groupedFailures,
             'filters' => [
                 'channel_id' => $channelId,
                 'status' => $status,

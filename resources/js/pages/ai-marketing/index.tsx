@@ -498,7 +498,7 @@ export default function AiMarketingIndex() {
                                 supaya tim bisa bekerja.
                             </>
                         ) : (
-                            "Minta Administrator mengisi kunci AI di Setelan API supaya tim bisa bekerja."
+                            "Minta Administrator mengaktifkan layanan AI di pengaturan sistem supaya tim bisa bekerja."
                         )}
                     </Callout>
                 ) : null}

@@ -669,7 +669,7 @@ export function AffiliateTrackingLinksSection({
                                         {link.tiktok_share_link && (
                                             <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-emerald-700">
                                                 <Sparkles className="h-3 w-3 shrink-0" />
-                                                Terhubung TikTok API Link
+                                                Terhubung Link Resmi TikTok
                                             </p>
                                         )}
                                         {link.tiktok_link_note &&
@@ -721,7 +721,7 @@ export function AffiliateTrackingLinksSection({
                                                         <RefreshCw
                                                             className={`h-3 w-3 ${busyId === link.id ? "animate-spin" : ""}`}
                                                         />
-                                                        TikTok API
+                                                        Link TikTok
                                                     </button>
                                                 )}
                                             {canManage && (
@@ -877,7 +877,7 @@ export function AffiliateTrackingLinksSection({
                                                     {link.tiktok_share_link ? (
                                                         <p className="mt-1 flex items-center gap-1 truncate text-[10px] font-medium text-emerald-700">
                                                             <Sparkles className="h-3 w-3 shrink-0" />
-                                                            TikTok API Link:{" "}
+                                                            Link Resmi TikTok:{" "}
                                                             {
                                                                 link.tiktok_share_link
                                                             }
@@ -950,13 +950,13 @@ export function AffiliateTrackingLinksSection({
                                                                             link,
                                                                         )
                                                                     }
-                                                                    title="Coba buat link resmi lewat TikTok Tracking Link API"
+                                                                    title="Coba buat link resmi lewat TikTok Tracking Link"
                                                                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-navy hover:bg-indigo-100 disabled:opacity-50"
                                                                 >
                                                                     <RefreshCw
                                                                         className={`h-3 w-3 ${busyId === link.id ? "animate-spin" : ""}`}
                                                                     />
-                                                                    TikTok API
+                                                                    Link TikTok
                                                                 </button>
                                                             )}
                                                         {canManage && (

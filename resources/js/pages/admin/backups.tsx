@@ -10,6 +10,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useState } from "react";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
@@ -47,6 +48,8 @@ export default function AdminBackupsPage() {
     const [busy, setBusy] = useState<"database" | "sql" | "lengkap" | null>(
         null,
     );
+    const [deletingFile, setDeletingFile] = useState<string | null>(null);
+    const confirmDialog = useConfirmDialog();
     const latest = backups[0] ?? null;
 
     const create = (type: "database" | "sql" | "lengkap") => {
@@ -58,16 +61,26 @@ export default function AdminBackupsPage() {
         );
     };
 
-    const remove = (filename: string) => {
-        if (!window.confirm(`Hapus file ${filename}?`)) return;
+    const remove = async (filename: string) => {
+        if (deletingFile !== null) return;
+        const ok = await confirmDialog.ask({
+            title: "Hapus File Backup",
+            message: `File ${filename} akan dihapus permanen dari server. Pastikan Anda sudah mengunduh salinannya jika masih diperlukan.`,
+            confirmLabel: "Hapus File",
+            danger: true,
+        });
+        if (!ok) return;
         router.delete(`/admin/backups/${encodeURIComponent(filename)}`, {
             preserveScroll: true,
+            onStart: () => setDeletingFile(filename),
+            onFinish: () => setDeletingFile(null),
         });
     };
 
     return (
         <>
             <Head title="Backup Data" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4">
                 <PageHeader
@@ -233,6 +246,7 @@ export default function AdminBackupsPage() {
                                         </a>
                                         <button
                                             type="button"
+                                            disabled={deletingFile === b.filename}
                                             onClick={() => remove(b.filename)}
                                             className={btn.danger}
                                             aria-label={`Hapus ${b.filename}`}

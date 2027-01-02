@@ -34,6 +34,7 @@ import {
     markerLabel,
 } from "@/components/attendance/office-card";
 import { PetCard } from "@/components/attendance/pet-card";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { PetFaceIcon } from "@/components/attendance/pet-face-icon";
 import { CheckoutFixCard } from "@/components/attendance/security-cards";
 import { MyStoryCard } from "@/components/attendance/story-panel";
@@ -51,6 +52,7 @@ import {
 import { refreshAttendanceStatus } from "@/lib/attendance-live";
 import { attendanceDeviceId, fetchChallenge } from "@/lib/attendance-security";
 import { csrfHeaders } from "@/lib/instant-chat";
+import { safeLocalGet, safeLocalRemove, safeLocalSet } from "@/lib/safe-storage";
 import type { SharedProps } from "@/types";
 
 type Step =
@@ -277,6 +279,8 @@ export function MyPanel({
     const now = useServerClock(serverNow);
     const [step, setStep] = useState<Step>({ kind: "idle" });
     const [photoModal, setPhotoModal] = useState<string | null>(null);
+    const closePhotoModal = useCallback(() => setPhotoModal(null), []);
+    useModalBehavior(photoModal !== null, closePhotoModal);
     const [notice, setNotice] = useState<{
         tone: "good" | "bad" | "warn";
         text: string;
@@ -459,6 +463,8 @@ export function MyPanel({
         setStep({ kind: "sending", action });
         const body = new FormData();
         if (photo) body.append("photo", photo, `absen-${action}.jpg`);
+        // Akun yang sedang tampil, supaya server menolak bila sesi HP ini sudah milik akun lain.
+        if (auth.user?.id) body.append("as_user", String(auth.user.id));
         if (fix) {
             body.append("lat", String(fix.lat));
             body.append("lng", String(fix.lng));
@@ -487,6 +493,15 @@ export function MyPanel({
                 errors?: Record<string, string[]>;
                 reason?: string;
             };
+            if (!res.ok && data.reason === "akun_berganti") {
+                setNotice({
+                    tone: "bad",
+                    text: data.message ?? "Akun di HP ini sudah berganti.",
+                });
+                setStep({ kind: "idle" });
+                window.setTimeout(() => window.location.reload(), 2500);
+                return;
+            }
             if (!res.ok) {
                 const first = data.errors
                     ? Object.values(data.errors)[0]?.[0]
@@ -505,6 +520,11 @@ export function MyPanel({
                 tone: "good",
                 text: data.message ?? "Absen tersimpan.",
             });
+            try {
+                navigator.vibrate?.(25);
+            } catch {
+                // Abaikan bila perangkat tidak mendukung getar.
+            }
             setStep({ kind: "idle" });
             setJustDone(action);
             refreshAttendanceStatus();
@@ -895,7 +915,7 @@ export function MyPanel({
                                 <dt className="text-[13px] text-white/70">
                                     Lokasi
                                 </dt>
-                                <dd className="mt-0.5 truncate text-[14px] font-semibold text-white tabular-nums">
+                                <dd className="mt-0.5 break-words text-[14px] leading-snug font-semibold text-white tabular-nums">
                                     {locationStatusText}
                                 </dd>
                             </div>
@@ -1170,13 +1190,13 @@ export function MyPanel({
                     onClick={() => setPhotoModal(null)}
                 >
                     <div
-                        className="relative max-h-[90vh] max-w-2xl overflow-hidden rounded-[10px] bg-black"
+                        className="relative max-h-[90dvh] max-w-2xl overflow-hidden rounded-[10px] bg-black"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button
                             type="button"
                             onClick={() => setPhotoModal(null)}
-                            className="absolute top-2.5 right-2.5 rounded-full bg-black/65 p-1.5 text-white hover:bg-black/85"
+                            className="absolute top-2.5 right-2.5 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/85 sm:h-8 sm:w-8"
                             aria-label="Tutup foto"
                         >
                             <X className="h-4 w-4" />
@@ -1184,7 +1204,7 @@ export function MyPanel({
                         <img
                             src={photoModal}
                             alt="Foto bukti absen berstempel"
-                            className="max-h-[88vh] w-auto object-contain"
+                            className="max-h-[88dvh] w-auto object-contain"
                         />
                     </div>
                 </div>
@@ -1206,6 +1226,7 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
     const today = new Date().toLocaleDateString("en-CA", {
         timeZone: "Asia/Jakarta",
     });
+    const draftKey = "junso_attendance_req_draft";
     const form = useForm<{
         type: RequestTypeKey;
         start_date: string;
@@ -1216,9 +1237,18 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
         type: "excused",
         start_date: today,
         end_date: today,
-        reason: "",
+        reason: safeLocalGet(draftKey) ?? "",
         attachment: null,
     });
+
+    useEffect(() => {
+        const text = form.data.reason;
+        if (text.trim() === "") {
+            safeLocalRemove(draftKey);
+        } else {
+            safeLocalSet(draftKey, text);
+        }
+    }, [form.data.reason]);
 
     const statusText = {
         pending: "Menunggu",
@@ -1260,8 +1290,10 @@ function RequestCard({ requests }: { requests: RequestView[] }) {
                         form.post("/absensi/pengajuan", {
                             forceFormData: true,
                             preserveScroll: true,
-                            onSuccess: () =>
-                                form.reset("reason", "attachment"),
+                            onSuccess: () => {
+                                safeLocalRemove(draftKey);
+                                form.reset("reason", "attachment");
+                            },
                         });
                     }}
                 >

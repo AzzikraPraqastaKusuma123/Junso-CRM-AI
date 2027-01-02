@@ -40,7 +40,7 @@ class WebsiteAdminController extends Controller
         $data = null;
         $error = null;
         try {
-            $summary = $this->web->get('/summary');
+            $summary = \Illuminate\Support\Facades\Cache::remember('web-admin:summary', 20, fn () => $this->web->get('/summary'));
             $data = match ($tab) {
                 'pesanan' => $this->web->get('/orders', array_filter($filters)),
                 'produk' => $this->web->get('/products', array_filter(['q' => $filters['q'], 'page' => $filters['page']])),

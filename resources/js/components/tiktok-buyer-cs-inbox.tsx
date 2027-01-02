@@ -21,6 +21,7 @@ import {
     Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { formatDateTime, formatRupiah, statusBadgeClass } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
@@ -231,6 +232,10 @@ export function TikTokBuyerCsInbox({
         "none",
     );
     const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+    const closeMobileInfo = useCallback(() => setMobileInfoOpen(false), []);
+    const closeLightbox = useCallback(() => setLightboxUrl(null), []);
+    useModalBehavior(mobileInfoOpen, closeMobileInfo);
+    useModalBehavior(lightboxUrl !== null, closeLightbox);
 
     const [trackingOrderId, setTrackingOrderId] = useState<number | null>(null);
     const [trackingLoading, setTrackingLoading] = useState(false);
@@ -453,7 +458,7 @@ export function TikTokBuyerCsInbox({
                                     ? { ...prev, unread_count: 0 }
                                     : prev,
                             );
-                        });
+                        }).catch(() => undefined);
                     }
                 }
             } catch {
@@ -616,10 +621,26 @@ export function TikTokBuyerCsInbox({
                     items_summary: latestOrder?.items_summary ?? null,
                 }),
             });
-            const data = await res.json();
-            if (data.ok && data.reply) {
+            const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                reply?: string;
+                message?: string;
+            };
+            if (res.ok && data.ok && data.reply) {
                 setDraft(String(data.reply));
+            } else {
+                setNotice({
+                    tone: "error",
+                    text:
+                        data.message ||
+                        `Gagal membuat draf balasan AI (HTTP ${res.status}).`,
+                });
             }
+        } catch {
+            setNotice({
+                tone: "error",
+                text: "Tidak dapat terhubung ke server saat membuat draf AI.",
+            });
         } finally {
             setDraftingAi(false);
         }
@@ -639,7 +660,19 @@ export function TikTokBuyerCsInbox({
                 headers: { Accept: "application/json" },
                 credentials: "same-origin",
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as {
+                tracking?: TrackingEvent[];
+                message?: string;
+            };
+            if (!res.ok) {
+                setTrackingMessage(
+                    String(
+                        data.message ||
+                            `Gagal memuat pelacakan paket (HTTP ${res.status}).`,
+                    ),
+                );
+                return;
+            }
             setTrackingEvents(Array.isArray(data.tracking) ? data.tracking : []);
             setTrackingMessage(
                 String(
@@ -935,35 +968,29 @@ export function TikTokBuyerCsInbox({
                                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
                                 <div className="space-y-1.5 text-xs text-amber-950">
                                     <p className="text-sm font-semibold">
-                                        Izin API Customer Service (
-                                        <span className="font-mono">
-                                            seller.customer_service
-                                        </span>
-                                        ) Belum Aktif di Aplikasi TikTok Shop
+                                        Izin Layanan Pembeli (Customer Service)
+                                        Belum Aktif di TikTok Shop
                                     </p>
                                     <p className="leading-relaxed text-amber-900">
                                         Antarmuka chat pembeli, kirim foto,
                                         kartu produk, kartu pesanan, dan AI CS
-                                        sudah siap. Aktifkan scope Customer
-                                        Service sekali saja agar pesan pembeli
-                                        dari {shopName} langsung masuk ke sini:
+                                        sudah siap. Minta Administrator
+                                        mengaktifkan izin Customer Service untuk{" "}
+                                        {shopName} agar pesan pembeli langsung
+                                        masuk ke sini:
                                     </p>
                                     <ol className="list-decimal space-y-1 pl-4 text-amber-900">
                                         <li>
-                                            Buka{" "}
+                                            Administrator membuka{" "}
                                             <strong>
                                                 TikTok Shop Partner Center
                                             </strong>{" "}
-                                            → <strong>App &amp; Service</strong>{" "}
-                                            → <strong>Manage</strong> →{" "}
-                                            <strong>Manage API</strong>.
+                                            → <strong>App dan Service</strong> →{" "}
+                                            <strong>Manage</strong>.
                                         </li>
                                         <li>
-                                            Aktifkan atau ajukan scope{" "}
-                                            <strong className="font-mono">
-                                                Customer Service
-                                                (seller.customer_service)
-                                            </strong>{" "}
+                                            Aktifkan izin{" "}
+                                            <strong>Customer Service</strong>{" "}
                                             lalu klik <strong>Publish</strong>.
                                         </li>
                                         <li>
@@ -1888,14 +1915,23 @@ export function TikTokBuyerCsInbox({
 
             {/* Drawer Info Pesanan (Mobile/Tablet) */}
             {mobileInfoOpen && active && (
-                <div className="fixed inset-0 z-50 flex justify-end bg-black/40 lg:hidden">
-                    <div className="flex h-full w-full max-w-sm flex-col bg-surface shadow-xl">
+                <div
+                    className="fixed inset-0 z-50 flex justify-end bg-black/40 lg:hidden"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Pesanan ${active.buyer_name}`}
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) setMobileInfoOpen(false);
+                    }}
+                >
+                    <div className="pt-safe pb-safe flex h-full w-full max-w-sm flex-col bg-surface shadow-xl">
                         <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
                             <p className="text-sm font-semibold text-text-primary">
                                 Pesanan {active.buyer_name}
                             </p>
                             <button
                                 type="button"
+                                aria-label="Tutup panel pesanan"
                                 onClick={() => setMobileInfoOpen(false)}
                                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle text-text-secondary"
                             >
@@ -1913,12 +1949,16 @@ export function TikTokBuyerCsInbox({
             {lightboxUrl && (
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Pratinjau foto chat"
                     onClick={() => setLightboxUrl(null)}
                 >
                     <button
                         type="button"
+                        aria-label="Tutup pratinjau foto"
                         onClick={() => setLightboxUrl(null)}
-                        className="absolute top-4 right-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+                        className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
                     >
                         <X className="h-5 w-5" />
                     </button>

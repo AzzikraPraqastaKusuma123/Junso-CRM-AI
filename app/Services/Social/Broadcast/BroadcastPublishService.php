@@ -154,7 +154,26 @@ class BroadcastPublishService
 
     private function fail(SocialBroadcast $b, string $message): void
     {
-        $b->forceFill(['status' => SocialBroadcast::FAILED, 'last_error' => mb_substr($message, 0, 1000)])->save();
+        $short = mb_substr($message, 0, 1000);
+        $b->forceFill(['status' => SocialBroadcast::FAILED, 'last_error' => $short])->save();
+
+        \Illuminate\Support\Facades\Log::warning('Broadcast sosial gagal diposting', [
+            'broadcast_id' => $b->id,
+            'platform' => $b->platform,
+            'error' => $short,
+        ]);
+
+        try {
+            app(\App\Services\SystemAlertService::class)->report(
+                code: 'social.broadcast_failed',
+                title: 'Broadcast konten ke '.ucfirst((string) $b->platform).' gagal',
+                message: mb_substr($short, 0, 400),
+                severity: \App\Models\SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Jadwal AI untuk melihat penyebab dan klik Coba lagi setelah sambungan diperbaiki.',
+                actionUrl: '/agen/jadwal',
+            );
+        } catch (Throwable) {
+        }
     }
 
     /** Coba lagi postingan yang gagal, paling cepat 1 menit dari sekarang. */

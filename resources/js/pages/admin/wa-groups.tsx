@@ -12,7 +12,7 @@ import {
     Users,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { PageHeader, SectionCard, btn } from "@/components/ui";
+import { PageHeader, SectionCard, Tabs, btn } from "@/components/ui";
 import { WaGroupSetupCard, type WaSetup } from "@/components/wa-group-setup-card";
 import {
     WaGroupAnnouncementsCard,
@@ -85,6 +85,7 @@ type WaGroupsPageProps = SharedProps & {
         gateway_ready: boolean;
         token_set: boolean;
         webhook_set: boolean;
+        webhook_weak?: boolean;
         webhook_url: string;
         can_configure: boolean;
         cooldown_seconds: number;
@@ -158,6 +159,10 @@ export default function WaGroupsPage() {
             { preserveState: true, preserveScroll: true },
         );
 
+    const [activeTab, setActiveTab] = useState<"inbox" | "setup">(() =>
+        sessions.length === 0 && config.can_configure ? "setup" : "inbox",
+    );
+
     const setMode = (sid: number, mode: WaSession["mode"]) =>
         router.patch(
             `/admin/wa-groups/${sid}`,
@@ -182,29 +187,52 @@ export default function WaGroupsPage() {
                     description="Pantau konsultasi anggota di grup, atur bot per grup, dan balas langsung."
                 />
 
-                {setup && (
-                    <WaGroupSetupCard setup={setup} groups={approvedGroups ?? []} canConfigure={config.can_configure} />
-                )}
+                <Tabs
+                    label="Bagian Bot Grup WA"
+                    value={activeTab}
+                    onChange={setActiveTab}
+                    tabs={[
+                        {
+                            key: "inbox",
+                            label: "Percakapan Grup",
+                            count: needsAdmin.length > 0 ? needsAdmin.length : undefined,
+                        },
+                        {
+                            key: "setup",
+                            label: "Pengaturan dan Pengumuman Bot",
+                        },
+                    ]}
+                />
 
-                {config.can_configure ? (
-                    <ConfigCard config={config} />
-                ) : (
-                    <ConfigInfo config={config} />
-                )}
+                {activeTab === "setup" && (
+                    <div className="space-y-4 sm:space-y-6">
+                        {setup && (
+                            <WaGroupSetupCard setup={setup} groups={approvedGroups ?? []} canConfigure={config.can_configure} />
+                        )}
 
-                {summary && <WaGroupSummaryCard summary={summary} />}
+                        {config.can_configure ? (
+                            <ConfigCard config={config} />
+                        ) : (
+                            <ConfigInfo config={config} />
+                        )}
 
-                {access.can_manage && (
-                    <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
-                        <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
-                        <WaGroupCommandsCard commands={commands} />
+                        {summary && <WaGroupSummaryCard summary={summary} />}
+
+                        {access.can_manage && (
+                            <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
+                                <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
+                                <WaGroupCommandsCard commands={commands} />
+                            </div>
+                        )}
                     </div>
                 )}
 
-                <NeedsAdminCard items={needsAdmin} onOpen={openSession} />
+                {activeTab === "inbox" && (
+                    <div className="space-y-4 sm:space-y-6">
+                        <NeedsAdminCard items={needsAdmin} onOpen={openSession} />
 
-                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[320px_1fr] lg:gap-6">
-                    <SectionCard title="Grup" className="lg:max-h-[70vh] lg:overflow-y-auto">
+                        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[320px_1fr] lg:gap-6">
+                            <SectionCard title="Grup" className="lg:max-h-[70dvh] lg:overflow-y-auto">
                         {sessions.length === 0 ? (
                             <EmptyGroups />
                         ) : (
@@ -271,7 +299,9 @@ export default function WaGroupsPage() {
                             </p>
                         </SectionCard>
                     )}
-                </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </>
     );
@@ -505,6 +535,15 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                     Buat kunci acak
                 </button>
 
+                {config.webhook_weak && (
+                    <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Kunci pengaman yang tersimpan kurang dari 24 huruf
+                        sehingga mudah ditebak. Tekan Buat kunci acak, simpan,
+                        lalu ganti alamat webhook di Fonnte atau Wablas dengan
+                        alamat baru di bawah.
+                    </p>
+                )}
+
                 <WebhookUrlBox
                     template={config.webhook_url}
                     secret={form.data.wa_group_webhook_secret}
@@ -667,11 +706,21 @@ function Conversation({
     idleMinutes: number;
 }) {
     const form = useForm({ body: "" });
-    const endRef = useRef<HTMLDivElement | null>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
+    const prevSessionIdRef = useRef<number | null>(null);
+    const replyErr = Object.values(form.errors).filter(Boolean)[0];
 
     useEffect(() => {
-        endRef.current?.scrollIntoView({ block: "end" });
-    }, [messages.length]);
+        const el = listRef.current;
+        if (!el) return;
+        const switched = prevSessionIdRef.current !== session.id;
+        prevSessionIdRef.current = session.id;
+        const nearBottom =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        if (switched || nearBottom) {
+            el.scrollTop = el.scrollHeight;
+        }
+    }, [session.id, messages.length]);
 
     const send = (e: React.FormEvent) => {
         e.preventDefault();
@@ -745,7 +794,10 @@ function Conversation({
                 </p>
             )}
 
-            <div className="max-h-[48vh] space-y-2 overflow-y-auto rounded-lg border border-border-subtle bg-surface-muted/30 p-2.5">
+            <div
+                ref={listRef}
+                className="max-h-[48vh] space-y-2 overflow-y-auto rounded-lg border border-border-subtle bg-surface-muted/30 p-2.5"
+            >
                 {messages.length === 0 ? (
                     <p className="py-8 text-center text-xs text-text-muted">
                         Belum ada pesan di grup ini.
@@ -807,9 +859,16 @@ function Conversation({
                         </div>
                     ))
                 )}
-                <div ref={endRef} />
             </div>
 
+            {replyErr && (
+                <p
+                    role="alert"
+                    className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800"
+                >
+                    {replyErr}
+                </p>
+            )}
             <form onSubmit={send} className="mt-3 flex items-end gap-2">
                 <textarea
                     value={form.data.body}

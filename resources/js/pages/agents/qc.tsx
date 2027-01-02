@@ -1,4 +1,4 @@
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import { CameraScanButton } from "@/components/agents/camera-scan";
 import {
     AlertTriangle,
@@ -124,9 +124,12 @@ const VIEWS = [
 ];
 
 export default function QcAgent(props: Props) {
+    const { auth } = usePage<SharedProps>().props;
+    const isAdmin = auth.user?.role === "administrator";
     const { view, statusLabels, alerts, late, testReport, packages, complaints, canConfigure } = props;
     const [showForm, setShowForm] = useState(false);
     const [syncingReturns, setSyncingReturns] = useState(false);
+    const [qcActionBusy, setQcActionBusy] = useState<string | null>(null);
     const [returnSyncMsg, setReturnSyncMsg] = useState<string | null>(null);
     const lateIds = new Set([...late.packed, ...late.not_started]);
     const hasDummy = packages.some((p) => p.is_dummy) || testReport.length > 0;
@@ -137,6 +140,7 @@ export default function QcAgent(props: Props) {
         try {
             const res = await fetch("/tiktok-suite/returns/sync-qc", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
@@ -144,9 +148,13 @@ export default function QcAgent(props: Props) {
                 },
                 body: JSON.stringify({ days: 30 }),
             });
-            const data = await res.json();
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+            if (!res.ok) {
+                setReturnSyncMsg(data.message ?? `Gagal menarik retur TikTok (HTTP ${res.status}).`);
+                return;
+            }
             setReturnSyncMsg(data.message ?? "Sinkron retur TikTok selesai.");
-            if (res.ok && data.ok) {
+            if (data.ok) {
                 router.reload({ only: ["complaints"] });
             }
         } catch {
@@ -161,7 +169,7 @@ export default function QcAgent(props: Props) {
             <Head title="QC Pesanan dan Komplain" />
             <div className="space-y-5">
                 <PageHeader
-                    context="Operasional dan Affiliate"
+                    context="Agen AI SOP"
                     title="QC Pesanan dan Komplain"
                     description="Verifikasi QC paket sebelum serah terima kurir dan pemantauan komplain batch."
                     actions={
@@ -173,37 +181,66 @@ export default function QcAgent(props: Props) {
                                 type="button"
                                 className={btn.secondary}
                                 data-tour="qc-import"
-                                onClick={() => router.post("/agen/qc/import", {}, { preserveScroll: true })}
+                                disabled={qcActionBusy !== null}
+                                onClick={() =>
+                                    router.post(
+                                        "/agen/qc/import",
+                                        {},
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setQcActionBusy("import"),
+                                            onFinish: () => setQcActionBusy(null),
+                                        },
+                                    )
+                                }
                             >
-                                <RefreshCw /> Tarik pesanan TikTok
+                                <RefreshCw className={qcActionBusy === "import" ? "animate-spin" : ""} />{" "}
+                                {qcActionBusy === "import" ? "Menarik..." : "Tarik pesanan TikTok"}
                             </button>
                             <button
                                 type="button"
                                 className={btn.secondary}
-                                disabled={syncingReturns}
+                                disabled={syncingReturns || qcActionBusy !== null}
                                 onClick={() => void handleSyncTikTokReturns()}
                             >
                                 <RotateCcw className={syncingReturns ? "animate-spin" : ""} />{" "}
                                 {syncingReturns ? "Menarik Retur..." : "Tarik Retur TikTok"}
                             </button>
-                            <button
-                                type="button"
-                                className={btn.secondary}
-                                data-tour="qc-demo"
-                                onClick={() =>
-                                    confirm("Buat 10 paket uji TikTok Live dan 2 komplain uji? Data uji lama diganti. Peringatan uji ditandai DATA UJI.") &&
-                                    router.post("/agen/qc/demo")
-                                }
-                            >
-                                <FlaskConical /> Jalankan uji dummy
-                            </button>
-                            {hasDummy && (
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    className={btn.secondary}
+                                    data-tour="qc-demo"
+                                    disabled={qcActionBusy !== null}
+                                    onClick={() =>
+                                        confirm("Buat 10 paket uji TikTok Live dan 2 komplain uji? Data uji lama diganti. Peringatan uji ditandai DATA UJI.") &&
+                                        router.post(
+                                            "/agen/qc/demo",
+                                            {},
+                                            {
+                                                onStart: () => setQcActionBusy("demo"),
+                                                onFinish: () => setQcActionBusy(null),
+                                            },
+                                        )
+                                    }
+                                >
+                                    <FlaskConical /> {qcActionBusy === "demo" ? "Menyiapkan..." : "Jalankan uji dummy"}
+                                </button>
+                            )}
+                            {isAdmin && hasDummy && (
                                 <button
                                     type="button"
                                     className={btn.danger}
-                                    onClick={() => confirm("Hapus semua data uji?") && router.delete("/agen/qc/demo")}
+                                    disabled={qcActionBusy !== null}
+                                    onClick={() =>
+                                        confirm("Hapus semua data uji?") &&
+                                        router.delete("/agen/qc/demo", {
+                                            onStart: () => setQcActionBusy("delete-demo"),
+                                            onFinish: () => setQcActionBusy(null),
+                                        })
+                                    }
                                 >
-                                    Hapus data uji
+                                    {qcActionBusy === "delete-demo" ? "Menghapus..." : "Hapus data uji"}
                                 </button>
                             )}
                             <a className={btn.secondary} href="/agen/qc/report" data-tour="qc-report">
@@ -239,7 +276,7 @@ export default function QcAgent(props: Props) {
                                     <p className="flex flex-wrap items-center gap-2 font-semibold text-text-primary">
                                         <AlertTriangle className={`h-4 w-4 ${a.level === "kritis" ? "text-red-600" : "text-amber-600"}`} />
                                         {a.code}
-                                        {a.is_dummy && <span className="rounded bg-violet-100 px-1.5 text-[10.5px] text-violet-700">DATA UJI</span>}
+                                        {a.is_dummy && <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 text-[10.5px] font-medium text-navy">DATA UJI</span>}
                                     </p>
                                     <dl className="mt-1 grid gap-0.5 sm:grid-cols-[110px_1fr]">
                                         <dt className="text-text-muted">Alasan</dt>
@@ -330,10 +367,12 @@ export default function QcAgent(props: Props) {
                     )}
                 </SectionCard>
 
-                <ReturnInspectionPanel
-                    products={props.products}
-                    onMutated={() => router.reload({ only: ["complaints"] })}
-                />
+                {!isAdmin && (
+                    <ReturnInspectionPanel
+                        products={props.products}
+                        onMutated={() => router.reload({ only: ["complaints"] })}
+                    />
+                )}
 
                 <Complaints {...props} complaints={complaints} />
 
@@ -749,6 +788,25 @@ function Complaints({ complaints, categories, team, products }: Props) {
         reported_on: new Date().toISOString().slice(0, 10),
         pic_user_id: "",
     });
+    const [pendingFollowUp, setPendingFollowUp] = useState<{
+        id: number;
+        status: string;
+        note: string;
+    } | null>(null);
+    const [savingFollowUp, setSavingFollowUp] = useState(false);
+
+    const submitFollowUp = (id: number, status: string, followUp: string | null) => {
+        setSavingFollowUp(true);
+        router.patch(
+            `/agen/qc/complaints/${id}`,
+            { status, follow_up: followUp },
+            {
+                preserveScroll: true,
+                onSuccess: () => setPendingFollowUp(null),
+                onFinish: () => setSavingFollowUp(false),
+            },
+        );
+    };
 
     return (
         <SectionCard
@@ -845,7 +903,7 @@ function Complaints({ complaints, categories, team, products }: Props) {
                             <div className="min-w-0">
                                 <p className="font-medium">
                                     {c.product_name ?? c.sku} · batch {c.batch_code || "-"}{" "}
-                                    {c.is_dummy && <span className="rounded bg-violet-100 px-1.5 text-[10.5px] text-violet-700">DATA UJI</span>}
+                                    {c.is_dummy && <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 text-[10.5px] font-medium text-navy">DATA UJI</span>}
                                 </p>
                                 <p className="text-text-muted">
                                     {c.reported_on} · {c.channel} · {c.category.replace("_", " ")} · PIC {c.pic ?? "-"}
@@ -853,18 +911,71 @@ function Complaints({ complaints, categories, team, products }: Props) {
                                 <p>{c.description}</p>
                                 {c.follow_up && <p className="text-emerald-800">Tindak lanjut: {c.follow_up}</p>}
                             </div>
-                            <select
-                                className={`${field} w-auto`}
-                                value={c.status}
-                                onChange={(e) => {
-                                    const follow = e.target.value === "baru" ? c.follow_up : prompt("Tindak lanjut yang dilakukan", c.follow_up ?? "") ?? c.follow_up;
-                                    router.patch(`/agen/qc/complaints/${c.id}`, { status: e.target.value, follow_up: follow }, { preserveScroll: true });
-                                }}
-                            >
-                                <option value="baru">Baru</option>
-                                <option value="ditangani">Ditangani</option>
-                                <option value="selesai">Selesai</option>
-                            </select>
+                            <div className="flex flex-col items-end gap-1.5">
+                                <select
+                                    className={`${field} w-auto`}
+                                    value={pendingFollowUp?.id === c.id ? pendingFollowUp.status : c.status}
+                                    disabled={savingFollowUp}
+                                    onChange={(e) => {
+                                        const nextStatus = e.target.value;
+                                        if (nextStatus === "baru") {
+                                            submitFollowUp(c.id, nextStatus, c.follow_up);
+                                            return;
+                                        }
+                                        setPendingFollowUp({
+                                            id: c.id,
+                                            status: nextStatus,
+                                            note: c.follow_up ?? "",
+                                        });
+                                    }}
+                                >
+                                    <option value="baru">Baru</option>
+                                    <option value="ditangani">Ditangani</option>
+                                    <option value="selesai">Selesai</option>
+                                </select>
+                            </div>
+                            {pendingFollowUp?.id === c.id && (
+                                <form
+                                    className="mt-2 flex w-full flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface-muted/60 p-2.5"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        submitFollowUp(
+                                            c.id,
+                                            pendingFollowUp.status,
+                                            pendingFollowUp.note.trim() || c.follow_up,
+                                        );
+                                    }}
+                                >
+                                    <input
+                                        type="text"
+                                        value={pendingFollowUp.note}
+                                        onChange={(e) =>
+                                            setPendingFollowUp((prev) =>
+                                                prev ? { ...prev, note: e.target.value } : null,
+                                            )
+                                        }
+                                        placeholder="Catat tindak lanjut yang dilakukan..."
+                                        aria-label="Tindak lanjut komplain"
+                                        className={`${field} min-w-[180px] flex-1`}
+                                        autoFocus
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={savingFollowUp}
+                                        className={btn.primary}
+                                    >
+                                        {savingFollowUp ? "Menyimpan..." : "Simpan status"}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={savingFollowUp}
+                                        onClick={() => setPendingFollowUp(null)}
+                                        className={btn.ghost}
+                                    >
+                                        Batal
+                                    </button>
+                                </form>
+                            )}
                         </li>
                     ))}
                 </ul>

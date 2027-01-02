@@ -29,6 +29,191 @@ export type Release = {
 
 export const RELEASES: Release[] = [
     {
+        version: "2027.01.02",
+        date: "2 Januari 2027",
+        title: "Kalender absensi dengan foto masuk dan pulang",
+        summary:
+            "Riwayat absen setiap tanggal kini bisa dibuka lengkap dengan dua foto, halaman lebih cepat terbuka, dan status sambungan TikTok lebih jujur.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Riwayat absen per tanggal di kalender",
+                body: "Di Absen Saya, ketuk tanggal mana pun untuk melihat jam dan foto masuk serta foto pulang hari itu. Tombol panah membuka bulan sebelumnya. Titik kecil di tanggal menunjukkan jumlah foto, dan foto pulang yang perlu dicek Owner diberi bingkai kuning.",
+                roles: ["karyawan", "owner"],
+                href: "/absensi",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Nama jalur Jadwal Live lebih rapi",
+                body: "Jalur di Jadwal Live kini cukup ditulis TikTok dan Shopee.",
+                href: "/live?tab=schedule",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Menu Agen AI SOP lebih mudah dipakai di HP",
+                body: "Menu Marketplace, Operasional, QC, Konten dan Jadwal kini berupa tab yang bisa digeser, dan tab yang aktif selalu terlihat.",
+                href: "/agen/qc",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Status TikTok Konten tidak lagi menyesatkan",
+                body: "Bila TikTok menolak Client Key atau Client Secret, kartu koneksi menampilkan Kunci Ditolak dengan langkah perbaikannya, dan sinkron otomatis berhenti mencoba sampai kunci diperbaiki.",
+                roles: ["administrator"],
+                href: "/settings",
+            },
+        ],
+    },
+    {
+        version: "2027.01.01.2",
+        date: "1 Januari 2027",
+        title: "CRM lebih tahan gangguan untuk skala perusahaan",
+        summary:
+            "Posting tidak lagi gagal beruntun saat Meta bermasalah, sinkron pesanan jauh lebih ringan, dan CRM salinan di laptop tidak bisa lagi mengganggu akun resmi perusahaan.",
+        items: [
+            {
+                tag: "Lebih baik",
+                title: "Posting ditahan saat sambungan bermasalah",
+                body: "Bila Meta atau Threads sedang menolak sambungan, posting yang tiba jamnya ditahan dengan keterangan Ditahan sampai sambungan pulih, lalu diposting otomatis begitu sambungan sehat lagi. Posting yang tertahan lebih dari 6 jam tidak diposting supaya tidak tayang basi, dan bisa dijadwalkan ulang.",
+                href: "/agen/upload",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Sinkron pesanan lebih ringan",
+                body: "Pesanan TikTok Shop dan website junso.id kini ditarik penuh sekali sehari, selebihnya tiap 5 menit hanya pesanan yang berubah. Server lebih ringan dan tidak mudah terkena batas panggilan saat pesanan makin banyak.",
+                roles: ["administrator", "owner"],
+            },
+            {
+                tag: "Perbaikan",
+                title: "CRM lokal tidak menyentuh akun perusahaan",
+                body: "CRM yang dijalankan di laptop tidak lagi memperbarui token, memposting, mengirim WhatsApp, atau mengubah stok toko memakai akun resmi. Semua itu hanya dilakukan oleh crm.junso.id.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Lebih baik",
+                title: "Tugas harian yang terlewat disusulkan",
+                body: "Bila Cron Job sempat mati, backup database, ringkasan harian, dan tugas harian lain dijalankan otomatis begitu cron hidup lagi. Beranda Administrator memberi peringatan besar bila cron tidak berjalan setiap menit, lengkap dengan daftar tugas yang tertinggal.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Perbaikan",
+                title: "Status platform di Setelan API lebih jujur",
+                body: "Kartu Panduan Hubungkan Platform kini menandai Bermasalah bila token tersimpan tetapi ditolak platform atau sinkronnya terus gagal, bukan lagi Aktif.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Lebih baik",
+                title: "Status Content Planner lebih mudah dipahami",
+                body: "Status kini tertulis Rencana, Dijadwalkan posting, Sudah tayang, Butuh revisi, dan Sudah direvisi. Rencana yang tanggal tayangnya sudah lewat diberi tanda merah Terlewat, dan pembuatnya diingatkan sekali sehari.",
+                href: "/tasks?mode=content",
+            },
+            {
+                tag: "Baru",
+                title: "Pengingat untuk pekerjaan yang macet",
+                body: "CRM mengingatkan sekali sehari bila laporan NOT belum disetujui lebih dari 2 hari, pendaftar affiliate belum diproses lebih dari 3 hari, keluhan QC terbuka lebih dari 7 hari, atau sinkron toko berjalan tetapi tidak ada pesanan baru selama 14 hari. Owner juga diingatkan seminggu sekali bila masih ada SKU tanpa HPP.",
+            },
+            {
+                tag: "Lebih baik",
+                title: "CRM berhenti memanggil Meta saat diblokir",
+                body: "Bila Meta memblokir aplikasi atau batas panggilan hampir habis, semua panggilan otomatis ke Meta dan Threads dijeda sementara supaya blokir tidak diperparah. Tombol Cek izin dan Sambungkan Ulang tetap bisa dipakai, dan jeda langsung hilang begitu Meta menjawab normal.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Perbaikan",
+                title: "Pengaman celah keamanan diperketat",
+                body: "Klaim poin Skin Club kini memakai satu pesan gagal yang sama dan mengunci nomor pesanan 1 jam setelah 5 kali salah. Kunci pengaman webhook grup WA wajib minimal 24 huruf, tekan Buat kunci acak bila kunci lama lebih pendek. Pesan TikTok yang lama atau kembar ditolak, Analisis Link tidak bisa dialihkan ke alamat jaringan dalam, dan paket pendukung CRM diperbarui ke versi yang sudah menambal celah umum.",
+                roles: ["administrator"],
+            },
+            {
+                tag: "Baru",
+                title: "Aplikasi HP memperbarui dirinya sendiri",
+                body: "Mulai aplikasi CRM Junso versi 1.3.9, versi baru diunduh diam-diam lalu dipasang sendiri saat aplikasi tidak dipakai, tanpa perlu diketuk, di HP Android 12 ke atas yang sudah mengizinkan pemasangan. HP yang lebih lama cukup mengetuk notifikasi sekali karena file sudah siap. Pemasangan ditunda selama lokasi kerja Absensi sedang dibagikan. Versi 1.3.9 sendiri perlu dipasang sekali dengan cara lama.",
+            },
+            {
+                tag: "Baru",
+                title: "Absen pulang wajib foto, jam berapa pun",
+                body: "Pulang cepat, tepat waktu, atau lembur tetap harus selfie dengan tulisan kantor atau spanduk Lion Parcel Permata Kota di belakang. Foto pulang ikut dicek AI, tetapi absen pulang tidak pernah ditolak; foto yang tidak sesuai ditandai kuning di Story dan Owner diberi tahu. Karyawan diingatkan saat jam pulangnya sendiri tiba, lalu Owner dikabari bila pulang lewat 15 menit atau belum absen pulang 1 jam setelah jam pulang.",
+                href: "/absensi",
+            },
+            {
+                tag: "Baru",
+                title: "Analisis AI untuk Jadwal Konten",
+                body: "Link postingan di Jadwal Konten NOT kini terisi sendiri dari Upload Konten atau dari konten yang tayang di hari yang sama. Buka detail jadwal lalu tekan Analisis konten ini: AI menilai hasilnya dibanding rencana hook, pesan, dan ajakan, memberi saran, jam tayang terbaik dari data Junso, dan ide konten berikutnya yang bisa dijadikan jadwal baru dengan sekali tekan. Konten juga dianalisis otomatis 24 jam setelah tayang, dan skor AI tampil di kartu jadwal.",
+                href: "/tasks?mode=content",
+            },
+            {
+                tag: "Lebih baik",
+                title: "NOT terbuka lebih cepat di HP",
+                body: "Tab Jadwal Host Live, Jadwal Konten, dan Upload Konten kini dimuat hanya saat dibuka, sehingga halaman NOT yang dimuat pertama kali jauh lebih ringan.",
+            },
+            {
+                tag: "Baru",
+                title: "Izin lihat absensi tim dan semua Riwayat Aktivitas",
+                body: "Administrator bisa mencentang izin Lihat absensi tim atau Lihat semua Riwayat Aktivitas untuk karyawan tertentu di halaman Pengguna. Izin ini hanya untuk melihat; menyetujui absen dan pengajuan tetap khusus peninjau dan Owner.",
+                roles: ["administrator", "owner"],
+            },
+            {
+                tag: "Perbaikan",
+                title: "Absen tetap di akun yang benar saat ganti akun",
+                body: "Keluar lalu masuk akun lain di HP yang sama tidak lagi membuat absen terlihat hilang atau tercatat di akun yang salah. Bila akun di HP sempat berganti, absen ditolak dengan pesan jelas dan halaman dimuat ulang. Tombol Kembali tidak menampilkan halaman akun sebelumnya, dan halaman Absensi membaca ulang data terbaru setiap kali dibuka lagi. Aplikasi HP 1.4.0 menghentikan pelacak lokasi saat keluar akun.",
+                href: "/absensi",
+            },
+        ],
+    },
+    {
+        version: "2027.01.01",
+        date: "1 Januari 2027",
+        title: "Sambungan posting otomatis lebih jujur",
+        summary:
+            "CRM sekarang langsung memberi tahu bila Meta, Instagram, atau Threads menolak sambungan, termasuk bila Meta memblokir aplikasinya, dan memberi tahu Administrator bila Cron Job sempat berhenti.",
+        items: [
+            {
+                tag: "Perbaikan",
+                title: "Tanda Perlu sambung ulang",
+                body: "Bila Meta atau Threads menolak posting atau cek otomatis, pilihan akun di Upload Konten menampilkan Perlu sambung ulang, bukan Tersambung. Tanda ini hilang sendiri begitu cek berikutnya berhasil.",
+            },
+            {
+                tag: "Lebih baik",
+                title: "Cek izin mengenali blokir aplikasi Meta",
+                body: "Cek izin Meta menanyakan status aplikasi Meta dan izin per Halaman. Bila Meta memblokir aplikasinya, CRM menjelaskan cara membukanya di developers.facebook.com. Setelah login Meta atau Threads, sambungan juga langsung diuji.",
+                roles: ["administrator"],
+                href: "/settings",
+            },
+            {
+                tag: "Baru",
+                title: "Alarm Cron Job berhenti",
+                body: "Bila tugas otomatis sempat tidak berjalan lebih dari 15 menit, Administrator mendapat alarm berisi rentang jamnya dan cara memperbaiki Cron Job di hPanel.",
+                roles: ["administrator"],
+                href: "/admin/run-logs",
+            },
+        ],
+    },
+    {
+        version: "2026.12.31",
+        date: "31 Desember 2026",
+        title: "Posting otomatis lebih mudah diperbaiki",
+        summary:
+            "Posting yang gagal sekarang langsung menampilkan langkah perbaikannya, dan Administrator bisa mengecek izin Meta serta Threads dari menu pengaturan.",
+        items: [
+            {
+                tag: "Baru",
+                title: "Tombol Cek izin Meta dan Threads",
+                body: "Di Setelan API, kartu Meta dan Threads punya tombol Cek izin. CRM menanyakan langsung ke Meta izin apa yang sudah diberikan, apakah Halaman Junso ikut dicentang saat login, dan apakah akun Threads boleh memposting. Hanya membaca, tidak memposting apa pun.",
+                roles: ["administrator"],
+                href: "/settings",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Pesan gagal posting disertai solusi",
+                body: "Bila Meta atau Threads menolak posting, kartu di Kelola konten menuliskan penyebabnya dan langkah perbaikannya. Cek otomatis tiap jam juga membaca Halaman Facebook itu sendiri, jadi izin Halaman yang hilang ketahuan sebelum jam posting.",
+            },
+            {
+                tag: "Perbaikan",
+                title: "Jam tayang dan tampilan Upload Konten",
+                body: "Jam dari isian tersimpan yang sudah lewat otomatis diganti satu jam dari sekarang. Angka batas posting harian hanya muncul saat sisanya tinggal sedikit, karena posting tetap gratis. Tinggi halaman di komputer tetap penuh setelah zoom browser diubah.",
+            },
+        ],
+    },
+    {
         version: "2026.12.30",
         date: "30 Desember 2026",
         title: "Asisten Junso lebih pintar soal marketing",
@@ -63,7 +248,7 @@ export const RELEASES: Release[] = [
             {
                 tag: "Baru",
                 title: "Tab Analisis Link",
-                body: "Semua akun bisa memakainya. Buka AI Marketing lalu pilih tab Analisis Link. Tempel sampai 5 link sekaligus. Konten Junso dibandingkan dengan rata-rata akun selama 90 hari. AI menonton video penuh untuk YouTube publik, konten Instagram dan Facebook milik Junso, dan rekaman layar yang dipasang. Konten TikTok dan Shopee Junso dibaca dari sampul, caption, dan angka. Konten akun lain juga bisa dianalisis: TikTok dibaca dari halaman publik lengkap dengan angka, komentar, dan video penuh. Instagram akun bisnis atau kreator dibaca lewat akun Instagram Junso. YouTube memakai kunci YouTube Data API di Setelan API untuk angka dan komentar. Facebook, Threads, dan Shopee dibaca dari sampul dan caption. Bila halaman tidak terbaca, AI meminta rekaman layar.",
+                body: "Semua akun bisa memakainya. Buka AI Marketing lalu pilih tab Analisis Link. Tempel sampai 5 link sekaligus. Konten Junso dibandingkan dengan rata-rata akun selama 90 hari. AI menonton video penuh untuk YouTube publik, konten Instagram dan Facebook milik Junso, dan rekaman layar yang dipasang. Konten TikTok dan Shopee Junso dibaca dari sampul, caption, dan angka. Konten akun lain juga bisa dianalisis: TikTok dibaca dari halaman publik lengkap dengan angka, komentar, dan video penuh. Instagram akun bisnis atau kreator dibaca lewat akun Instagram Junso. YouTube terhubung langsung untuk membaca angka dan komentar bila sudah diaktifkan Administrator. Facebook, Threads, dan Shopee dibaca dari sampul dan caption. Bila halaman tidak terbaca, AI meminta rekaman layar.",
                 href: "/ai-marketing?tab=link",
             },
             {

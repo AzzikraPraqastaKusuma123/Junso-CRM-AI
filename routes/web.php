@@ -27,6 +27,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BoothEventController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\ContentPlannerAnalysisController;
 use App\Http\Controllers\ContentPlannerController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DailyTaskController;
@@ -245,6 +246,11 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             return response()->json(['ok' => true, 'triggered' => false]);
         }
 
+        // CRM lokal memakai salinan token hosting: jangan perbarui token dari sini.
+        if (\App\Support\PlatformCallGuard::active()) {
+            return response()->json(['ok' => true, 'triggered' => false, 'reason' => 'local_guard']);
+        }
+
         $heartbeat = \App\Models\CrmSetting::get('scheduler_last_heartbeat_at');
         if ($heartbeat) {
             try {
@@ -255,17 +261,15 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             }
         }
 
-        if (! Cache::add('crm:auto_bg_sync_lock', true, 90)) {
+        if (! Cache::add('crm:auto_bg_sync_lock', true, 300)) {
             return response()->json(['ok' => true, 'triggered' => false]);
         }
 
+        // Jalankan hanya penyegaran token ringan agar worker web Hostinger tidak habis oleh sinkron berat.
         dispatch(function (): void {
             try {
                 \App\Models\CrmSetting::set('browser_last_refresh_at', now()->toIso8601String());
                 Artisan::call('crm:refresh-marketplace-tokens');
-                Artisan::call('crm:sync-all');
-                Artisan::call('crm:sync-tiktok-content');
-                Artisan::call('crm:sync-shopee-media');
             } catch (\Throwable) {
                 // Jangan ganggu sesi browser bila salah satu API eksternal sedang timeout.
             }
@@ -483,7 +487,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/affiliates/tiktok-platform/sample-applications/{applicationId}/fulfillments', [TikTokAffiliatePlatformController::class, 'sampleFulfillments'])
             ->name('affiliates.tiktok-platform.samples.fulfillments');
         Route::post('/affiliates/tiktok-platform/sample-applications/{applicationId}/review', [TikTokAffiliatePlatformController::class, 'reviewSampleApplication'])
-            ->middleware('throttle:30,1')
+            ->middleware(['role:owner,karyawan', 'permission:orders.manage,owner', 'throttle:30,1'])
             ->name('affiliates.tiktok-platform.samples.review');
         Route::get('/affiliates/tiktok-platform/creators/discover', [TikTokAffiliatePlatformController::class, 'discoverCreators'])
             ->middleware('throttle:30,1')
@@ -600,17 +604,23 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::get('/shopee/conversations', [OmnichannelCsController::class, 'shopeeConversations'])->name('shopee.conversations');
             Route::get('/shopee/conversations/{conversationId}/messages', [OmnichannelCsController::class, 'shopeeMessages'])->name('shopee.messages');
             Route::post('/shopee/reply', [OmnichannelCsController::class, 'shopeeReply'])->middleware('throttle:30,1')->name('shopee.reply');
-            Route::get('/whatsapp/queue', [OmnichannelCsController::class, 'waQueue'])->name('whatsapp.queue');
-            Route::post('/whatsapp/send', [OmnichannelCsController::class, 'waSend'])->middleware('throttle:30,1')->name('whatsapp.send');
+            Route::get('/whatsapp/queue', [OmnichannelCsController::class, 'waQueue'])
+                ->middleware('role:owner,karyawan')
+                ->name('whatsapp.queue');
+            Route::post('/whatsapp/send', [OmnichannelCsController::class, 'waSend'])
+                ->middleware(['role:owner,karyawan', 'permission:orders.manage,owner', 'throttle:30,1'])
+                ->name('whatsapp.send');
             Route::post('/ai-reply', [OmnichannelCsController::class, 'aiReply'])->middleware('throttle:20,1')->name('ai-reply');
         });
 
         // Retur Fisik Gudang (Inspeksi Restock vs Write-Off HPP) dan Sinkron Retur Shopee ke QC.
-        Route::prefix('/qc/returns')->name('qc.returns.')->group(function (): void {
+        Route::prefix('/qc/returns')->name('qc.returns.')->middleware('role:owner,karyawan')->group(function (): void {
             Route::get('/', [ReturnInspectionController::class, 'index'])->name('index');
-            Route::post('/sync-shopee', [ReturnInspectionController::class, 'syncShopee'])->middleware('throttle:15,1')->name('sync-shopee');
-            Route::post('/', [ReturnInspectionController::class, 'store'])->middleware('throttle:30,1')->name('store');
-            Route::post('/{inspection}/decide', [ReturnInspectionController::class, 'decide'])->middleware('throttle:30,1')->name('decide');
+            Route::middleware('permission:warehouse.manage,owner')->group(function (): void {
+                Route::post('/sync-shopee', [ReturnInspectionController::class, 'syncShopee'])->middleware('throttle:15,1')->name('sync-shopee');
+                Route::post('/', [ReturnInspectionController::class, 'store'])->middleware('throttle:30,1')->name('store');
+                Route::post('/{inspection}/decide', [ReturnInspectionController::class, 'decide'])->middleware('throttle:30,1')->name('decide');
+            });
         });
 
         // Shopee Store Suite (Editor Produk + AI, Analisis Performa Produk + Diagnosis AI, dan Shopee Affiliate AMS).
@@ -778,6 +788,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         // Jadwal Konten & Content Planner di NOT: semua bisa melihat, ubah hanya Owner atau orang yang diberi izin Buat jadwal konten.
         Route::get('/tasks/content-planner/export', [ContentPlannerController::class, 'export'])->name('tasks.content-planner.export');
+        // Analisis AI konten yang tayang: hasil dibaca semua staf NOT, menjalankan dicek di controller.
+        Route::get('/tasks/content-planner/items/{contentPlannerItem}/analisis', [ContentPlannerAnalysisController::class, 'show'])->name('tasks.content-planner.analysis.show');
+        Route::middleware('throttle:20,1')->group(function (): void {
+            Route::post('/tasks/content-planner/items/{contentPlannerItem}/analisis', [ContentPlannerAnalysisController::class, 'store'])->name('tasks.content-planner.analysis.store');
+            Route::post('/tasks/content-planner/items/{contentPlannerItem}/analisis/proses', [ContentPlannerAnalysisController::class, 'process'])->name('tasks.content-planner.analysis.process');
+            Route::post('/tasks/content-planner/items/{contentPlannerItem}/jadwal-baru', [ContentPlannerAnalysisController::class, 'newPlan'])->name('tasks.content-planner.analysis.new-plan');
+        });
         Route::middleware(['permission:content_planner.manage,owner', 'throttle:60,1'])->prefix('/tasks/content-planner')->name('tasks.content-planner.')->group(function (): void {
             Route::post('/items', [ContentPlannerController::class, 'store'])->name('items.store');
             Route::put('/items/{contentPlannerItem}', [ContentPlannerController::class, 'update'])->name('items.update');

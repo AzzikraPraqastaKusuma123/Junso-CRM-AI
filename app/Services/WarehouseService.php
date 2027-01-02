@@ -138,11 +138,25 @@ class WarehouseService
         $moved = [];
 
         DB::transaction(function () use ($from, $to, $items, $reference, $label, &$moved): void {
-            $reserved = $this->eventReserved($from);
+            // Kunci semua SKU secara terurut menaik agar bebas deadlock, baru hitung reservasi acara.
+            $indexed = [];
             foreach ($items as $i => $item) {
+                $indexed[] = ['idx' => $i, 'master_sku_id' => (int) $item['master_sku_id'], 'qty' => (int) $item['qty']];
+            }
+            usort($indexed, static fn (array $a, array $b): int => $a['master_sku_id'] <=> $b['master_sku_id']);
+            $lockedSkus = MasterSku::query()
+                ->whereIn('id', array_unique(array_column($indexed, 'master_sku_id')))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $reserved = $this->eventReserved($from);
+            foreach ($indexed as $item) {
+                $i = $item['idx'];
                 /** @var MasterSku $sku */
-                $sku = MasterSku::query()->whereKey($item['master_sku_id'])->lockForUpdate()->firstOrFail();
-                $qty = (int) $item['qty'];
+                $sku = $lockedSkus->get($item['master_sku_id']) ?? MasterSku::query()->whereKey($item['master_sku_id'])->lockForUpdate()->firstOrFail();
+                $qty = $item['qty'];
                 $held = $reserved[$sku->id] ?? 0;
                 $available = max(0, $from->qtyFor($sku) - $held);
 
@@ -258,7 +272,7 @@ class WarehouseService
         $movements = InventoryMovement::query()
             ->whereNotNull('warehouse_id')
             ->when($warehouseId !== null && $warehouseId > 0, fn ($q) => $q->where('warehouse_id', $warehouseId))
-            ->where('created_at', '<=', $end)
+            ->where('created_at', '<=', $end->copy()->utc())
             ->orderBy('created_at')
             ->orderBy('id')
             ->get(['master_sku_id', 'delta', 'source', 'created_at']);

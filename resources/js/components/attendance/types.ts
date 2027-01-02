@@ -53,8 +53,10 @@ export type RecordView = {
         at: string;
     } | null;
     failed_attempts: number;
-    device_state?: "ok" | "first" | "new" | "missing" | null;
+    device_state?: "ok" | "first" | "new" | "missing" | "shared" | null;
     device_label?: string | null;
+    /** Nama akun lain yang memakai HP yang sama, hanya untuk peninjau. */
+    device_shared_with?: string[];
     has_device?: boolean;
     face_same?: boolean | null;
     challenge?: string | null;
@@ -261,6 +263,7 @@ export type RecapDay = {
     check_out: string | null;
     photo_in: string | null;
     photo_out: string | null;
+    out_flag?: boolean;
     work_minutes: number | null;
     state: string;
     label: string;
@@ -474,6 +477,8 @@ export type TeamData = {
     ai_ready: boolean;
     weights: Record<string, number>;
     can_decide: boolean;
+    /** False untuk pemegang izin Lihat absensi tim: hanya melihat, tanpa antrean review. */
+    can_review?: boolean;
     late_alert_minutes: number;
     late_warning_limit: number;
     live_tracking: boolean;
@@ -505,6 +510,7 @@ export type ControlSettings = {
     evidence_min_score: 60 | 100;
     require_face: boolean;
     checkout_photo: boolean;
+    checkout_ai?: boolean;
     notify_enabled: boolean;
     reminder_in: string;
     recap_time: string;
@@ -577,6 +583,7 @@ export type PageProps = {
     serverNow: string;
     access: {
         review: boolean;
+        team?: boolean;
         manage: boolean;
         subject: boolean;
         admin: boolean;

@@ -1446,7 +1446,7 @@ export function AffiliateOrdersTab({
                     </p>
                     <p className="mt-0.5 text-[11px] text-text-muted">
                         Klik &quot;Sinkron Pesanan&quot; untuk menarik pesanan
-                        terbaru 30 hari terakhir dari TikTok Shop API.
+                        terbaru 30 hari terakhir dari TikTok Shop.
                     </p>
                 </div>
             ) : (

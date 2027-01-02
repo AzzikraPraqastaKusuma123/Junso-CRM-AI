@@ -408,6 +408,7 @@ function DeliveryCard({
                                     jobId={job.id}
                                     index={i}
                                     state={job.produksi?.[String(i)]}
+                                    canOpenNot={canOpenNot}
                                 />
                             ) : null}
                         </li>
@@ -443,10 +444,12 @@ function ProductionActions({
     jobId,
     index,
     state,
+    canOpenNot = true,
 }: {
     jobId: number;
     index: number;
     state?: ProductionState;
+    canOpenNot?: boolean;
 }) {
     return (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -465,12 +468,18 @@ function ProductionActions({
                 </span>
             ) : null}
             {state?.status === "dikirim" ? (
-                <Link
-                    href="/tasks?mode=upload"
-                    className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:underline"
-                >
-                    Video jadi, menunggu persetujuan di Upload Konten
-                </Link>
+                canOpenNot ? (
+                    <Link
+                        href="/tasks?mode=upload"
+                        className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:underline"
+                    >
+                        Video jadi, menunggu persetujuan di Upload Konten
+                    </Link>
+                ) : (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                        Video jadi, menunggu persetujuan di Upload Konten
+                    </span>
+                )
             ) : null}
         </div>
     );
@@ -1014,7 +1023,7 @@ export default function AiMarketingShow() {
                     </SectionCard>
 
                     {hasAside ? (
-                        <aside className="space-y-3.5 @5xl:sticky @5xl:top-4">
+                        <aside className="space-y-3.5 @5xl:sticky @5xl:top-[4.75rem]">
                             {showReview ? <ReviewCard job={job} /> : null}
                             {showDelivery ? (
                                 <DeliveryCard

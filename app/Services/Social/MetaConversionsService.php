@@ -284,7 +284,7 @@ class MetaConversionsService
 
         try {
             $url = $this->meta->graphUrl($pixelId.'/events').'?'.http_build_query(['access_token' => $token]);
-            $json = $this->meta->json(Http::timeout(15)->acceptJson()->post($url, $payload));
+            $json = $this->meta->json(Http::timeout(15)->acceptJson()->post($url, $payload), false);
             $received = (int) ($json['events_received'] ?? count($events));
 
             $this->logCapi($channelId, $externalId, 'success', "{$successMsg} (diterima: {$received}).");

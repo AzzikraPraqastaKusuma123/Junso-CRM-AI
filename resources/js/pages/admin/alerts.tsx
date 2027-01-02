@@ -8,7 +8,8 @@ import {
     ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
-import { PageHeader, SectionCard, btn } from "@/components/ui";
+import { useConfirmDialog } from "@/components/confirm-dialog";
+import { PageHeader, Pagination, SectionCard, btn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { Paginated, SharedProps, SystemAlertItem } from "@/types";
 
@@ -32,6 +33,7 @@ export default function AdminAlertsPage() {
     const { alerts, stats, channels, filters } =
         usePage<AdminAlertsPageProps>().props;
     const [busyKey, setBusyKey] = useState<string | null>(null);
+    const confirmDialog = useConfirmDialog();
 
     const navigate = (next: Partial<AdminAlertsPageProps["filters"]>) => {
         router.get(
@@ -56,6 +58,7 @@ export default function AdminAlertsPage() {
     return (
         <>
             <Head title="Alert Sistem dan Kesehatan API" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4 sm:space-y-6">
                 <PageHeader
@@ -89,12 +92,18 @@ export default function AdminAlertsPage() {
                                 <button
                                     type="button"
                                     disabled={busyKey !== null}
-                                    onClick={() =>
+                                    onClick={async () => {
+                                        const ok = await confirmDialog.ask({
+                                            title: "Tandai Semua Alert Selesai",
+                                            message: `Semua ${stats.open} alert aktif akan ditandai selesai. Insiden baru tetap muncul otomatis jika masalah terjadi lagi.`,
+                                            confirmLabel: "Tandai Selesai",
+                                        });
+                                        if (!ok) return;
                                         runPost(
                                             "resolve-all",
                                             "/admin/alerts/resolve-all",
-                                        )
-                                    }
+                                        );
+                                    }}
                                     className={btn.secondary}
                                 >
                                     <CheckCircle2 />
@@ -378,25 +387,10 @@ export default function AdminAlertsPage() {
                     </div>
                 )}
 
-                {alerts.last_page > 1 && (
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2">
-                        {alerts.links.map((link, idx) => (
-                            <Link
-                                key={idx}
-                                href={link.url ?? "#"}
-                                preserveScroll
-                                className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                                    link.active
-                                        ? "bg-navy text-white"
-                                        : link.url
-                                          ? "border border-border-subtle bg-surface text-text-primary hover:bg-surface-muted"
-                                          : "pointer-events-none text-text-muted/50"
-                                }`}
-                                dangerouslySetInnerHTML={{ __html: link.label }}
-                            />
-                        ))}
-                    </div>
-                )}
+                <Pagination
+                    links={alerts.links}
+                    lastPage={alerts.last_page}
+                />
             </div>
         </>
     );

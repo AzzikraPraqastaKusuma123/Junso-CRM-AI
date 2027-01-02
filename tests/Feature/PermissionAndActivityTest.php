@@ -128,18 +128,19 @@ class PermissionAndActivityTest extends TestCase
         $staffFeed = app(ActivityService::class)->feedFor($this->staff);
         $this->assertSame(1, $staffFeed['unread']);
         $this->assertStringContainsString('harga jual Rp 100.000 → Rp 125.000', $staffFeed['items'][0]['message']);
-        // Modal tidak ikut ke karyawan, tapi Owner sendiri tidak dapat notifikasi atas perubahannya.
+        // Modal tidak ikut ke karyawan; Owner sendiri tidak dapat notifikasi atas perubahannya;
+        // Administrator tidak dibanjiri notifikasi rutin katalog/operasional.
         $this->assertStringNotContainsString('modal', $staffFeed['items'][0]['message']);
-        $this->assertSame(1, app(ActivityService::class)->feedFor($this->admin)['unread']);
+        $this->assertSame(0, app(ActivityService::class)->feedFor($this->admin)['unread']);
         $this->assertSame(0, app(ActivityService::class)->feedFor($this->owner)['unread']);
+
+        // Data dibagikan ke halaman karyawan lewat props sebelum dibaca.
+        $this->actingAs($this->staff)->get('/karyawan')
+            ->assertInertia(fn (Assert $page) => $page->where('activity.unread', 1)->has('auth.user.permissions'));
 
         // Tandai dibaca.
         $this->actingAs($this->staff)->postJson('/activity/read')->assertOk();
         $this->assertSame(0, app(ActivityService::class)->feedFor($this->staff->fresh())['unread']);
-
-        // Data dibagikan ke semua halaman lewat props.
-        $this->actingAs($this->admin)->get('/admin')
-            ->assertInertia(fn (Assert $page) => $page->where('activity.unread', 1)->has('auth.user.permissions'));
     }
 
     public function test_failed_or_denied_changes_do_not_notify(): void
@@ -163,9 +164,11 @@ class PermissionAndActivityTest extends TestCase
 
         $event = ActivityEvent::query()->where('module', 'Keuangan')->sole();
         $this->assertStringContainsString('Biaya operasional', $event->messageFor($this->owner));
+        $this->assertSame('Memperbarui data keuangan', $event->messageFor($this->staff));
 
-        $staffMsg = app(ActivityService::class)->feedFor($this->staff)['items'][0]['message'];
-        $this->assertSame('Memperbarui data keuangan', $staffMsg);
+        // Notifikasi keuangan khusus Owner: tidak masuk ke lonceng Karyawan maupun Administrator.
+        $this->assertSame(0, app(ActivityService::class)->feedFor($this->staff)['unread']);
+        $this->assertSame(0, app(ActivityService::class)->feedFor($this->admin)['unread']);
     }
 
     public function test_activity_log_page_lists_who_created_and_edited(): void
@@ -192,11 +195,17 @@ class PermissionAndActivityTest extends TestCase
             'expense_date' => now()->toDateString(),
         ]);
 
+        // Karyawan tidak melihat catatan modul Keuangan milik Owner di Riwayat Aktivitas.
         $this->actingAs($this->staff)->get('/riwayat-aktivitas?module=Keuangan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('activity/index')
-                ->where('events.data.0.message', 'Memperbarui data keuangan'));
+                ->where('events.data', []));
+
+        // Owner melihat catatan Keuangan miliknya sendiri secara lengkap.
+        $this->actingAs($this->owner)->get('/riwayat-aktivitas?module=Keuangan')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.data.0.module', 'Keuangan'));
     }
 
     public function test_assistant_prepares_access_request_card(): void

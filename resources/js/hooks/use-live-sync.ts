@@ -2,6 +2,9 @@ import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const DEDICATED_LIVE_PREFIXES = [
+    '/owner',
+    '/finance',
+    '/website-admin',
     '/tasks',
     '/update-tim',
     '/web-chat',
@@ -32,10 +35,10 @@ function syncIntervalFor(pathname: string): number {
                 pathname === prefix || pathname.startsWith(`${prefix}/`),
         )
     ) {
-        return 15_000;
+        return 60_000;
     }
 
-    return 20_000;
+    return 90_000;
 }
 
 function shouldPauseSync(): boolean {

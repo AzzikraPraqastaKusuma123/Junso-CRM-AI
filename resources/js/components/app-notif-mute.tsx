@@ -157,7 +157,7 @@ export function AppNotifMute() {
                 />
             </button>
             {open && (
-                <div className="top-header-safe fixed inset-x-3 z-50 rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-72">
+                <div className="top-header-safe fixed inset-x-3 z-50 max-h-[calc(100dvh-6.5rem-env(safe-area-inset-top))] overflow-y-auto rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-72">
                     <p className="px-2.5 pt-1 pb-1 text-[12px] font-medium text-text-muted">
                         Notifikasi di layar HP ini
                     </p>

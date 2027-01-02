@@ -7,6 +7,7 @@ import {
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import type { PaginatorLink } from "@/types";
 
 function formatPaginationLabel(raw: string): string {
@@ -130,7 +131,7 @@ export function WorkflowStepsBar({
                 </p>
             )}
             <div
-                className={`grid divide-y divide-border-subtle sm:divide-x lg:divide-y-0 ${gridCols}`}
+                className={`grid gap-px bg-border-subtle ${gridCols}`}
             >
                 {steps.map((item) => {
                     const interactive = !!(item.onClick || item.href);
@@ -427,14 +428,14 @@ export function InfoTip({
                     e.stopPropagation();
                     setOpen((v) => !v);
                 }}
-                className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+                className="ml-0.5 inline-flex h-8 w-8 -my-2 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-navy sm:ml-1 sm:my-0 sm:h-5 sm:w-5"
             >
                 <HelpCircle className="h-3.5 w-3.5" />
             </button>
             {open && (
                 <span
                     role="tooltip"
-                    className="fixed inset-x-4 bottom-24 z-[65] rounded-xl border border-border-subtle bg-slate-900 px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal text-white shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:w-64 sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:px-3 sm:py-2 sm:text-[11px]"
+                    className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[65] rounded-xl border border-border-subtle bg-slate-900 px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal text-white shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:w-64 sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:px-3 sm:py-2 sm:text-[11px]"
                 >
                     {text}
                 </span>
@@ -529,7 +530,7 @@ export function RoleOnboardingChecklist({
     const [dismissed, setDismissed] = useState(true);
 
     useEffect(() => {
-        setDismissed(window.localStorage.getItem(storageKey) === "1");
+        setDismissed(safeLocalGet(storageKey) === "1");
     }, [storageKey]);
 
     if (dismissed) {
@@ -552,7 +553,7 @@ export function RoleOnboardingChecklist({
                 <button
                     type="button"
                     onClick={() => {
-                        window.localStorage.setItem(storageKey, "1");
+                        safeLocalSet(storageKey, "1");
                         setDismissed(true);
                     }}
                     title="Sembunyikan panduan ini"

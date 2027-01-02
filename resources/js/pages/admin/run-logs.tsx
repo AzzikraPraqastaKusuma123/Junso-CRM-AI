@@ -357,6 +357,25 @@ export default function AdminRunLogs() {
                     }
                 />
 
+                {liveError && (
+                    <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-danger/30 bg-rose-50 px-4 py-2.5 text-[12.5px] text-danger"
+                    >
+                        <span>
+                            Koneksi pembaruan log langsung terputus atau sesi
+                            berakhir. Log yang tampil mungkin belum terbaru.
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => void fetchLive()}
+                            className="inline-flex h-8 items-center rounded-lg border border-danger/30 bg-surface px-3 text-[12px] font-semibold text-danger hover:bg-rose-100"
+                        >
+                            Coba muat ulang
+                        </button>
+                    </div>
+                )}
+
                 {/* Kartu Status Runtime Server, Database, Scheduler & Log */}
                 <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle sm:grid-cols-2 xl:grid-cols-4">
                     <div className="bg-surface p-4 sm:px-5">

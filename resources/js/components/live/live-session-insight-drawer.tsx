@@ -19,6 +19,7 @@ import {
     fmt,
     rupiah,
 } from "@/components/live-monitor";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 
 export type TrafficSourceRow = {
     code: string;
@@ -434,13 +435,17 @@ export function LiveSessionInsightDrawer({
     const [error, setError] = useState(false);
     const [analysis, setAnalysis] = useState<SessionAiAnalysis | null>(null);
     const [loadingAi, setLoadingAi] = useState(false);
+    const [aiError, setAiError] = useState<string | null>(null);
     const [showMinuteTable, setShowMinuteTable] = useState(false);
+
+    useModalBehavior(true, onClose);
 
     useEffect(() => {
         const ctrl = new AbortController();
         setData(null);
         setError(false);
         setAnalysis(null);
+        setAiError(null);
         setShowMinuteTable(false);
 
         fetch(`/live/sessions/${id}`, {
@@ -461,17 +466,15 @@ export function LiveSessionInsightDrawer({
                 }
             });
 
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
         return () => {
             ctrl.abort();
-            window.removeEventListener("keydown", onKey);
         };
-    }, [id, onClose]);
+    }, [id]);
 
     const loadAnalysis = useCallback(
         async (refresh: boolean) => {
             setLoadingAi(true);
+            setAiError(null);
             try {
                 const res = await fetch(
                     `/live/sessions/${id}/analysis${refresh ? "?refresh=1" : ""}`,
@@ -480,9 +483,21 @@ export function LiveSessionInsightDrawer({
                         credentials: "same-origin",
                     },
                 );
-                if (res.ok) {
-                    setAnalysis((await res.json()) as SessionAiAnalysis);
+                const payload = (await res.json().catch(() => null)) as
+                    | (SessionAiAnalysis & { message?: string })
+                    | null;
+                if (res.ok && payload) {
+                    setAnalysis(payload);
+                } else {
+                    setAiError(
+                        payload?.message ||
+                            `Gagal memuat analisis sesi LIVE (HTTP ${res.status}).`,
+                    );
                 }
+            } catch {
+                setAiError(
+                    "Tidak dapat terhubung ke server saat memuat analisis sesi LIVE.",
+                );
             } finally {
                 setLoadingAi(false);
             }
@@ -491,10 +506,10 @@ export function LiveSessionInsightDrawer({
     );
 
     useEffect(() => {
-        if (data !== null && analysis === null) {
+        if (data !== null && analysis === null && aiError === null) {
             void loadAnalysis(false);
         }
-    }, [data, analysis, loadAnalysis]);
+    }, [data, analysis, aiError, loadAnalysis]);
 
     const isShopee = data?.platform === "shopee";
     const chartPoints = useMemo(
@@ -739,7 +754,7 @@ export function LiveSessionInsightDrawer({
                                                 ? rupiah(data.gmv)
                                                 : `${fmt(data.orders)} pesanan · ${fmt(data.units)} pcs`}
                                         </p>
-                                        <div className="mt-3 grid grid-cols-3 gap-2">
+                                        <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
                                             {[
                                                 ["Engaged Viewer", fmt(data.engaged_viewers)],
                                                 ["Comments", fmt(data.comments)],
@@ -747,12 +762,12 @@ export function LiveSessionInsightDrawer({
                                             ].map(([label, val]) => (
                                                 <div
                                                     key={label}
-                                                    className="rounded-lg border border-white/15 bg-white/10 px-3 py-2"
+                                                    className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-2 sm:px-3"
                                                 >
                                                     <p className="text-[11px] text-white/75">
                                                         {label}
                                                     </p>
-                                                    <p className="mt-0.5 text-[18px] font-semibold tabular-nums">
+                                                    <p className="mt-0.5 text-[16px] font-semibold tabular-nums sm:text-[18px]">
                                                         {val}
                                                     </p>
                                                 </div>
@@ -855,6 +870,23 @@ export function LiveSessionInsightDrawer({
                                         {loadingAi ? "Menganalisis..." : "Analisis Ulang"}
                                     </button>
                                 </div>
+
+                                {aiError && (
+                                    <div
+                                        role="alert"
+                                        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                                    >
+                                        <span>{aiError}</span>
+                                        <button
+                                            type="button"
+                                            disabled={loadingAi}
+                                            onClick={() => void loadAnalysis(true)}
+                                            className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+                                        >
+                                            Coba lagi
+                                        </button>
+                                    </div>
+                                )}
 
                                 {loadingAi && analysis === null ? (
                                     <div className="mt-3 space-y-2" aria-busy="true">

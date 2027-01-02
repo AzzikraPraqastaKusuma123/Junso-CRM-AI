@@ -7,11 +7,15 @@ import {
     Plus,
     RefreshCw,
     ShieldCheck,
+    Trash2,
     TrendingDown,
     X,
 } from "lucide-react";
 import { useState } from "react";
+import { useAccess } from "@/components/activity-feed";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { PageHeader, SectionCard, Tabs } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { RecordHistoryButton } from "@/components/record-history";
 import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
 import type {
@@ -174,6 +178,8 @@ export default function WarehouseErpIndex() {
         null,
     );
     const [busyId, setBusyId] = useState<string | null>(null);
+    const { guard } = useAccess();
+    const confirmDialog = useConfirmDialog();
 
     const runWebSync = (mode: "pull" | "push") => {
         const endpoint =
@@ -205,7 +211,13 @@ export default function WarehouseErpIndex() {
         );
     };
 
-    const approveOpname = (id: number) => {
+    const approveOpname = async (id: number, label: string) => {
+        const ok = await confirmDialog.ask({
+            title: "Setujui Stock Opname",
+            message: `Setujui Stock Opname ${label}? Selisih stok akan langsung mengubah stok gudang dan tersinkron ke semua toko.`,
+            confirmLabel: "Setujui Opname",
+        });
+        if (!ok) return;
         router.post(
             `/warehouse/opnames/${id}/approve`,
             {},
@@ -220,6 +232,7 @@ export default function WarehouseErpIndex() {
     return (
         <>
             <Head title="Gudang Maklon" />
+            {confirmDialog.dialog}
 
             <div className="space-y-4 sm:space-y-6">
                 <PageHeader
@@ -553,8 +566,12 @@ export default function WarehouseErpIndex() {
                                                         <button
                                                             type="button"
                                                             onClick={() =>
-                                                                setReceivingPo(
-                                                                    po,
+                                                                guard(
+                                                                    "warehouse.manage",
+                                                                    () =>
+                                                                        setReceivingPo(
+                                                                            po,
+                                                                        ),
                                                                 )
                                                             }
                                                             className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800"
@@ -565,18 +582,40 @@ export default function WarehouseErpIndex() {
                                                         {canManageErp && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() =>
+                                                                disabled={busyId !== null}
+                                                                onClick={async () => {
+                                                                    const ok =
+                                                                        await confirmDialog.ask({
+                                                                            title: "Batalkan Purchase Order",
+                                                                            message: `Batalkan Purchase Order ${po.po_number}? Tindakan ini tidak bisa dibatalkan.`,
+                                                                            confirmLabel:
+                                                                                "Batalkan PO",
+                                                                            danger: true,
+                                                                        });
+                                                                    if (!ok) {
+                                                                        return;
+                                                                    }
                                                                     router.patch(
                                                                         `/warehouse/purchase-orders/${po.id}/cancel`,
                                                                         {},
                                                                         {
                                                                             preserveScroll: true,
+                                                                            onStart: () =>
+                                                                                setBusyId(
+                                                                                    `cancel-po-${po.id}`,
+                                                                                ),
+                                                                            onFinish: () =>
+                                                                                setBusyId(
+                                                                                    null,
+                                                                                ),
                                                                         },
-                                                                    )
-                                                                }
-                                                                className="rounded-xl border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                                                                    );
+                                                                }}
+                                                                className="rounded-xl border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                                                             >
-                                                                Batal
+                                                                {busyId === `cancel-po-${po.id}`
+                                                                    ? "Membatalkan..."
+                                                                    : "Batal"}
                                                             </button>
                                                         )}
                                                     </>
@@ -735,8 +774,12 @@ export default function WarehouseErpIndex() {
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            setCountingOpname(
-                                                                op,
+                                                            guard(
+                                                                "warehouse.manage",
+                                                                () =>
+                                                                    setCountingOpname(
+                                                                        op,
+                                                                    ),
                                                             )
                                                         }
                                                         className="rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
@@ -757,6 +800,7 @@ export default function WarehouseErpIndex() {
                                                             onClick={() =>
                                                                 approveOpname(
                                                                     op.id,
+                                                                    op.opname_number,
                                                                 )
                                                             }
                                                             className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
@@ -879,6 +923,9 @@ function CreatePoModal({
               : [],
     });
 
+    useModalBehavior(true, onClose);
+    const errorMsg = Object.values(form.errors).filter(Boolean)[0];
+
     const addRow = () => {
         if (skuOptions.length === 0) return;
         form.setData("items", [
@@ -891,8 +938,16 @@ function CreatePoModal({
         ]);
     };
 
+    const removeRow = (idx: number) => {
+        form.setData(
+            "items",
+            form.data.items.filter((_, i) => i !== idx),
+        );
+    };
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (form.data.items.length === 0) return;
         form.post("/warehouse/purchase-orders", {
             preserveScroll: true,
             onSuccess: () => onClose(),
@@ -904,6 +959,9 @@ function CreatePoModal({
             role="dialog"
             aria-modal="true"
             aria-label="Buat Purchase Order"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
             <form
@@ -923,6 +981,15 @@ function CreatePoModal({
                         <X className="h-4 w-4" />
                     </button>
                 </div>
+
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -966,8 +1033,13 @@ function CreatePoModal({
                             + Tambah SKU
                         </button>
                     </div>
+                    {form.data.items.length === 0 && (
+                        <p className="text-xs text-amber-800">
+                            Tambahkan minimal 1 SKU untuk membuat PO.
+                        </p>
+                    )}
                     {form.data.items.map((item, idx) => (
-                        <div key={idx} className="grid grid-cols-12 gap-2">
+                        <div key={idx} className="grid grid-cols-12 items-center gap-2">
                             <select
                                 value={item.master_sku_id}
                                 onChange={(e) => {
@@ -983,7 +1055,7 @@ function CreatePoModal({
                                     };
                                     form.setData("items", next);
                                 }}
-                                className="col-span-12 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-6"
+                                className="col-span-12 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-5"
                             >
                                 {skuOptions.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1004,7 +1076,7 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="Qty"
-                                className="col-span-5 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
+                                className="col-span-4 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
                             />
                             <input
                                 type="number"
@@ -1019,8 +1091,17 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="HPP/pcs"
-                                className="col-span-7 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
+                                className="col-span-6 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
                             />
+                            <button
+                                type="button"
+                                onClick={() => removeRow(idx)}
+                                disabled={form.data.items.length <= 1}
+                                aria-label="Hapus baris SKU"
+                                className="col-span-2 inline-flex h-8 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 sm:col-span-1"
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                         </div>
                     ))}
                 </div>
@@ -1047,7 +1128,7 @@ function CreatePoModal({
                     </button>
                     <button
                         type="submit"
-                        disabled={form.processing}
+                        disabled={form.processing || form.data.items.length === 0}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? "Menyimpan..." : "Buat PO"}
@@ -1071,6 +1152,9 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
         })),
     });
 
+    useModalBehavior(true, onClose);
+    const errorMsg = Object.values(form.errors).filter(Boolean)[0];
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post(`/warehouse/purchase-orders/${po.id}/receive`, {
@@ -1084,6 +1168,9 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
             role="dialog"
             aria-modal="true"
             aria-label="Terima Purchase Order"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
             <form
@@ -1109,6 +1196,15 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                         <X className="h-4 w-4" />
                     </button>
                 </div>
+
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
 
                 <div className="space-y-3">
                     {form.data.items.map((it, idx) => (
@@ -1226,6 +1322,9 @@ function CountOpnameModal({
         })),
     });
 
+    useModalBehavior(true, onClose);
+    const errorMsg = Object.values(form.errors).filter(Boolean)[0];
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post(`/warehouse/opnames/${opname.id}/submit`, {
@@ -1239,6 +1338,9 @@ function CountOpnameModal({
             role="dialog"
             aria-modal="true"
             aria-label="Hitung Fisik Stok Opname"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
         >
             <form
@@ -1264,6 +1366,15 @@ function CountOpnameModal({
                         <X className="h-4 w-4" />
                     </button>
                 </div>
+
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
 
                 <div className="space-y-2.5">
                     {form.data.items.map((it, idx) => {

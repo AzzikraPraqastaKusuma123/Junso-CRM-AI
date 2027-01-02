@@ -248,7 +248,7 @@ class ScriptTimeline
     public function timedScenes(array $raw, int $duration): array
     {
         $scenes = [];
-        foreach (array_slice(array_values(array_filter($raw, 'is_array')), 0, 12) as $s) {
+        foreach (array_slice(array_values(array_filter($raw, 'is_array')), 0, 20) as $s) {
             $scenes[] = [
                 'waktu' => mb_substr((string) ($s['waktu'] ?? ''), 0, 30),
                 'visual' => mb_substr((string) ($s['visual'] ?? ''), 0, 400),

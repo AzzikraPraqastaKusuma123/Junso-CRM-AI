@@ -17,6 +17,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/settings/meta/callback', [MetaConnectionController::class, 'callback'])->name('meta.callback');
         Route::post('/settings/meta/page', [MetaConnectionController::class, 'selectPage'])->name('meta.page');
         Route::delete('/settings/meta', [MetaConnectionController::class, 'disconnect'])->name('meta.disconnect');
+        // Cek izin Meta dan Threads langsung ke platform, hanya membaca.
+        Route::post('/settings/meta/check', [MetaConnectionController::class, 'check'])->middleware('throttle:10,1')->name('meta.check');
+        Route::post('/settings/threads/check', [MetaConnectionController::class, 'checkThreads'])->middleware('throttle:10,1')->name('threads.check');
     });
 
     // Pusat Kendali Ekosistem Meta (Analitik, Komentar, Inbox DM, Meta Ads, dan Pixel CAPI).
@@ -28,19 +31,25 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/comments/ai-reply', [MetaPlatformController::class, 'aiReplyComment'])->middleware('throttle:20,1')->name('comments.ai-reply');
         Route::post('/comments/{commentId}/reply', [MetaPlatformController::class, 'replyComment'])
             ->where('commentId', '[A-Za-z0-9_.-]{1,120}')
-            ->middleware('throttle:30,1')
+            ->middleware(['role:owner,karyawan', 'permission:sales.manage,owner', 'throttle:30,1'])
             ->name('comments.reply');
         Route::post('/comments/{commentId}/hide', [MetaPlatformController::class, 'hideComment'])
             ->where('commentId', '[A-Za-z0-9_.-]{1,120}')
-            ->middleware('throttle:30,1')
+            ->middleware(['role:owner,karyawan', 'permission:sales.manage,owner', 'throttle:30,1'])
             ->name('comments.hide');
-        Route::get('/inbox/conversations', [MetaPlatformController::class, 'inboxConversations'])->name('inbox.index');
-        Route::get('/inbox/conversations/{conversationId}/messages', [MetaPlatformController::class, 'inboxMessages'])
-            ->where('conversationId', '[A-Za-z0-9_.-]{1,160}')
-            ->name('inbox.messages');
-        Route::post('/inbox/messages/send', [MetaPlatformController::class, 'sendInboxMessage'])->middleware('throttle:30,1')->name('inbox.send');
-        Route::post('/inbox/ai-reply', [MetaPlatformController::class, 'aiReplyDm'])->middleware('throttle:20,1')->name('inbox.ai-reply');
-        Route::post('/inbox/save-customer', [MetaPlatformController::class, 'saveInboxCustomer'])->middleware('throttle:20,1')->name('inbox.save-customer');
+        Route::middleware('role:owner,karyawan')->group(function (): void {
+            Route::get('/inbox/conversations', [MetaPlatformController::class, 'inboxConversations'])->name('inbox.index');
+            Route::get('/inbox/conversations/{conversationId}/messages', [MetaPlatformController::class, 'inboxMessages'])
+                ->where('conversationId', '[A-Za-z0-9_.-]{1,160}')
+                ->name('inbox.messages');
+            Route::post('/inbox/messages/send', [MetaPlatformController::class, 'sendInboxMessage'])
+                ->middleware(['permission:sales.manage,owner', 'throttle:30,1'])
+                ->name('inbox.send');
+            Route::post('/inbox/ai-reply', [MetaPlatformController::class, 'aiReplyDm'])->middleware('throttle:20,1')->name('inbox.ai-reply');
+            Route::post('/inbox/save-customer', [MetaPlatformController::class, 'saveInboxCustomer'])
+                ->middleware(['permission:sales.manage,owner', 'throttle:20,1'])
+                ->name('inbox.save-customer');
+        });
         Route::get('/ads', [MetaPlatformController::class, 'adsOverview'])->name('ads.index');
         Route::post('/ads/diagnose', [MetaPlatformController::class, 'diagnoseAds'])->middleware('throttle:15,1')->name('ads.diagnose');
         Route::get('/capi/status', [MetaPlatformController::class, 'capiStatus'])->name('capi.status');

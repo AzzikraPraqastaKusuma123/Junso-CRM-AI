@@ -44,9 +44,39 @@ class CrmProductController extends Controller
      */
     public function image(Request $request): Response
     {
-        $url = (string) $request->query('u', '');
+        $url = trim((string) $request->query('u', ''));
+
+        // Dukung foto lokal di disk public (/storage/...) agar foto produk unggahan CRM tampil di kanvas.
+        if (str_starts_with($url, '/storage/') && ! str_contains($url, '..') && ! str_contains($url, '\\')) {
+            $relative = ltrim(substr($url, strlen('/storage/')), '/');
+            $publicDisk = Storage::disk('public');
+            if ($relative === '' || ! $publicDisk->exists($relative)) {
+                abort(404);
+            }
+            $fullPath = $publicDisk->path($relative);
+            $mime = strtolower((string) (@mime_content_type($fullPath) ?: ''));
+            $size = (int) (@filesize($fullPath) ?: 0);
+            if (! isset(self::IMAGE_TYPES[$mime]) || $size === 0 || $size > self::MAX_IMAGE_BYTES) {
+                abort(404);
+            }
+
+            return response()->file($fullPath, [
+                'Content-Type' => $mime,
+                'Cache-Control' => 'private, max-age=86400',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         if (! self::allowedImageUrl($url)) {
             abort(404);
+        }
+
+        if (! app()->runningUnitTests()) {
+            $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+            $ip = $host !== '' ? gethostbyname($host) : '';
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                abort(404);
+            }
         }
 
         $name = 'studio-gambar/'.hash('sha256', $url);

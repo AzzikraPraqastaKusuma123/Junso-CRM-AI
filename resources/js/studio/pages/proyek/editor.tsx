@@ -359,7 +359,8 @@ export default function Editor({ project }: { project: ProjectInfo }) {
     const timelineScroll = useRef<HTMLDivElement>(null);
     const [windowH, setWindowH] = useState(() => window.innerHeight);
     const resultBlob = useRef<Blob | null>(null);
-    const { crmUrl } = usePage<SharedProps>().props;
+    const { auth, crmUrl } = usePage<SharedProps>().props;
+    const home = auth.user?.home ?? crmUrl ?? "/";
     const titleRef = useRef(title);
     titleRef.current = title;
     const revision = useRef(project.revision ?? 0);
@@ -384,9 +385,13 @@ export default function Editor({ project }: { project: ProjectInfo }) {
     const mounted = useRef(true);
     useEffect(() => {
         mounted.current = true;
+        if (window.innerWidth < 1180) {
+            patchLayout({ rightOpen: false });
+        }
         return () => {
             mounted.current = false;
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const duration = projectDuration(data);
@@ -3295,6 +3300,14 @@ export default function Editor({ project }: { project: ProjectInfo }) {
                 >
                     <ArrowLeft className="h-4 w-4" />
                 </Link>
+                <a
+                    href={home}
+                    title="Kembali ke Dasbor CRM"
+                    aria-label="Kembali ke Dasbor CRM"
+                    className="hidden h-7 shrink-0 items-center rounded-md border border-line-2 px-2 text-[11px] font-medium text-muted transition-colors hover:border-white/25 hover:text-white sm:inline-flex"
+                >
+                    CRM
+                </a>
                 <input
                     value={title}
                     readOnly={readOnly}
@@ -4325,7 +4338,7 @@ export default function Editor({ project }: { project: ProjectInfo }) {
                 </Dialog>
             ) : null}
             <ClaudeGate />
-            <DeviceGuard />
+            <DeviceGuard home={home} />
         </div>
     );
 }

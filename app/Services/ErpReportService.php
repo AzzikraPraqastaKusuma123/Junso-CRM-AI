@@ -39,6 +39,7 @@ class ErpReportService
         ['value' => 'maklon', 'label' => 'Produksi Maklon'],
         ['value' => 'shipping_subsidy', 'label' => 'Subsidi Ongkir'],
         ['value' => 'operational', 'label' => 'Operasional dan Gaji Tim'],
+        ['value' => 'return_write_off', 'label' => 'Kerugian Retur Rusak / Expired'],
         ['value' => 'other', 'label' => 'Pengeluaran Lainnya'],
     ];
 
@@ -56,12 +57,13 @@ class ErpReportService
     /**
      * @return array<string, mixed>
      */
-    public function buildSummary(?Carbon $rangeStart = null): array
+    public function buildSummary(?Carbon $rangeStart = null, ?Carbon $rangeEnd = null): array
     {
         $orders = OmnichannelOrder::query()
             ->with(['channel:id,code,name', 'items.masterSku.bundleItems.component'])
             ->whereIn('status_unified', self::PAID_STATUSES)
-            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart->copy()->utc()))
+            ->when($rangeEnd !== null, fn (Builder $q) => $q->where('ordered_at', '<=', $rangeEnd->copy()->utc()))
             ->get();
 
         $allSkus = MasterSku::query()
@@ -142,12 +144,13 @@ class ErpReportService
                 // marketplace dengan kode SKU berbeda tetap terhitung.
                 $statKey = $skuModel?->sku ?? $item->sku;
                 if (isset($skuStats[$statKey])) {
-                    // Sampel gratis (is_sample) bukan penjualan: unit tidak dihitung terjual,
-                    // tapi HPP & ongkirnya tetap biaya nyata.
+                    // Sampel gratis (is_sample) bukan penjualan: unit & omzet tidak dihitung terjual,
+                    // tapi HPP & kemasan tetap biaya nyata.
+                    $lineSales = $order->is_sample ? 0 : (int) $item->line_total;
                     $skuStats[$statKey]['units_sold'] += $order->is_sample ? 0 : $qty;
-                    $skuStats[$statKey]['gross_sales'] += (int) $item->line_total;
+                    $skuStats[$statKey]['gross_sales'] += $lineSales;
                     $skuStats[$statKey]['total_cogs'] += ($lineCogs + $linePkg);
-                    $skuStats[$statKey]['estimated_profit'] += ((int) $item->line_total - $lineCogs - $linePkg);
+                    $skuStats[$statKey]['estimated_profit'] += ($lineSales - $lineCogs - $linePkg);
                 }
             }
 
@@ -170,12 +173,16 @@ class ErpReportService
             ->when($rangeStart !== null, function (Builder $q) use ($rangeStart): void {
                 $startDate = $rangeStart->copy()->timezone(self::REPORT_TZ)->toDateString();
                 $q->whereDate('expense_date', '>=', $startDate);
+            })
+            ->when($rangeEnd !== null, function (Builder $q) use ($rangeEnd): void {
+                $endDate = $rangeEnd->copy()->timezone(self::REPORT_TZ)->toDateString();
+                $q->whereDate('expense_date', '<=', $endDate);
             });
 
         $filteredExpenses = (clone $expenseQuery)->get();
 
         // Biaya iklan dari data iklan TikTok Ads, Meta Ads dan Shopee Ads ikut mengurangi laba.
-        // Catatan manual kategori iklan yang sama pada tanggal yang sudah ada data iklannya
+        // Catatan manual kategori iklan yang sama pada tanggal yang sudah ada biaya iklan aktif (> 0)
         // tidak dihitung lagi, supaya biaya yang sama tidak terhitung dua kali.
         $adSpendByCategory = [];
         $adSpendDays = [];
@@ -184,6 +191,9 @@ class ErpReportService
             $adRecords = AdSpendRecord::query()
                 ->when($rangeStart !== null, function (Builder $q) use ($rangeStart): void {
                     $q->whereDate('stat_date', '>=', $rangeStart->copy()->timezone(self::REPORT_TZ)->toDateString());
+                })
+                ->when($rangeEnd !== null, function (Builder $q) use ($rangeEnd): void {
+                    $q->whereDate('stat_date', '<=', $rangeEnd->copy()->timezone(self::REPORT_TZ)->toDateString());
                 })
                 ->get(['platform', 'stat_date', 'spend']);
 
@@ -194,6 +204,9 @@ class ErpReportService
                 }
                 $category = $platform['category'];
                 $spend = max(0, (int) $record->spend);
+                if ($spend <= 0) {
+                    continue;
+                }
                 $adSpendByCategory[$category] = ($adSpendByCategory[$category] ?? 0) + $spend;
                 $adSpendDays[$category][$record->stat_date->toDateString()] = true;
                 if ($platform['channel'] !== null) {
@@ -245,8 +258,7 @@ class ErpReportService
             ->values()
             ->all();
 
-        $expensesList = ErpExpense::query()
-            ->with(['channel:id,name,code', 'creator:id,name'])
+        $expensesList = (clone $expenseQuery)
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->limit(30)
@@ -267,12 +279,17 @@ class ErpReportService
 
         $unpaidOrdersQuery = OmnichannelOrder::query()
             ->where('status_unified', UnifiedOrderStatus::Unpaid->value)
-            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart));
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart->copy()->utc()))
+            ->when($rangeEnd !== null, fn (Builder $q) => $q->where('ordered_at', '<=', $rangeEnd->copy()->utc()));
 
         $unpaidSalesAmount = (int) (clone $unpaidOrdersQuery)->sum('gross_amount');
         $unpaidSalesCount = (int) (clone $unpaidOrdersQuery)->count();
 
-        $receivedPoTotal = (int) PurchaseOrder::query()->where('status', 'received')->sum('total_cost');
+        $receivedPoTotal = (int) PurchaseOrder::query()
+            ->where('status', 'received')
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('received_at', '>=', $rangeStart->copy()->utc()))
+            ->when($rangeEnd !== null, fn (Builder $q) => $q->where('received_at', '<=', $rangeEnd->copy()->utc()))
+            ->sum('total_cost');
         $openPoTotal = (int) PurchaseOrder::query()->where('status', 'ordered')->sum('total_cost');
         $openPoCount = (int) PurchaseOrder::query()->where('status', 'ordered')->count();
 

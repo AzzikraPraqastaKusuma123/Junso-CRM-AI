@@ -343,6 +343,7 @@ export default function KaryawanDashboard() {
     } = usePage<KaryawanDashboardProps>().props;
 
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
+    const [taskBusyId, setTaskBusyId] = useState<number | null>(null);
     const [workspaceTab, setWorkspaceTab] = useState<
         "work" | "live" | "tiktok" | "meta"
     >("work");
@@ -582,28 +583,42 @@ export default function KaryawanDashboard() {
                     ]}
                 />
 
-                {/* Strip Denyut Operasional Harian (2x2 di HP, 4 kolom di Desktop) */}
+                {/* Fokus Kerja Cepat Harian (tanpa duplikasi KPI di atas) */}
                 <DashboardActionStrip
-                    ariaLabel="Denyut operasional cepat"
+                    ariaLabel="Fokus kerja karyawan hari ini"
                     items={[
                         {
                             href: "/tasks",
                             label: "Pesan belum dibaca",
-                            value: opsKpis.unread_chats ?? 0,
+                            value:
+                                unreadInbox?.total_unread ??
+                                opsKpis.unread_chats ??
+                                0,
                             unit: "pesan",
                         },
                         {
                             href: "/tasks?mode=live",
-                            label: "Agenda 3 hari ini",
-                            value: opsKpis.today_schedule_count ?? 0,
+                            label: "Agenda hari ini",
+                            value:
+                                todaySchedule?.total_count ??
+                                opsKpis.today_schedule_count ??
+                                0,
                             unit: "jadwal",
                         },
                         {
                             href: "/agen/qc",
                             label: "QC dan komplain aktif",
-                            value: opsKpis.qc_open_count ?? 0,
-                            unit: "item",
-                            tone: "danger",
+                            value:
+                                qcSummary?.open_packages ??
+                                opsKpis.qc_open_count ??
+                                0,
+                            unit: "paket",
+                            tone:
+                                (qcSummary?.open_packages ??
+                                    opsKpis.qc_open_count ??
+                                    0) > 0
+                                    ? "danger"
+                                    : "default",
                         },
                         {
                             href: "/affiliates",
@@ -650,7 +665,7 @@ export default function KaryawanDashboard() {
                     <div className="space-y-4 sm:space-y-5">
                         {/* Baris 4 Kanal Sejajar (2x2 di HP/Tablet, 4 Kolom penuh di Desktop tanpa slot kosong) */}
                         {channelOpsSummary.length > 0 && (
-                            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                            <div className="junso-kpi-grid grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
                                 {channelOpsSummary.map((ch) => (
                                     <Link
                                         key={ch.code}
@@ -859,17 +874,23 @@ export default function KaryawanDashboard() {
                                                                                 "completed" && (
                                                                                 <button
                                                                                     type="button"
+                                                                                    disabled={taskBusyId === t.id}
                                                                                     onClick={() =>
                                                                                         router.patch(
                                                                                             `/tasks/${t.id}/status`,
                                                                                             {
                                                                                                 status: "in_progress",
                                                                                             },
+                                                                                            {
+                                                                                                preserveScroll: true,
+                                                                                                onStart: () => setTaskBusyId(t.id),
+                                                                                                onFinish: () => setTaskBusyId(null),
+                                                                                            },
                                                                                         )
                                                                                     }
-                                                                                    className="inline-flex h-8 items-center rounded-md border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted sm:h-7"
+                                                                                    className="inline-flex min-h-[40px] items-center rounded-md border border-border-subtle bg-surface px-3 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted disabled:opacity-50 sm:min-h-0 sm:h-7 sm:px-2.5"
                                                                                 >
-                                                                                    Kerjakan
+                                                                                    {taskBusyId === t.id ? "..." : "Kerjakan"}
                                                                                 </button>
                                                                             )}
                                                                         {t.status !==
@@ -878,17 +899,23 @@ export default function KaryawanDashboard() {
                                                                                 "completed" && (
                                                                                 <button
                                                                                     type="button"
+                                                                                    disabled={taskBusyId === t.id}
                                                                                     onClick={() =>
                                                                                         router.patch(
                                                                                             `/tasks/${t.id}/status`,
                                                                                             {
                                                                                                 status: "submitted",
                                                                                             },
+                                                                                            {
+                                                                                                preserveScroll: true,
+                                                                                                onStart: () => setTaskBusyId(t.id),
+                                                                                                onFinish: () => setTaskBusyId(null),
+                                                                                            },
                                                                                         )
                                                                                     }
-                                                                                    className="inline-flex h-8 items-center rounded-md bg-navy px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-navy-hover sm:h-7"
+                                                                                    className="inline-flex min-h-[40px] items-center rounded-md bg-navy px-3 text-[12px] font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-50 sm:min-h-0 sm:h-7 sm:px-2.5"
                                                                                 >
-                                                                                    Selesai
+                                                                                    {taskBusyId === t.id ? "..." : "Selesai"}
                                                                                 </button>
                                                                             )}
                                                                         {isStaffNavigablePath(
@@ -900,7 +927,7 @@ export default function KaryawanDashboard() {
                                                                                     href={
                                                                                         t.source_path
                                                                                     }
-                                                                                    className="inline-flex h-8 items-center rounded-md border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted sm:h-7"
+                                                                                    className="inline-flex min-h-[40px] items-center rounded-md border border-border-subtle bg-surface px-3 text-[12px] font-medium text-navy transition-colors hover:bg-surface-muted sm:min-h-0 sm:h-7 sm:px-2.5"
                                                                                 >
                                                                                     {
                                                                                         t.source_label
@@ -2074,7 +2101,7 @@ export default function KaryawanDashboard() {
                                             Buka Affiliate
                                         </Link>
                                         <Link
-                                            href="/sales-analytics"
+                                            href="/live"
                                             className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
                                         >
                                             LIVE dan Konten{" "}

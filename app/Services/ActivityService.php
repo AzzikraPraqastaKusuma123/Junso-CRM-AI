@@ -216,8 +216,31 @@ class ActivityService
         return 'lain';
     }
 
-    /** Akun tim hanya diberitahukan ke Administrator lain. */
-    private const ADMIN_ONLY = ['users.store', 'users.update', 'users.destroy', 'users.reset-password'];
+    /** Rute khusus Administrator: notifikasi hanya dikirim ke Administrator lain. */
+    private const ADMIN_ONLY = [
+        'users.store',
+        'users.update',
+        'users.destroy',
+        'users.reset-password',
+        'settings.update',
+        'channels.update',
+    ];
+
+    /** Rute khusus Owner: notifikasi keuangan, kontrol absensi, dan admin website hanya untuk Owner. */
+    private const OWNER_ONLY = [
+        'finance.expenses.store',
+        'finance.expenses.destroy',
+        'finance.sku-costs.update',
+        'finance.accurate.import',
+        'finance.reconcile-tiktok',
+        'finance.reconcile-shopee',
+        'attendance.settings.update',
+        'attendance.locations.store',
+        'attendance.locations.update',
+        'attendance.locations.destroy',
+        'attendance.holidays.store',
+        'attendance.holidays.destroy',
+    ];
 
     /** Modul penting yang langsung mendorong notifikasi Web Push ke layar HP/browser saat ada kejadian baru. */
     private const PUSH_MODULES = [
@@ -351,22 +374,31 @@ class ActivityService
                     ? $ev->link
                     : '/riwayat-aktivitas';
 
-                // Modul khusus Owner/Admin tidak boleh dikirim dengan link 403 ke Karyawan biasa.
-                $ownerOnlyModules = ['Website junso.id', 'Akses', 'Akun Tim', 'Koneksi API', 'Sistem', 'Peringatan'];
-                $isOwnerOnlyUrl = str_starts_with($url, '/website-admin')
-                    || str_starts_with($url, '/settings')
+                // Pisahkan notifikasi Web Push sesuai ruang kerja tiap peran:
+                // - Admin hanya menerima push teknis/sistem atau yang ditujukan khusus padanya.
+                // - Owner tidak menerima push teknis khusus Admin (Koneksi API, Setelan, Akun Tim).
+                // - Karyawan tidak menerima push khusus Admin maupun keuangan/website Owner.
+                $isTargetedToAdmin = $ev->target_role === UserRole::Administrator->value || $ev->target_user_id !== null;
+                $isAdminAllowedModule = in_array($ev->module, ActivityEvent::ADMIN_BELL_MODULES, true);
+                $isAdminOnlyModule = in_array($ev->module, ActivityEvent::ADMIN_ONLY_MODULES, true);
+                $isOwnerOnlyModule = in_array($ev->module, ActivityEvent::OWNER_ONLY_MODULES, true);
+                $isAdminOnlyUrl = str_starts_with($url, '/settings')
                     || str_starts_with($url, '/users')
                     || str_starts_with($url, '/admin');
+                $isOwnerOnlyUrl = str_starts_with($url, '/website-admin')
+                    || str_starts_with($url, '/finance')
+                    || $isAdminOnlyUrl;
 
-                if ($ownerIds !== []) {
+                if ($ownerIds !== [] && ! $isAdminOnlyModule) {
+                    $ownerBody = ActivityEvent::sanitizeForNonAdmin((string) $ev->message);
                     $push->sendToUsers($ownerIds, [
-                        'title' => $ev->module,
-                        'body' => Str::limit((string) $ev->message, 160),
-                        'url' => $url,
+                        'title' => ActivityEvent::sanitizeForNonAdmin((string) $ev->module),
+                        'body' => Str::limit($ownerBody, 160),
+                        'url' => $isAdminOnlyUrl ? '/riwayat-aktivitas' : $url,
                         'tag' => 'act-'.$ev->id,
                     ]);
                 }
-                if ($adminIds !== []) {
+                if ($adminIds !== [] && ($isTargetedToAdmin || $isAdminAllowedModule)) {
                     $push->sendToUsers($adminIds, [
                         'title' => $ev->module,
                         'body' => Str::limit((string) ($ev->public_message ?: $ev->message), 160),
@@ -374,11 +406,12 @@ class ActivityService
                         'tag' => 'act-'.$ev->id,
                     ]);
                 }
-                if ($otherIds !== [] && ! in_array($ev->module, $ownerOnlyModules, true)) {
+                if ($otherIds !== [] && ! $isAdminOnlyModule && ! $isOwnerOnlyModule) {
                     $staffUrl = $isOwnerOnlyUrl ? '/riwayat-aktivitas' : $url;
+                    $staffBody = ActivityEvent::sanitizeForNonAdmin((string) ($ev->public_message ?: $ev->message));
                     $push->sendToUsers($otherIds, [
-                        'title' => $ev->module,
-                        'body' => Str::limit((string) ($ev->public_message ?: $ev->message), 160),
+                        'title' => ActivityEvent::sanitizeForNonAdmin((string) $ev->module),
+                        'body' => Str::limit($staffBody, 160),
                         'url' => $staffUrl,
                         'tag' => 'act-'.$ev->id,
                     ]);
@@ -399,7 +432,11 @@ class ActivityService
         }
 
         if (in_array($name, self::ADMIN_ONLY, true)) {
-            $this->record($user, 'Akun Tim', $this->describe($request, 'Memperbarui akun tim'), null, '/users', null, UserRole::Administrator, $name);
+            $meta = self::ROUTES[$name] ?? null;
+            $module = $meta[0] ?? 'Akun Tim';
+            $link = $meta[1] ?? '/users';
+            $default = $meta[2] ?? 'Memperbarui akun tim';
+            $this->record($user, $module, $this->describe($request, $default), null, $link, null, UserRole::Administrator, $name);
 
             return;
         }
@@ -417,7 +454,11 @@ class ActivityService
             $public = $meta[4] ?? $default;
         }
 
-        $this->record($user, $module, $message, $public, $request->attributes->get('activity_link', $link), null, null, $name);
+        $targetRole = in_array($name, self::OWNER_ONLY, true) || str_starts_with($name, 'website-admin.')
+            ? UserRole::Owner
+            : null;
+
+        $this->record($user, $module, $message, $public, $request->attributes->get('activity_link', $link), null, $targetRole, $name);
     }
 
     private function describe(Request $request, string $default): string
@@ -458,7 +499,7 @@ class ActivityService
             'unread' => $unread,
             'items' => $events->map(fn (ActivityEvent $e): array => [
                 'id' => $e->id,
-                'module' => $e->module,
+                'module' => $e->moduleFor($user),
                 'action' => $e->action,
                 'message' => $e->messageFor($user),
                 'actor' => str_starts_with((string) $e->action, 'not.assistant.')
@@ -527,7 +568,7 @@ class ActivityService
         $page->through(fn (ActivityEvent $e): array => [
             'id' => $e->id,
             'kind' => self::kindOf($e->action),
-            'module' => $e->module,
+            'module' => $e->moduleFor($user),
             'message' => $e->messageFor($user),
             'actor' => str_starts_with((string) $e->action, 'not.assistant.')
                 ? 'Asisten Junso'

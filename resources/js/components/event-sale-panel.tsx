@@ -620,7 +620,7 @@ export function EventSalePanel({
                         />
                     </div>
 
-                    <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-border-subtle bg-surface px-4 pt-3 pb-1 sm:-mx-5 sm:px-5">
+                    <div className="sticky -bottom-[max(2rem,env(safe-area-inset-bottom))] -mx-4 space-y-2 border-t border-border-subtle bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5">
                         {firstError ? (
                             <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
                                 {firstError}

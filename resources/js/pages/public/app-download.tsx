@@ -64,7 +64,7 @@ const ROLES = [
     },
     {
         name: "Administrator",
-        body: "Update Tim (Semua Orang dan grup), Absensi Tim dan Kontrol, permintaan akses, lupa kata sandi, koneksi API, peringatan sistem, dan Bot Grup WA.",
+        body: "Update Tim (Semua Orang dan grup), Absensi Tim dan Kontrol, permintaan akses, lupa kata sandi, koneksi sistem, peringatan sistem, dan Bot Grup WA.",
     },
 ];
 

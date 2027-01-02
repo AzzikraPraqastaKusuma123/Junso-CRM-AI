@@ -939,9 +939,11 @@ function ListingStockModal({
     );
     const [syncStock, setSyncStock] = useState<boolean>(listing.sync_stock);
     const [submitting, setSubmitting] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        setErrorMsg(null);
         router.post(
             `/inventory/storefront/listings/${listing.id}/stock`,
             { stock, sync_stock: syncStock },
@@ -949,6 +951,10 @@ function ListingStockModal({
                 preserveScroll: true,
                 onStart: () => setSubmitting(true),
                 onFinish: () => setSubmitting(false),
+                onError: (errs) => {
+                    const first = Object.values(errs)[0];
+                    setErrorMsg(first || "Gagal mengirim pembaruan stok ke toko.");
+                },
                 onSuccess: () => onClose(),
             },
         );
@@ -961,6 +967,14 @@ function ListingStockModal({
             description={`${listing.sku} · ${listing.master_name}`}
         >
             <form onSubmit={submit} className="space-y-4">
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
                     <div>
                         <p className="text-[11px] text-text-muted">
@@ -1054,9 +1068,11 @@ function ListingPriceModal({
     const [isActive, setIsActive] = useState<boolean>(listing.is_active);
     const [syncStock, setSyncStock] = useState<boolean>(listing.sync_stock);
     const [submitting, setSubmitting] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        setErrorMsg(null);
         router.post(
             `/inventory/storefront/listings/${listing.id}/price`,
             {
@@ -1068,6 +1084,10 @@ function ListingPriceModal({
                 preserveScroll: true,
                 onStart: () => setSubmitting(true),
                 onFinish: () => setSubmitting(false),
+                onError: (errs) => {
+                    const first = Object.values(errs)[0];
+                    setErrorMsg(first || "Gagal memperbarui harga ke toko.");
+                },
                 onSuccess: () => onClose(),
             },
         );
@@ -1080,6 +1100,14 @@ function ListingPriceModal({
             description={`${listing.sku} · ${listing.master_name}`}
         >
             <form onSubmit={submit} className="space-y-4">
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
                     <div>
                         <p className="text-[11px] text-text-muted">
@@ -1700,7 +1728,7 @@ function CreatePromotionModal({
                         className="h-4 w-4 rounded border-slate-300 text-navy"
                     />
                     <span>
-                        Langsung kirim ke API toko yang sudah terhubung
+                        Langsung kirim ke toko online yang sudah terhubung
                     </span>
                 </label>
 

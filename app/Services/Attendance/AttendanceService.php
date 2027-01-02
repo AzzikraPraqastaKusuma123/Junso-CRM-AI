@@ -32,16 +32,27 @@ class AttendanceService
 
     public const MODULE = 'Absensi';
 
+    /** Pulang lewat sekian menit dari jam pulang dikabarkan ke Owner. */
+    public const OVERTIME_ALERT_MINUTES = 15;
+
+    /** Belum absen pulang sekian menit setelah jam pulang: karyawan diingatkan lagi dan Owner diberi tahu. */
+    public const CHECKOUT_ESCALATE_MINUTES = 60;
+
     private const EARTH_RADIUS_M = 6371000;
 
     /** Foto absen kantor yang ditolak AI boleh diulang 3 kali; foto berikutnya dicek Owner. */
     public const MAX_PHOTO_RETRIES = 3;
 
+    /** @var array<string, AttendanceHoliday>|null */
+    private static ?array $holidayMap = null;
+
     public function __construct(
         private readonly AttendanceSettings $settings,
         private readonly AttendancePhotoAiService $photoAi,
         private readonly ActivityService $activity,
-    ) {}
+    ) {
+        self::$holidayMap = null;
+    }
 
     public function now(): Carbon
     {
@@ -64,6 +75,12 @@ class AttendanceService
     public function canManage(User $user): bool
     {
         return $this->isAdmin($user) || $user->hasPermission(Permission::AttendanceManage);
+    }
+
+    /** Boleh melihat absensi semua karyawan, termasuk pemegang izin Lihat absensi tim yang tidak bisa memutuskan apa pun. */
+    public function canViewTeam(User $user): bool
+    {
+        return $this->canReview($user) || ($user->is_active && $user->hasPermission(Permission::AttendanceView));
     }
 
     /** Boleh melihat absensi tim dan memutuskan review serta pengajuan. */
@@ -113,7 +130,21 @@ class AttendanceService
 
     public function holiday(Carbon $date): ?AttendanceHoliday
     {
-        return AttendanceHoliday::query()->whereDate('holiday_date', $date->toDateString())->first();
+        $key = $date->toDateString();
+        if (self::$holidayMap === null) {
+            self::$holidayMap = [];
+            foreach (AttendanceHoliday::query()->get() as $h) {
+                $dKey = $h->holiday_date instanceof Carbon ? $h->holiday_date->toDateString() : (string) $h->holiday_date;
+                self::$holidayMap[$dKey] = $h;
+            }
+        }
+
+        return self::$holidayMap[$key] ?? null;
+    }
+
+    public static function clearHolidayCache(): void
+    {
+        self::$holidayMap = null;
     }
 
     public function isWorkday(Carbon $date): bool
@@ -262,7 +293,10 @@ class AttendanceService
         $today = $now->copy()->startOfDay();
 
         $existing = $this->recordFor($user, $today);
-        if ($existing !== null) {
+        $preApprovedField = $existing !== null
+            && $existing->status === AttendanceRecord::FIELD
+            && $existing->check_in_at === null;
+        if ($existing !== null && ! $preApprovedField) {
             throw new AttendanceException(match ($existing->status) {
                 AttendanceRecord::EXCUSED, AttendanceRecord::SICK, AttendanceRecord::LEAVE => 'Hari ini Anda tercatat '.AttendanceRecord::STATUS_LABELS[$existing->status].', jadi tidak perlu absen.',
                 AttendanceRecord::ABSENT => 'Hari ini sudah ditutup sebagai Alpha. Hubungi Owner atau Administrator.',
@@ -348,14 +382,21 @@ class AttendanceService
 
         // Satu akun satu HP absen: HP lain tetap bisa absen, tapi dicek Owner.
         $security = app(AttendanceSecurityService::class);
-        $device = $security->deviceCheck($user, $input['device'] ?? null, (string) ($input['device_label'] ?? 'HP'));
+        $device = $security->deviceCheck($user, $input['device'] ?? null, (string) ($input['device_label'] ?? 'HP'), $today);
         if ($device['state'] === 'new') {
             $reasons[] = 'Absen dari HP lain yang belum terdaftar'.($device['registered_label'] ? ', HP terdaftar: '.$device['registered_label'] : '').'. Kemungkinan titip absen atau ganti HP.';
         } elseif ($device['state'] === 'missing') {
             $reasons[] = 'Kode HP absen tidak terbaca, kemungkinan data aplikasi atau browser dihapus.';
         }
+        // Satu HP dipakai dua akun: terdaftar untuk akun lain atau sudah dipakai absen akun lain hari ini.
+        if ($device['shared_with'] !== []) {
+            array_unshift($reasons, 'HP ini juga dipakai absen oleh '.implode(', ', $device['shared_with']).' hari ini atau terdaftar sebagai HP absen mereka. Kemungkinan titip absen.');
+        }
 
         $network = $this->officeNetwork($ip);
+        if ($mode === 'office' && $network === false) {
+            $reasons[] = 'Absen dari jaringan internet di luar IP Wi-Fi kantor yang terdaftar.';
+        }
         $path = $this->storePhoto($photo, 'attendance/'.$today->format('Y/m'), $user->id.'-'.$today->format('Ymd').'-in');
 
         $location = $zone['location'] ?? AttendanceLocation::query()->where('is_active', true)->first();
@@ -412,6 +453,9 @@ class AttendanceService
                 if ($gestureFail) {
                     $problems[] = 'gerakan "'.$challenge.'" tidak terlihat';
                 }
+                if (($ai['face_same'] ?? null) === false) {
+                    $problems[] = 'wajah tidak sesuai dengan foto acuan pemilik akun';
+                }
                 if ($problems !== [] && $s['ai_fail_action'] === 'reject') {
                     $fails = (int) Cache::get($this->failKey($user, $today), 0);
                     if ($fails < self::MAX_PHOTO_RETRIES) {
@@ -438,15 +482,20 @@ class AttendanceService
                 'evidence_score' => $evidence['score'], 'evidence_location' => $evidence['location'], 'evidence_text' => $evidence['text']]];
         } elseif ($ai !== null) {
             if ($ai['status'] === AttendancePhotoAiService::REJECTED && $s['ai_fail_action'] === 'reject') {
-                Storage::disk('local')->delete($path);
-                $fails = $this->bumpFailedAttempts($user, $today);
-                throw new AttendanceException(
-                    'Foto ditolak AI: '.$ai['summary'].' Foto ulang dengan wajah dan '.$this->markerLabel($zone['location'] ?? null).' terlihat jelas di dalam bingkai.',
-                    'foto_ditolak',
-                    ['attempts' => $fails, 'score' => $ai['score']],
-                );
-            }
-            if ($ai['status'] === AttendancePhotoAiService::REJECTED) {
+                $fails = (int) Cache::get($this->failKey($user, $today), 0);
+                if ($fails < self::MAX_PHOTO_RETRIES) {
+                    Storage::disk('local')->delete($path);
+                    $fails = $this->bumpFailedAttempts($user, $today);
+                    $left = self::MAX_PHOTO_RETRIES - $fails;
+                    throw new AttendanceException(
+                        'Foto ditolak AI: '.$ai['summary'].' Foto ulang dengan wajah dan '.$this->markerLabel($zone['location'] ?? null).' terlihat jelas di dalam bingkai.'
+                            .($left > 0 ? " Sisa {$left} kali foto ulang, setelah itu foto dikirim ke Owner untuk dicek." : ' Foto berikutnya langsung dikirim ke Owner untuk dicek.'),
+                        'foto_ditolak',
+                        ['attempts' => $fails, 'score' => $ai['score']],
+                    );
+                }
+                $reasons[] = 'Foto sudah ditolak AI '.$fails.' kali, jadi dicek Owner: '.$ai['summary'];
+            } elseif ($ai['status'] === AttendancePhotoAiService::REJECTED) {
                 $reasons[] = 'Foto tidak lolos AI: '.$ai['summary'];
             } elseif ($ai['status'] === AttendancePhotoAiService::NEEDS_REVIEW) {
                 $reasons[] = 'Foto perlu dicek: '.$ai['summary'];
@@ -460,7 +509,8 @@ class AttendanceService
         if (($ai['face_same'] ?? null) === false) {
             array_unshift($reasons, 'Wajah tidak sama dengan foto acuan karyawan ini. Kemungkinan titip absen.');
         }
-        if ($s['liveness_challenge'] && $ai !== null && $ai['status'] !== AttendancePhotoAiService::UNAVAILABLE && $challenge === null) {
+        // Saat AI mati, $ai hanya berisi catatan bukti tanpa status, jadi status dibaca dengan aman.
+        if ($s['liveness_challenge'] && isset($ai['status']) && $ai['status'] !== AttendancePhotoAiService::UNAVAILABLE && $challenge === null) {
             $reasons[] = 'Foto diambil tanpa tantangan gerakan, jadi dicek Owner.';
         }
 
@@ -472,10 +522,13 @@ class AttendanceService
         }
         if (! in_array($device['state'], ['off', 'none'], true)) {
             $raw = [...($raw ?? []), 'device_state' => $device['state'], 'device_label' => mb_substr((string) ($input['device_label'] ?? ''), 0, 120) ?: null];
+            if ($device['shared_with'] !== []) {
+                $raw['device_shared_with'] = $device['shared_with'];
+            }
         }
 
         try {
-            $record = AttendanceRecord::query()->create([
+            $attributes = [
                 'user_id' => $user->id,
                 'attendance_date' => $today->toDateString(),
                 'location_id' => $zone['location']?->id,
@@ -503,8 +556,14 @@ class AttendanceService
                 'ai_raw_json' => $raw,
                 'review_status' => $reasons === [] ? 'approved' : 'pending',
                 'review_reasons' => $reasons === [] ? null : $reasons,
-                'note' => $this->isWorkday($today) ? null : 'Masuk di hari libur.',
-            ]);
+                'note' => $preApprovedField ? ($existing->note ?? null) : ($this->isWorkday($today) ? null : 'Masuk di hari libur.'),
+            ];
+            if ($preApprovedField && $existing !== null) {
+                $existing->forceFill($attributes)->save();
+                $record = $existing->refresh();
+            } else {
+                $record = AttendanceRecord::query()->create($attributes);
+            }
         } catch (Throwable $e) {
             Storage::disk('local')->delete($path);
             if (str_contains(strtolower($e->getMessage()), 'unique') || str_contains(strtolower($e->getMessage()), 'duplicate')) {
@@ -554,14 +613,27 @@ class AttendanceService
         $now = $this->now();
         $today = $now->copy()->startOfDay();
         $record = $this->recordFor($user, $today);
+        $recordDay = $today;
+        // Dukung shift lembur melewati tengah malam (maksimal 18 jam dari absen masuk kemarin).
         if ($record === null || $record->check_in_at === null) {
+            $yesterday = $today->copy()->subDay();
+            $prev = $this->recordFor($user, $yesterday);
+            if ($prev !== null && $prev->check_in_at !== null && $prev->check_out_at === null
+                && $prev->status !== AttendanceRecord::ABSENT && $prev->review_status !== 'rejected'
+                && ($now->getTimestamp() - $prev->check_in_at->getTimestamp()) <= 18 * 3600) {
+                $record = $prev;
+                $recordDay = $yesterday;
+            }
+        }
+        if ($record === null || $record->check_in_at === null || $record->status === AttendanceRecord::ABSENT || $record->review_status === 'rejected') {
             throw new AttendanceException('Anda belum absen masuk hari ini.');
         }
         if ($record->check_out_at !== null) {
             throw new AttendanceException('Anda sudah absen pulang pukul '.$record->check_out_at->setTimezone(self::TZ)->format('H.i').' WIB.');
         }
-        if ($this->settings->get('checkout_photo') && $photo === null) {
-            throw new AttendanceException('Absen pulang wajib foto. Buka kamera lalu ambil foto.');
+        // Foto pulang wajib di jam berapa pun, termasuk pulang cepat atau lembur.
+        if ($photo === null) {
+            throw new AttendanceException('Absen pulang wajib foto selfie, jam berapa pun. Buka kamera lalu ambil foto dengan wajah dan tulisan kantor di belakang.');
         }
 
         $lat = is_numeric($input['lat'] ?? null) ? (float) $input['lat'] : null;
@@ -578,8 +650,8 @@ class AttendanceService
         }
 
         $sch = $this->scheduleFor($user);
-        $end = Carbon::parse($today->toDateString().' '.$sch['end'].':00', self::TZ);
-        $workday = $this->isWorkday($today);
+        $end = Carbon::parse($recordDay->toDateString().' '.$sch['end'].':00', self::TZ);
+        $workday = $this->isWorkday($recordDay);
         $diffToEnd = intdiv($end->getTimestamp() - $now->getTimestamp(), 60);
 
         $record->forceFill([
@@ -610,8 +682,78 @@ class AttendanceService
                 'attendance.checkout.early',
             );
         }
+        // Pulang lewat dari jam pulang juga dikabarkan ke Owner, supaya lembur dan lupa absen terlihat.
+        if ($record->overtime_minutes >= self::OVERTIME_ALERT_MINUTES) {
+            $this->notifyReviewers(
+                sprintf('%s absen pulang pukul %s WIB, lewat %s dari jam pulang %s WIB.', $user->name, $now->format('H.i'), $this->durationText($record->overtime_minutes), str_replace(':', '.', $sch['end'])),
+                'attendance.checkout.overtime',
+            );
+        }
+
+        $this->checkCheckoutPhoto($user, $record, $outLocation);
 
         return $record;
+    }
+
+    /** Menit menjadi teks pendek, misalnya 1 jam 20 menit. */
+    private function durationText(int $minutes): string
+    {
+        $h = intdiv($minutes, 60);
+        $m = $minutes % 60;
+
+        return trim(($h > 0 ? $h.' jam ' : '').($m > 0 || $h === 0 ? $m.' menit' : ''));
+    }
+
+    /**
+     * Foto pulang dicek AI seperti foto masuk: wajah, orang yang sama, tulisan kantor, dan bukan foto layar.
+     * Absen pulang tidak pernah ditolak; foto yang tidak sesuai hanya ditandai dan Owner diberi tahu.
+     */
+    private function checkCheckoutPhoto(User $user, AttendanceRecord $record, ?AttendanceLocation $location): void
+    {
+        $s = $this->settings->all();
+        $path = (string) $record->check_out_photo_path;
+        if ($path === '' || ! $s['checkout_ai'] || ! $s['require_logo_ai'] || $record->mode !== 'office' || $record->check_out_zone === 'out') {
+            return;
+        }
+        $location ??= AttendanceLocation::query()->where('is_active', true)->first();
+        $security = app(AttendanceSecurityService::class);
+        try {
+            $ai = $this->photoAi->analyze($path, $location, $user->id, $s['face_match'] ? $security->facePath($user) : null);
+        } catch (Throwable) {
+            return;
+        }
+        $problems = [];
+        if ($ai['status'] !== AttendancePhotoAiService::UNAVAILABLE) {
+            if (($ai['face'] ?? null) === false) {
+                $problems[] = 'wajah tidak terlihat';
+            }
+            if (($ai['face_same'] ?? null) === false) {
+                $problems[] = 'wajah tidak sama dengan foto acuan';
+            }
+            if (($ai['text_match'] ?? null) === false) {
+                $problems[] = 'tulisan kantor atau tanda depan ruko tidak terbaca';
+            }
+            if (($ai['spoof'] ?? false) === true && $s['anti_spoof']) {
+                $problems[] = 'tampak foto dari layar atau kertas';
+            }
+        }
+        $status = match (true) {
+            $ai['status'] === AttendancePhotoAiService::UNAVAILABLE => 'unavailable',
+            $problems === [] && $ai['status'] === AttendancePhotoAiService::VERIFIED => 'verified',
+            $problems === [] => 'review',
+            default => 'flagged',
+        };
+        $record->forceFill([
+            'check_out_ai_status' => $status,
+            'check_out_ai_summary' => mb_substr($problems !== [] ? ucfirst(implode(', ', $problems)).'. '.$ai['summary'] : (string) $ai['summary'], 0, 500),
+            'check_out_ai_json' => $ai['raw'] ?? null,
+        ])->save();
+        if ($status === 'flagged') {
+            $this->notifyReviewers(
+                sprintf('Foto absen pulang %s pukul %s WIB perlu dicek: %s.', $user->name, $record->check_out_at?->setTimezone(self::TZ)->format('H.i') ?? '-', implode(', ', $problems)),
+                'attendance.checkout.photo',
+            );
+        }
     }
 
     // ---------------------------------------------------------------- pengajuan
@@ -763,6 +905,7 @@ class AttendanceService
         $before = $record->exists ? $this->auditFields($record) : [];
 
         $work = $in !== null && $out !== null ? intdiv($out->getTimestamp() - $in->getTimestamp(), 60) : null;
+        $workday = $this->isWorkday($day);
         $diffToEnd = $out !== null ? intdiv(Carbon::parse($day->toDateString().' '.$this->scheduleFor($user)['end'].':00', self::TZ)->getTimestamp() - $out->getTimestamp(), 60) : 0;
         $record->forceFill([
             'status' => $status,
@@ -770,8 +913,8 @@ class AttendanceService
             'check_out_at' => $out?->copy()->utc(),
             'late_minutes' => $late,
             'work_minutes' => $work !== null ? min(65000, max(0, $work)) : null,
-            'early_leave_minutes' => $out !== null ? max(0, min(65000, $diffToEnd)) : 0,
-            'overtime_minutes' => $out !== null ? max(0, min(65000, -$diffToEnd)) : 0,
+            'early_leave_minutes' => $out !== null && $workday ? max(0, min(65000, $diffToEnd)) : 0,
+            'overtime_minutes' => $out !== null && $workday ? max(0, min(65000, -$diffToEnd)) : 0,
             'review_status' => 'approved',
             'reviewed_by' => $actor->id,
             'reviewed_at' => now(),
@@ -836,8 +979,12 @@ class AttendanceService
         if (! $this->isWorkday($day)) {
             return 0;
         }
+        $dayEndUtc = $day->copy()->endOfDay()->utc();
         $count = 0;
         foreach ($this->subjects() as $user) {
+            if ($user->created_at !== null && $user->created_at->gt($dayEndUtc)) {
+                continue;
+            }
             if ($this->recordFor($user, $day) !== null) {
                 continue;
             }
@@ -872,6 +1019,18 @@ class AttendanceService
 
             return Cache::add("attendance:{$key}:".$today->toDateString(), 1, now()->addDays(2));
         };
+
+        // Backfill penutupan Alpha kemarin bila cron sempat berhenti pada pukul 23:55–23:59
+        // dan kemarin merupakan hari kerja yang memiliki catatan absensi aktif.
+        $yesterday = $today->copy()->subDay();
+        if ($this->isWorkday($yesterday)
+            && AttendanceRecord::query()->whereDate('attendance_date', $yesterday->toDateString())->exists()
+            && Cache::add('attendance:close:'.$yesterday->toDateString(), 1, now()->addDays(2))) {
+            $yesterdayMarked = $this->markAbsent($yesterday);
+            if ($yesterdayMarked > 0) {
+                $done['alpha_yesterday'] = $yesterdayMarked;
+            }
+        }
 
         if ($now->format('H:i') >= '23:55' && Cache::add('attendance:close:'.$today->toDateString(), 1, now()->addDays(2))) {
             $done['alpha'] = $this->markAbsent($today);
@@ -922,18 +1081,51 @@ class AttendanceService
             }
             $done['recap'] = 1;
         }
-        if ($due($s['reminder_out'], 'remind-out')) {
-            $n = 0;
-            foreach (AttendanceRecord::query()->whereDate('attendance_date', $today->toDateString())->whereNotNull('check_in_at')->whereNull('check_out_at')->with('user')->get() as $r) {
-                if ($r->user !== null && $r->user->is_active) {
-                    $this->activity->record(null, self::MODULE, 'Jangan lupa absen pulang hari ini.', null, '/absensi', $r->user, null, 'attendance.remind.out');
-                    $n++;
-                }
-            }
-            $done['remind_out'] = $n;
+        $out = $this->checkoutReminders($now, $s['reminder_out'], $s['end_time']);
+        if ($out['remind'] + $out['escalate'] > 0) {
+            $done['remind_out'] = $out['remind'];
+            $done['checkout_late'] = $out['escalate'];
         }
 
         return $done;
+    }
+
+    /**
+     * Pengingat absen pulang per karyawan, mengikuti jam pulang masing-masing.
+     * Pengingat pertama memakai selisih Jam pengingat pulang dari jam pulang kantor, bawaan 5 menit.
+     * Bila sudah lewat 60 menit dan belum absen pulang, karyawan diingatkan lagi dan Owner diberi tahu.
+     *
+     * @return array{remind: int, escalate: int}
+     */
+    public function checkoutReminders(Carbon $now, string $reminderOut, string $officeEnd): array
+    {
+        $today = $now->copy()->startOfDay();
+        $officeEndAt = Carbon::parse($today->toDateString().' '.$officeEnd.':00', self::TZ);
+        $offset = max(0, min(120, intdiv(Carbon::parse($today->toDateString().' '.$reminderOut.':00', self::TZ)->getTimestamp() - $officeEndAt->getTimestamp(), 60)));
+        $result = ['remind' => 0, 'escalate' => 0];
+        $open = AttendanceRecord::query()->whereDate('attendance_date', $today->toDateString())->whereNotNull('check_in_at')->whereNull('check_out_at')
+            ->where('status', '!=', AttendanceRecord::ABSENT)->with('user')->get();
+        foreach ($open as $r) {
+            $user = $r->user;
+            if ($user === null || ! $user->is_active || $r->review_status === 'rejected') {
+                continue;
+            }
+            $end = $this->scheduleFor($user)['end'];
+            $endAt = Carbon::parse($today->toDateString().' '.$end.':00', self::TZ);
+            $late = intdiv($now->getTimestamp() - $endAt->getTimestamp(), 60);
+            $day = $today->toDateString();
+            if ($late >= $offset && $late < self::CHECKOUT_ESCALATE_MINUTES && Cache::add("attendance:remind-out:{$user->id}:{$day}", 1, now()->addDays(2))) {
+                $this->activity->record(null, self::MODULE, 'Sudah jam pulang ('.str_replace(':', '.', $end).' WIB). Absen pulang dengan foto selfie sebelum meninggalkan kantor.', null, '/absensi', $user, null, 'attendance.remind.out');
+                $result['remind']++;
+            }
+            if ($late >= self::CHECKOUT_ESCALATE_MINUTES && $late < 8 * 60 && Cache::add("attendance:checkout-late:{$user->id}:{$day}", 1, now()->addDays(2))) {
+                $this->activity->record(null, self::MODULE, 'Anda belum absen pulang, sudah lewat '.$this->durationText($late).' dari jam pulang '.str_replace(':', '.', $end).' WIB. Absen pulang sekarang dengan foto.', null, '/absensi', $user, null, 'attendance.remind.out.late');
+                $this->notifyReviewers(sprintf('%s belum absen pulang, sudah lewat %s dari jam pulang %s WIB.', $user->name, $this->durationText($late), str_replace(':', '.', $end)), 'attendance.checkout.missing');
+                $result['escalate']++;
+            }
+        }
+
+        return $result;
     }
 
     public function dailyRecapText(Carbon $day): string

@@ -108,14 +108,14 @@ class EditorHandoffService
         $moved = null;
         $plannerItem = null;
         try {
-            $plannerItem = DB::transaction(function () use ($user, $platforms, $item, $path, $title, $caption, $today, $disk, &$moved): ContentPlannerItem {
+            $plannerItem = DB::transaction(function () use ($user, $platforms, $item, $path, $title, $caption, $startDate, $disk, &$moved): ContentPlannerItem {
                 $plannerItem = $this->planner->createItem([
                     'title' => $title,
                     'caption' => $caption !== '' ? mb_substr($caption, 0, 2000) : null,
                     'platforms' => array_values(array_map(fn (string $p): string => SocialPost::PLANNER_NAMES[$p], $platforms)),
                     'content_type' => 'REEL',
                     'status' => 'SCHEDULED',
-                    'post_date' => $today,
+                    'post_date' => $startDate,
                     'creator_name' => $user->name,
                 ], $user);
                 $moved = "social-videos/{$plannerItem->id}/".Str::random(32).'.mp4';

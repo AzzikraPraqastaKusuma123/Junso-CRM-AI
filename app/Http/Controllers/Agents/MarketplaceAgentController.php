@@ -77,8 +77,9 @@ class MarketplaceAgentController extends Controller
     public function summary(Request $request): JsonResponse
     {
         [$from, $to, $channel] = $this->filters($request);
+        $financial = $request->user()?->canViewFinancialReports() ?? false;
 
-        return response()->json($this->service->summarize($this->service->analyze($from, $to, $channel), $from, $to));
+        return response()->json($this->service->summarize($this->service->analyze($from, $to, $channel, $financial), $from, $to));
     }
 
     public function template(): StreamedResponse
@@ -94,7 +95,8 @@ class MarketplaceAgentController extends Controller
     public function report(Request $request): StreamedResponse
     {
         [$from, $to, $channel] = $this->filters($request);
-        $rows = $this->service->analyze($from, $to, $channel);
+        $financial = $request->user()?->canViewFinancialReports() ?? false;
+        $rows = $this->service->analyze($from, $to, $channel, $financial);
         $na = fn ($v): string => $v === null ? 'belum tersedia' : (string) $v;
 
         return response()->streamDownload(function () use ($rows, $na, $from, $to): void {

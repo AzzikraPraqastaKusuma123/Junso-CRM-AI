@@ -238,7 +238,7 @@ class TikTokAdsService
         // 3. Jika belum ada Meta di `ad_spend_records`, tarik ringkasan ringan dari Meta Ads jika aktif
         if ($metaSpend === 0 && $this->meta !== null) {
             try {
-                $metaRes = $this->meta->adsInsights($days);
+                $metaRes = $this->meta->adsOverview($days, true);
                 if (($metaRes['ok'] ?? false) && is_array($metaRes['summary'] ?? null)) {
                     $metaSpend = max(0, (int) ($metaRes['summary']['spend'] ?? 0));
                     $metaAttrGmv = max(0, (int) ($metaRes['summary']['purchase_value'] ?? 0));

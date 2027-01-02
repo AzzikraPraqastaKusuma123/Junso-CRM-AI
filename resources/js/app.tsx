@@ -1,4 +1,5 @@
 import { createInertiaApp, router } from "@inertiajs/react";
+import { ErrorBoundary } from "@/components/error-boundary";
 import CrmLayout from "@/layouts/crm-layout";
 import NotAppLayout from "@/layouts/not-app-layout";
 import {
@@ -13,6 +14,13 @@ import { isNotAppMode } from "@/lib/not-app-mode";
 // lebih dari 200 ms supaya perpindahan cepat tidak berkedip. Pembaruan latar
 // (partial reload, prefetch, async) tidak memunculkan layar muat.
 if (typeof window !== "undefined") {
+    // Tandai lingkungan Android APK lebih awal (berlaku untuk CrmLayout maupun NotAppLayout).
+    if (
+        (window as unknown as { JunsoAndroid?: unknown }).JunsoAndroid ||
+        navigator.userAgent.includes("JunsoNotAndroid")
+    ) {
+        document.body.dataset.androidApp = "1";
+    }
     // Studio Editor AI hanya untuk komputer: HP dan jendela kecil dapat pemberitahuan.
     installEditorDeviceGuard();
 
@@ -41,12 +49,49 @@ if (typeof window !== "undefined") {
         timer = window.setTimeout(() => {
             const el = loader();
             if (el) {
-                el.querySelector(".jl-text")!.textContent =
-                    visit.method === "get" ? "Memuat halaman…" : "Menyimpan…";
+                const label = el.querySelector(".jl-text");
+                if (label) {
+                    label.textContent =
+                        visit.method === "get" ? "Memuat halaman…" : "Menyimpan…";
+                }
                 el.classList.add("is-nav");
                 el.classList.remove("is-hidden");
             }
         }, 200);
+    });
+
+    // Tampilkan notifikasi ramah pengguna saat koneksi terputus atau sesi kedaluwarsa (419).
+    const showGlobalNotice = (text: string) => {
+        const existing = document.getElementById("junso-global-notice");
+        existing?.remove();
+        const box = document.createElement("div");
+        box.id = "junso-global-notice";
+        box.setAttribute("role", "alert");
+        box.style.cssText =
+            "position:fixed;bottom:5.5rem;left:50%;transform:translateX(-50%);z-index:9998;max-width:min(92vw,420px);padding:10px 14px;border-radius:10px;background:#09103A;color:#fff;font-size:13px;font-weight:500;box-shadow:0 10px 24px rgba(9,16,58,.24);text-align:center;";
+        box.textContent = text;
+        document.body.appendChild(box);
+        window.setTimeout(() => box.remove(), 5000);
+    };
+
+    router.on("httpException", (event) => {
+        const status = event.detail.response?.status;
+        if (status === 419) {
+            event.preventDefault();
+            showGlobalNotice(
+                "Sesi formulir kedaluwarsa. Menyegarkan halaman…",
+            );
+            window.setTimeout(() => window.location.reload(), 700);
+        }
+    });
+
+    router.on("networkError", (event) => {
+        event.preventDefault();
+        window.clearTimeout(timer);
+        loader()?.classList.add("is-hidden");
+        showGlobalNotice(
+            "Koneksi ke server terputus. Periksa internet Anda lalu coba lagi.",
+        );
     });
 
     // File, gambar, atau tautan file:/// yang dijatuhkan di luar area unggah diabaikan,
@@ -123,12 +168,15 @@ if (
 }
 
 createInertiaApp({
-    title: (title) => {
-        if (title && title.includes("JUNSO Official")) return title;
-        return "CRM Junso";
-    },
+    title: (title) =>
+        title && title.includes("JUNSO Official") ? title : "CRM Junso",
+    withApp: (app) => <ErrorBoundary>{app}</ErrorBoundary>,
     layout: (name) => {
-        if (name.startsWith("auth/") || name.startsWith("public/")) {
+        if (
+            name === "error" ||
+            name.startsWith("auth/") ||
+            name.startsWith("public/")
+        ) {
             return undefined;
         }
         // Aplikasi HP NOT Junso: halaman NOT dan Profil Akun tanpa menu CRM lain.

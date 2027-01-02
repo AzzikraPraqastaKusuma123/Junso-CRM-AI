@@ -1,7 +1,8 @@
-import { Link } from "@inertiajs/react";
+import { Link, usePage } from "@inertiajs/react";
 import { CalendarHeart, KeyRound, PackageCheck, Truck } from "lucide-react";
 import { useState } from "react";
 import { channelBadgeClass, formatDateTime } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 export type StockOutflow = {
     channels: Array<{
@@ -66,6 +67,8 @@ export function StockOutflowSection({
     onInputEvent?: () => void;
     eventLocked?: boolean;
 }) {
+    const { auth } = usePage<SharedProps>().props;
+    const canOpenOrders = auth.user?.role !== "administrator";
     const [showAll, setShowAll] = useState(false);
     const channels = [...data.channels].sort(
         (a, b) => CHANNEL_ORDER.indexOf(a.code) - CHANNEL_ORDER.indexOf(b.code),
@@ -109,13 +112,15 @@ export function StockOutflowSection({
                                 : "Input Penjualan Event"}
                         </button>
                     ) : null}
-                    <Link
-                        href="/orders?status=ready_to_ship"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
-                    >
-                        <Truck className="h-3.5 w-3.5" />
-                        Buka antrean kemas
-                    </Link>
+                    {canOpenOrders && (
+                        <Link
+                            href="/orders?status=ready_to_ship"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
+                        >
+                            <Truck className="h-3.5 w-3.5" />
+                            Buka antrean kemas
+                        </Link>
+                    )}
                 </div>
             </div>
 
@@ -200,12 +205,18 @@ export function StockOutflowSection({
                                                 {SHORT_NAME[o.channel_code] ??
                                                     o.channel}
                                             </span>
-                                            <Link
-                                                href={`/orders/${o.id}`}
-                                                className="font-mono hover:text-navy"
-                                            >
-                                                {o.order_number}
-                                            </Link>
+                                            {canOpenOrders ? (
+                                                <Link
+                                                    href={`/orders/${o.id}`}
+                                                    className="font-mono hover:text-navy"
+                                                >
+                                                    {o.order_number}
+                                                </Link>
+                                            ) : (
+                                                <span className="font-mono">
+                                                    {o.order_number}
+                                                </span>
+                                            )}
                                         </p>
                                         <p className="mt-0.5 truncate text-[11px] text-text-muted">
                                             {o.items}
@@ -233,7 +244,7 @@ export function StockOutflowSection({
                             ))}
                         </ul>
                     )}
-                    {data.waiting.length > 8 ? (
+                    {data.waiting.length > 8 && canOpenOrders ? (
                         <Link
                             href="/orders?status=ready_to_ship"
                             className="mt-2 inline-block text-xs font-semibold text-navy hover:underline"

@@ -88,7 +88,7 @@ export type Props = {
     today: string;
     rules: Rules;
     platforms: { key: PlatformKey; label: string; group: "meta" | "tiktok"; caption_max: number }[];
-    connections: Record<PlatformKey, { ready: boolean; account: string | null }>;
+    connections: Record<PlatformKey, { ready: boolean; account: string | null; problem?: string | null }>;
     tiktokDraft: { enabled: boolean; ready: boolean };
     quotas: Record<PlatformKey, Quota>;
     sheet: SheetStatus;

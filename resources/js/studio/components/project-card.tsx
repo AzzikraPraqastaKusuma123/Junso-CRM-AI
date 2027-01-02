@@ -136,7 +136,7 @@ function ProjectHistoryModal({
             onClick={onClose}
         >
             <div
-                className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line-2 bg-panel shadow-2xl"
+                className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line-2 bg-panel shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5">
@@ -153,7 +153,7 @@ function ProjectHistoryModal({
                         type="button"
                         onClick={onClose}
                         aria-label="Tutup riwayat"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel-3 hover:text-white"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel-3 hover:text-white sm:h-8 sm:w-8"
                     >
                         <X className="h-4 w-4" />
                     </button>

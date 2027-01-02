@@ -424,7 +424,72 @@ class TokenMonitorService
             $out[] = $meta;
         }
 
+        $tiktokContent = $this->tiktokContentToken();
+        if ($tiktokContent !== null) {
+            $out[] = $tiktokContent;
+        }
+
         return $out;
+    }
+
+    /**
+     * Sambungan TikTok Konten (Display API / Login Kit) untuk tarik video organik.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function tiktokContentToken(): ?array
+    {
+        $svc = app(TikTokContentService::class);
+        $s = $svc->status();
+        if (! $s['configured'] && ! $s['connected']) {
+            return null;
+        }
+
+        $expiresAt = $s['refresh_expires_at'] ? Carbon::parse((string) $s['refresh_expires_at']) : null;
+        $remainingSec = $expiresAt !== null ? (int) now()->diffInSeconds($expiresAt, false) : null;
+        $needsReconnect = (bool) ($s['needs_reconnect'] ?? false);
+
+        $status = 'unconfigured';
+        $label = 'Belum disambungkan';
+        if ($s['connected']) {
+            if ($needsReconnect) {
+                $status = 'expired';
+                $label = 'Perlu Sambungkan Ulang';
+            } elseif ($remainingSec !== null && $remainingSec <= 0) {
+                $status = 'expired';
+                $label = $this->formatRemaining(true, $remainingSec);
+            } elseif ($remainingSec !== null && $remainingSec <= 7 * 86400) {
+                $status = 'expiring_soon';
+                $label = $this->formatRemaining(true, $remainingSec);
+            } else {
+                $status = 'active';
+                $label = $this->formatRemaining(true, $remainingSec);
+            }
+        }
+
+        $modeLabel = match ($s['mode'] ?? '') {
+            'sandbox' => 'Sandbox',
+            'production' => 'Production',
+            default => 'Display API',
+        };
+
+        return [
+            'id' => -1,
+            'code' => 'tiktok_content',
+            'name' => "TikTok Konten ({$modeLabel})",
+            'shop_name' => $s['display_name'] ?: 'Akun TikTok Organik',
+            'external_shop_id' => null,
+            'token_type' => "OAuth Login Kit ({$modeLabel} · Auto-Refresh)",
+            'is_configured' => (bool) $s['connected'],
+            'has_access_token' => (bool) $s['connected'] && ! $needsReconnect,
+            'has_refresh_token' => (bool) $s['connected'] && ! $needsReconnect,
+            'can_refresh' => false,
+            'expires_at' => $needsReconnect ? null : $expiresAt?->toIso8601String(),
+            'remaining_seconds' => $needsReconnect ? null : $remainingSec,
+            'remaining_label' => $label,
+            'status' => $status,
+            'last_synced_at' => $s['last_synced_at'] ?? null,
+        ];
     }
 
     /**

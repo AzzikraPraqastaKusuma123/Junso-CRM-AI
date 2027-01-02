@@ -101,6 +101,16 @@ return [
         'enabled' => (bool) env('SOCIAL_PUBLISH_ENABLED', false),
     ],
 
+    // Server lokal menolak panggilan ke akun perusahaan (Meta, TikTok, Shopee, WhatsApp, toko) secara bawaan.
+    'platform_guard' => [
+        'enabled' => (bool) env('CRM_BLOCK_PLATFORM_API', env('APP_ENV') === 'local'),
+    ],
+
+    // Jeda otomatis panggilan Meta dan Threads saat aplikasi diblokir atau batas panggilan hampir habis.
+    'meta_breaker' => [
+        'enabled' => (bool) env('CRM_META_BREAKER', env('APP_ENV') !== 'testing'),
+    ],
+
     'alerts' => [
         'telegram_bot_token' => env('ALERT_TELEGRAM_BOT_TOKEN'),
         'telegram_chat_id' => env('ALERT_TELEGRAM_CHAT_ID'),
@@ -111,7 +121,7 @@ return [
     'ai' => [
         'provider' => env('AI_PROVIDER', 'local'),
         'api_key' => env('AI_API_KEY'),
-        'model' => env('AI_MODEL', 'gemini-3.5-flash-lite'),
+        'model' => env('AI_MODEL', 'gemini-2.5-flash-lite'),
         'daily_token_limit' => (int) env('AI_DAILY_TOKEN_LIMIT', 0),
         'monthly_token_limit' => (int) env('AI_MONTHLY_TOKEN_LIMIT', 0),
     ],
@@ -121,7 +131,10 @@ return [
         // Host foto produk yang boleh diambil lewat /studio/crm-gambar supaya ekspor MP4 tidak gagal. Hanya https.
         'image_hosts' => array_values(array_filter(array_map(
             fn (string $h): string => strtolower(trim($h)),
-            explode(',', (string) env('STUDIO_IMAGE_HOSTS', 'junso.id,www.junso.id,crm.junso.id')),
+            explode(',', (string) env(
+                'STUDIO_IMAGE_HOSTS',
+                'junso.id,www.junso.id,crm.junso.id,cf.shopee.co.id,down-id.img.susercontent.com,p16-oec-va.ibyteimg.com,p16-oec-sg.ibyteimg.com,p19-oec-va.ibyteimg.com,p16-sign-sg.tiktokcdn.com,p16-sign-va.tiktokcdn.com,images.tokopedia.net'
+            )),
         ))),
         // Wajib sambung Claude sebelum membuat proyek. Mati bawaan: Studio bisa dipakai tanpa Claude. Isi true di .env untuk mewajibkan lagi.
         'require_claude' => (bool) env('STUDIO_REQUIRE_CLAUDE', false),

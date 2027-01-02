@@ -104,6 +104,9 @@ class AttendanceStoryService
             if ($record->check_out_zone === 'out') {
                 $detail .= ', di luar zona kantor'.($record->check_out_distance_m !== null ? ' '.number_format((int) $record->check_out_distance_m, 0, ',', '.').' m dari kantor' : '');
             }
+            if ($record->check_out_ai_status === 'flagged') {
+                $detail .= '. Foto pulang perlu dicek: '.rtrim((string) $record->check_out_ai_summary, '.');
+            }
             $add($record->check_out_at->copy()->setTimezone($tz), 'out', 'Absen pulang', $detail, [
                 'photo' => $record->check_out_photo_path ? route('attendance.photo', [$record, 'out']) : null,
             ]);
@@ -271,6 +274,7 @@ class AttendanceStoryService
                 'check_out' => $out?->format('H.i'),
                 'photo_in' => $r?->check_in_photo_path ? route('attendance.photo', [$r, 'in']) : null,
                 'photo_out' => $r?->check_out_photo_path ? route('attendance.photo', [$r, 'out']) : null,
+                'out_flag' => $r?->check_out_ai_status === 'flagged',
                 'work_minutes' => $minutes,
                 'state' => $state,
                 'label' => $label,

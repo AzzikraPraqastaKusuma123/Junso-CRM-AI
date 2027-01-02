@@ -6,7 +6,7 @@ use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Satu blok jadwal live, contoh: TikTok FEVES jam 19 sampai 22, host Tasya. */
+/** Satu blok jadwal live, contoh: TikTok jam 19 sampai 22, host Tasya. */
 class LiveHostSlot extends Model
 {
     use RecordsHistory;

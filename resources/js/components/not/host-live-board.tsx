@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { RecordHistoryButton } from "@/components/record-history";
 import { SidePanel } from "@/components/side-panel";
 
@@ -2165,6 +2166,7 @@ function SlotPanel({
     const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
     const isEdit = draft.id !== undefined;
 
     const set = <K extends keyof SlotDraft>(k: K, v: SlotDraft[K]) =>
@@ -2206,13 +2208,23 @@ function SlotPanel({
         }
     };
 
-    const remove = () => {
-        if (!isEdit || !window.confirm("Hapus jadwal ini?")) return;
+    const remove = async () => {
+        if (!isEdit) return;
+        const ok = await askConfirm({
+            title: "Hapus jadwal LIVE ini?",
+            message: "Slot jadwal yang dipilih akan dihapus dari daftar.",
+            confirmLabel: "Hapus jadwal",
+            danger: true,
+        });
+        if (!ok) return;
         setSaving(true);
+        setError(null);
         router.delete(`/tasks/host-live/slots/${draft.id}`, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => onClose(),
+            onError: (errs: Record<string, string>) =>
+                setError(firstError(errs)),
             onFinish: () => setSaving(false),
         });
     };
@@ -2516,7 +2528,7 @@ function SlotPanel({
                         isEdit ? (
                             <button
                                 type="button"
-                                onClick={remove}
+                                onClick={() => void remove()}
                                 disabled={saving}
                                 className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                             >
@@ -2527,6 +2539,7 @@ function SlotPanel({
                     }
                 />
             </form>
+            {confirmDialog}
         </SidePanel>
     );
 }

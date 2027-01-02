@@ -218,4 +218,88 @@ class TikTokContentSyncTest extends TestCase
         Http::assertNothingSent();
         $this->assertFalse(app(TikTokContentService::class)->isConnected());
     }
+
+    public function test_key_diagnostic_rejects_swapped_secret_and_detects_sandbox_vs_production(): void
+    {
+        $service = app(TikTokContentService::class);
+
+        $sandbox = $service->keyDiagnostic('sbawm36pd184y2ol97', 'eLXznrhvIPojCLHVy4QCFWATXzbNLWqB');
+        $this->assertTrue($sandbox['valid']);
+        $this->assertSame('sandbox', $sandbox['mode']);
+
+        $prod = $service->keyDiagnostic('aw62l5bicofp294l', 'eLXznrhvIPojCLHVy4QCFWATXzbNLWqB');
+        $this->assertTrue($prod['valid']);
+        $this->assertSame('production', $prod['mode']);
+
+        $swapped = $service->keyDiagnostic('eLXznrhvIPojCLHVy4QCFWATXzbNLWqB', 'eLXznrhvIPojCLHVy4QCFWATXzbNLWqB');
+        $this->assertFalse($swapped['valid']);
+        $this->assertSame('invalid', $swapped['mode']);
+
+        $secretInKey = $service->keyDiagnostic('eLXznrhvIPojCLHVy4QCFWATXzbNLWqB', 'other_secret_1234567890123456789');
+        $this->assertFalse($secretInKey['valid']);
+        $this->assertSame('invalid', $secretInKey['mode']);
+
+        // Connect endpoint menolak key invalid sebelum melempar browser ke TikTok.
+        app(CrmSettingsService::class)->update([
+            'tiktok_content_client_key' => 'eLXznrhvIPojCLHVy4QCFWATXzbNLWqB',
+            'tiktok_content_client_secret' => 'other_secret_1234567890123456789',
+        ]);
+        $admin = $this->user(UserRole::Administrator, 'admin-diag@junso.id');
+        $this->actingAs($admin)
+            ->get('/settings/tiktok-content/connect')
+            ->assertRedirect(route('settings.index'))
+            ->assertSessionHas('error');
+    }
+
+    public function test_permanent_invalid_refresh_token_pauses_auto_sync_until_reconnected(): void
+    {
+        $this->configure();
+        $calls = 0;
+        Http::fake(function (Request $request) use (&$calls) {
+            if (str_contains($request->url(), '/oauth/token/')) {
+                $calls++;
+                if ($calls === 1) {
+                    return Http::response([
+                        'access_token' => 'at_initial',
+                        'refresh_token' => 'rt_initial',
+                        'open_id' => 'open_1',
+                        'scope' => 'user.info.basic,video.list',
+                        'expires_in' => 7200,
+                        'refresh_expires_in' => 15552000,
+                    ]);
+                }
+
+                return Http::response([
+                    'error' => 'invalid_grant',
+                    'error_description' => 'Refresh token is invalid or expired.',
+                ], 400);
+            }
+            if (str_contains($request->url(), '/user/info/')) {
+                return Http::response(['data' => ['user' => ['display_name' => 'Junso Official']], 'error' => ['code' => 'ok']]);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $service = app(TikTokContentService::class);
+        $service->exchangeCode('auth_code_1');
+
+        // Paksa access token kedaluwarsa supaya memicu refresh_token yang gagal permanen.
+        $this->travel(3)->hours();
+        $firstFail = $service->sync();
+        $this->assertFalse($firstFail['ok']);
+        $this->assertTrue($service->needsReconnect());
+        $this->assertSame(2, $calls);
+
+        // Panggilan cron otomatis berikutnya tidak boleh menembak endpoint OAuth TikTok lagi.
+        $paused = $service->sync();
+        $this->assertFalse($paused['ok']);
+        $this->assertStringContainsString('dijeda', $paused['message']);
+        $this->assertSame(2, $calls);
+
+        // Panggilan manual (force: true) tetap mencoba sekali lagi.
+        $manual = $service->sync(force: true);
+        $this->assertFalse($manual['ok']);
+        $this->assertSame(3, $calls);
+    }
 }

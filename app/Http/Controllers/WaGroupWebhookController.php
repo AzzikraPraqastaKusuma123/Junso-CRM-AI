@@ -8,13 +8,15 @@ use App\Services\WaGroupSetupService;
 use App\Services\WhatsAppGroupBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
  * Webhook pesan masuk dari gerbang WhatsApp (Fonnte / Wablas) untuk grup komunitas.
  * Dilindungi kunci pengaman bersama yang WAJIB diisi, bukan login. CSRF dikecualikan
- * di bootstrap/app.php. Gerbang tidak bisa menambah header, jadi kunci boleh
- * dikirim lewat ?secret= di alamat webhook.
+ * di bootstrap/app.php. Fonnte dan Wablas tidak bisa menambah header, jadi kunci boleh
+ * dikirim lewat ?secret= di alamat webhook. Header X-Webhook-Secret tetap diutamakan.
+ * Kunci wajib minimal 24 huruf saat disimpan, dan alamat yang salah kunci berulang kali dikunci sementara.
  */
 class WaGroupWebhookController extends Controller
 {
@@ -35,8 +37,16 @@ class WaGroupWebhookController extends Controller
 
             return response()->json(['ok' => false, 'message' => 'Kunci pengaman webhook belum diisi di CRM.'], 403);
         }
+        // Penebak kunci dihentikan: 20 kali salah dari satu alamat internet dikunci 15 menit.
+        $guessKey = 'wa-webhook-wrong:'.sha1((string) $request->ip());
+        if (RateLimiter::tooManyAttempts($guessKey, 20)) {
+            $setup->recordWebhook('secret_wrong', $payload, $provider);
+
+            return response()->json(['ok' => false, 'message' => 'Terlalu banyak kunci salah. Coba lagi nanti.'], 429);
+        }
         $given = (string) ($request->header('X-Webhook-Secret') ?? $request->query('secret', ''));
         if (! hash_equals($secret, $given)) {
+            RateLimiter::hit($guessKey, 900);
             $setup->recordWebhook('secret_wrong', $payload, $provider);
 
             return response()->json(['ok' => false, 'message' => 'Secret tidak cocok.'], 401);

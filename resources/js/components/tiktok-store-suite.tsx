@@ -24,6 +24,9 @@ import { TikTokBuyerCsInbox } from "@/components/tiktok-buyer-cs-inbox";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
+const apiFetch = (input: RequestInfo | URL, init?: RequestInit) =>
+    window.fetch(input, { credentials: "same-origin", ...init });
+
 export type StoreSuiteTabKey =
     | "cs"
     | "editor"
@@ -314,7 +317,7 @@ export function TikTokStoreSuite({
     useEffect(() => {
         if (!tiktokConnected) return;
         let active = true;
-        fetch("/affiliates/tiktok-platform/bootstrap", {
+        apiFetch("/affiliates/tiktok-platform/bootstrap", {
             headers: { Accept: "application/json" },
         })
             .then((r) => (r.ok ? r.json() : null))
@@ -342,7 +345,7 @@ export function TikTokStoreSuite({
         setAiCopy(null);
         setProdDiagnosis(null);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/tiktok-suite/products/${encodeURIComponent(pid)}`,
                 { headers: { Accept: "application/json" } },
             );
@@ -371,22 +374,28 @@ export function TikTokStoreSuite({
     const loadAnalytics = useCallback(async (days: number) => {
         setAnalyticsLoading(true);
         try {
-            const res = await fetch(`/tiktok-suite/analytics?days=${days}`, {
+            const res = await apiFetch(`/tiktok-suite/analytics?days=${days}`, {
                 headers: { Accept: "application/json" },
             });
-            const data = (await res.json()) as AnalyticsData;
+            const data = (await res.json().catch(() => null)) as AnalyticsData | null;
+            if (!res.ok || !data) {
+                setAnalytics(null);
+                flash("error", `Gagal memuat analitik toko TikTok (HTTP ${res.status}).`);
+                return;
+            }
             setAnalytics(data);
         } catch {
             setAnalytics(null);
+            flash("error", "Koneksi terputus saat memuat analitik toko TikTok.");
         } finally {
             setAnalyticsLoading(false);
         }
-    }, []);
+    }, [flash]);
 
     const loadReturns = useCallback(async (days: number) => {
         setReturnsLoading(true);
         try {
-            const res = await fetch(`/tiktok-suite/returns?days=${days}`, {
+            const res = await apiFetch(`/tiktok-suite/returns?days=${days}`, {
                 headers: { Accept: "application/json" },
             });
             const data = await res.json();
@@ -407,17 +416,23 @@ export function TikTokStoreSuite({
     const loadCreatorContent = useCallback(async () => {
         setContentLoading(true);
         try {
-            const res = await fetch("/tiktok-suite/creator-content", {
+            const res = await apiFetch("/tiktok-suite/creator-content", {
                 headers: { Accept: "application/json" },
             });
-            const data = (await res.json()) as CreatorContentData;
+            const data = (await res.json().catch(() => null)) as CreatorContentData | null;
+            if (!res.ok || !data) {
+                setContentData(null);
+                flash("error", `Gagal memuat konten kreator TikTok (HTTP ${res.status}).`);
+                return;
+            }
             setContentData(data);
         } catch {
             setContentData(null);
+            flash("error", "Koneksi terputus saat memuat konten kreator TikTok.");
         } finally {
             setContentLoading(false);
         }
-    }, []);
+    }, [flash]);
 
     useEffect(() => {
         if (!tiktokConnected) return;
@@ -446,7 +461,7 @@ export function TikTokStoreSuite({
         if (!editTitle.trim()) return;
         setAiBusy(true);
         try {
-            const res = await fetch("/tiktok-suite/products/ai-copy", {
+            const res = await apiFetch("/tiktok-suite/products/ai-copy", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -483,7 +498,7 @@ export function TikTokStoreSuite({
         if (!selectedProductId) return;
         setSavingProduct(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/tiktok-suite/products/${encodeURIComponent(selectedProductId)}`,
                 {
                     method: "POST",
@@ -528,9 +543,17 @@ export function TikTokStoreSuite({
         action: "activate" | "deactivate",
     ) => {
         if (!selectedProductId) return;
+        if (
+            action === "deactivate" &&
+            !window.confirm(
+                "Nonaktifkan produk ini di TikTok Shop? Pembeli tidak akan bisa membelinya sampai diaktifkan kembali.",
+            )
+        ) {
+            return;
+        }
         setSavingProduct(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/tiktok-suite/products/${encodeURIComponent(selectedProductId)}`,
                 {
                     method: "POST",
@@ -559,7 +582,7 @@ export function TikTokStoreSuite({
     const handleDiagnoseAi = async () => {
         setDiagnosing(true);
         try {
-            const res = await fetch("/tiktok-suite/analytics/diagnose", {
+            const res = await apiFetch("/tiktok-suite/analytics/diagnose", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -587,7 +610,7 @@ export function TikTokStoreSuite({
     const handleSyncReturnsToQc = async () => {
         setSyncingQc(true);
         try {
-            const res = await fetch("/tiktok-suite/returns/sync-qc", {
+            const res = await apiFetch("/tiktok-suite/returns/sync-qc", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -619,7 +642,7 @@ export function TikTokStoreSuite({
     const handleSendReminderToGroup = async () => {
         setRemindingGroup(true);
         try {
-            const res = await fetch("/tiktok-suite/creator-content/remind", {
+            const res = await apiFetch("/tiktok-suite/creator-content/remind", {
                 method: "POST",
                 headers: {
                     Accept: "application/json",
@@ -643,7 +666,7 @@ export function TikTokStoreSuite({
         if (!selectedProductId || prodDiagLoading) return;
         setProdDiagLoading(true);
         try {
-            const res = await fetch(
+            const res = await apiFetch(
                 `/tiktok-suite/products/${encodeURIComponent(selectedProductId)}/diagnose`,
                 { headers: { Accept: "application/json" } },
             );
@@ -671,6 +694,14 @@ export function TikTokStoreSuite({
         item: ReturnItem,
         action: "approve" | "reject",
     ) => {
+        if (
+            action === "approve" &&
+            !window.confirm(
+                `Setujui pengajuan ${item.kind === "return" ? "retur/refund" : "pembatalan"} pesanan ${item.order_id ?? item.external_id} di TikTok Shop? Tindakan ini langsung diproses oleh TikTok.`,
+            )
+        ) {
+            return;
+        }
         const key = `${item.kind}-${item.external_id}`;
         setReviewingKey(key);
         try {
@@ -697,7 +728,7 @@ export function TikTokStoreSuite({
                 }
             }
 
-            const res = await fetch(url, {
+            const res = await apiFetch(url, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -769,7 +800,8 @@ export function TikTokStoreSuite({
                     <button
                         type="button"
                         onClick={() => setBanner(null)}
-                        className="rounded p-0.5 hover:bg-black/5"
+                        aria-label="Tutup pemberitahuan"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/5"
                     >
                         <X className="h-3.5 w-3.5" />
                     </button>

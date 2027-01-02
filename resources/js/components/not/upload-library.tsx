@@ -2,6 +2,7 @@ import { Check, Film, ImageIcon, Loader2, RefreshCw, Search, UploadCloud, X } fr
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readXsrf } from "@/components/agents/agent-shell";
 import { Segmented, btn } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 
 /** Media Library Upload Konten: foto dan video yang pernah diunggah tim, bisa dipakai ulang tanpa unggah lagi. */
 
@@ -260,7 +261,7 @@ export function UploadLibrary({ canUpload, onUse }: { canUpload: boolean; onUse:
             {useErrors.length > 0 && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] text-red-800">{useErrors[0]}</p>}
 
             {canUpload && selected.length > 0 && (
-                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 shadow-md sm:px-4">
+                <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 pr-16 shadow-md sm:px-4 sm:pr-20">
                     <p className="text-[13px] text-text-primary">
                         <b>{selected.length}</b> media dipilih
                     </p>
@@ -298,11 +299,10 @@ export function LibraryPicker({
     const [busy, setBusy] = useState(false);
     const shown = useFiltered(items, filter, query);
 
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
+    const closePicker = useCallback(() => {
+        if (!busy) onClose();
     }, [busy, onClose]);
+    useModalBehavior(true, closePicker);
 
     const toggle = (it: LibraryItem) =>
         setSelected((prev) => {
@@ -319,7 +319,7 @@ export function LibraryPicker({
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="lib-title" onClick={() => !busy && onClose()}>
-            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-t-[12px] border border-border-subtle bg-[#F3F5F8] shadow-lg sm:rounded-[12px]" onClick={(e) => e.stopPropagation()}>
+            <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col rounded-t-[12px] border border-border-subtle bg-[#F3F5F8] shadow-lg sm:rounded-[12px]" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-2 rounded-t-[12px] border-b border-border-subtle bg-surface px-4 py-3 sm:px-5">
                     <div>
                         <h3 id="lib-title" className="text-[16px] font-semibold text-text-primary">

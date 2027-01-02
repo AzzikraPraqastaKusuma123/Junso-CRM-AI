@@ -97,8 +97,13 @@ class WebhookController extends Controller
 
         $signature = (string) ($request->header('Authorization') ?? $request->header('X-Shopee-Signature') ?? '');
         $rawBody = $request->getContent();
+        $canonicalUrl = rtrim((string) config('app.url'), '/').'/webhooks/shopee';
+        $sigOk = $signature !== '' && (
+            $shopee->verifyWebhookSignature($request->fullUrl(), $rawBody, $signature)
+            || ($canonicalUrl !== $request->fullUrl() && $shopee->verifyWebhookSignature($canonicalUrl, $rawBody, $signature))
+        );
 
-        if ($signature === '' || ! $shopee->verifyWebhookSignature($request->fullUrl(), $rawBody, $signature)) {
+        if (! $sigOk) {
             $this->recordWebhookFailure($alerts, $channel, 'shopee.webhook_invalid_signature', 'Signature Webhook Shopee ditolak', 'Verifikasi signature /webhooks/shopee gagal. Periksa Partner Key Shopee di Setelan API.', '/settings');
 
             return response()->json(['message' => 'Invalid Shopee signature.'], 401);
@@ -106,6 +111,12 @@ class WebhookController extends Controller
 
         $payload = json_decode($rawBody, true);
         $data = is_array($payload) ? $payload : [];
+
+        // Abaikan push milik toko lain yang kebetulan memakai Partner App yang sama.
+        $incomingShopId = isset($data['shop_id']) ? trim((string) $data['shop_id']) : '';
+        if ($incomingShopId !== '' && (string) $channel->external_shop_id !== '' && $incomingShopId !== (string) $channel->external_shop_id) {
+            return response()->json(['ok' => true, 'ignored' => 'foreign_shop']);
+        }
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
@@ -118,27 +129,41 @@ class WebhookController extends Controller
             'created_at' => now(),
         ]);
 
-        try {
-            if ($shopee->isConfigured($channel)) {
-                $sync->syncOrders($channel, now()->subMinutes(15));
-            }
-            $orderSn = isset($data['data']['ordersn']) ? trim((string) $data['data']['ordersn']) : '';
-            if ($orderSn !== '' && Cache::add('shopee:webhook:act:'.$orderSn.':'.($data['code'] ?? 'e'), true, now()->addHours(2))) {
-                $activity->record(
-                    actor: null,
-                    module: 'Pesanan',
-                    message: "Update real-time pesanan Shopee #{$orderSn}.",
-                    publicMessage: "Update pesanan Shopee #{$orderSn} masuk.",
-                    link: '/orders',
-                    action: 'webhook.shopee.order',
-                );
-            }
-            $alerts->resolveByCode('shopee.webhook_invalid_signature', $channel);
-            $alerts->resolveByCode('shopee.webhook_error', $channel);
-        } catch (Throwable $e) {
-            $this->recordWebhookFailure($alerts, $channel, 'shopee.webhook_error', 'Gagal memproses Webhook Shopee', $e->getMessage());
+        $orderSn = isset($data['data']['ordersn']) ? trim((string) $data['data']['ordersn']) : '';
+        if ($orderSn !== '' && Cache::add('shopee:webhook:act:'.$orderSn.':'.($data['code'] ?? 'e'), true, now()->addHours(2))) {
+            $activity->record(
+                actor: null,
+                module: 'Pesanan',
+                message: "Update real-time pesanan Shopee #{$orderSn}.",
+                publicMessage: "Update pesanan Shopee #{$orderSn} masuk.",
+                link: '/orders',
+                action: 'webhook.shopee.order',
+            );
+        }
+        $alerts->resolveByCode('shopee.webhook_invalid_signature', $channel);
+        $alerts->resolveByCode('shopee.webhook_error', $channel);
 
-            return response()->json(['message' => 'Gagal memproses webhook Shopee.'], 500);
+        // Jalankan sync pesanan secara asinkron setelah HTTP 200 (batas timeout Shopee Push adalah 5 detik).
+        if ($shopee->isConfigured($channel) && Cache::add('shopee:webhook:sync-lock:'.$channel->id, true, now()->addSeconds(15))) {
+            $channelId = $channel->id;
+            defer(function () use ($channelId): void {
+                try {
+                    $ch = Channel::query()->find($channelId);
+                    if ($ch !== null) {
+                        app(OmnichannelSyncService::class)->syncOrders($ch, now()->subMinutes(15));
+                    }
+                } catch (Throwable $e) {
+                    $ch = Channel::query()->find($channelId);
+                    app(SystemAlertService::class)->report(
+                        code: 'shopee.webhook_error',
+                        title: 'Gagal memproses Webhook Shopee',
+                        message: $e->getMessage(),
+                        channel: $ch,
+                        severity: SystemAlert::SEVERITY_WARNING,
+                        actionUrl: '/sync-logs?status=failed',
+                    );
+                }
+            });
         }
 
         return response()->json(['ok' => true]);
@@ -197,9 +222,21 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'ignored' => 'shop_mismatch']);
         }
 
+        // Pesan lama yang direkam lalu dikirim ulang ditolak. Batasnya sama dengan masa ingat nomor notifikasi di bawah,
+        // jadi pesan sah yang dikirim ulang TikTok saat server sempat gagal tetap diterima.
+        $sentAt = is_numeric($data['timestamp'] ?? null) ? (int) $data['timestamp'] : null;
+        if ($sentAt !== null && $sentAt > 0) {
+            $sentAt = $sentAt > 100000000000 ? intdiv($sentAt, 1000) : $sentAt;
+            if ($sentAt < now()->subDays(2)->getTimestamp() || $sentAt > now()->addMinutes(10)->getTimestamp()) {
+                return response()->json(['ok' => true, 'ignored' => 'stale']);
+            }
+        }
+
         // TikTok mengirim ulang (at-least-once): notifikasi yang sama hanya diproses sekali.
+        // Tanpa nomor notifikasi, isi pesan yang sama persis dianggap notifikasi yang sama.
         $notificationId = (string) ($data['tts_notification_id'] ?? '');
-        if ($notificationId !== '' && ! Cache::add('tiktok:webhook:'.$notificationId, true, now()->addDays(2))) {
+        $dedupKey = $notificationId !== '' ? $notificationId : 'body:'.hash('sha256', $rawBody);
+        if (! Cache::add('tiktok:webhook:'.$dedupKey, true, now()->addDays(2))) {
             return response()->json(['ok' => true, 'duplicate' => true]);
         }
 
@@ -320,6 +357,12 @@ class WebhookController extends Controller
         string $message,
         string $actionUrl = '/sync-logs?status=failed',
     ): void {
+        // Batasi pencatatan gagal tidak terautentikasi per kode agar scanner bot tidak membanjiri sync_logs & Telegram.
+        $cooldownKey = 'webhook:fail-throttle:'.$code.':'.($channel?->id ?? 0);
+        if (! app()->runningUnitTests() && ! Cache::add($cooldownKey, 1, now()->addMinutes(10))) {
+            return;
+        }
+
         if ($channel !== null) {
             SyncLog::query()->create([
                 'channel_id' => $channel->id,

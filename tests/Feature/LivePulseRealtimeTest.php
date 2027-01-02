@@ -45,6 +45,7 @@ class LivePulseRealtimeTest extends TestCase
         );
         $this->assertNotNull($ev);
 
+        // Owner menerima detak aktivitas bisnis, tetapi tidak menerima alert teknis API/Sistem khusus Admin.
         $this->actingAs($owner)->getJson('/live/pulse')
             ->assertOk()
             ->assertJsonStructure([
@@ -59,8 +60,9 @@ class LivePulseRealtimeTest extends TestCase
                 'apk_version_code',
             ])
             ->assertJsonPath('latest_activity_id', $ev->id)
-            ->assertJsonPath('latest_alert_id', $alert->id);
+            ->assertJsonPath('latest_alert_id', 0);
 
+        // Hanya Administrator yang menerima alert sistem dan koneksi API.
         $this->actingAs($admin)->getJson('/live/pulse')
             ->assertOk()
             ->assertJsonPath('latest_alert_id', $alert->id);

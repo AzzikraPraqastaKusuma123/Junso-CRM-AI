@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\ShopeeContentLiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * OAuth & sinkronisasi khusus App terpisah Shopee Open Platform:
@@ -13,10 +14,18 @@ use Illuminate\Http\Request;
  */
 class ShopeeMediaController extends Controller
 {
-    public function connectVideo(ShopeeContentLiveService $media): RedirectResponse
+    private const VIDEO_STATE_KEY = 'shopee_video_oauth_state';
+
+    private const LIVE_STATE_KEY = 'shopee_live_oauth_state';
+
+    public function connectVideo(Request $request, ShopeeContentLiveService $media): RedirectResponse
     {
-        $url = $media->videoAuthorizeUrl();
+        $state = Str::random(40);
+        $request->session()->put(self::VIDEO_STATE_KEY, $state);
+        $url = $media->videoAuthorizeUrl($state);
         if ($url === null) {
+            $request->session()->forget(self::VIDEO_STATE_KEY);
+
             return redirect()->route('settings.index')->with('error', 'Isi Partner ID dan Partner Key Shopee Video terlebih dahulu lalu Simpan Pengaturan.');
         }
 
@@ -25,6 +34,12 @@ class ShopeeMediaController extends Controller
 
     public function callbackVideo(Request $request, ShopeeContentLiveService $media): RedirectResponse
     {
+        $expectedState = (string) $request->session()->pull(self::VIDEO_STATE_KEY, '');
+        $givenState = trim((string) $request->query('state', ''));
+        if ($expectedState === '' || $givenState === '' || ! hash_equals($expectedState, $givenState)) {
+            return redirect()->route('settings.index')->with('error', 'Sesi otorisasi Shopee Video tidak valid atau kedaluwarsa. Coba sambungkan ulang.');
+        }
+
         $code = trim((string) $request->query('code', ''));
         $shopId = trim((string) $request->query('shop_id', ''));
         $userId = trim((string) ($request->query('main_account_id') ?? $request->query('user_id') ?? ''));
@@ -60,10 +75,14 @@ class ShopeeMediaController extends Controller
         return back()->with('success', 'Koneksi Shopee Video diputuskan. Data video yang sudah tersimpan tetap ada.');
     }
 
-    public function connectLive(ShopeeContentLiveService $media): RedirectResponse
+    public function connectLive(Request $request, ShopeeContentLiveService $media): RedirectResponse
     {
-        $url = $media->liveAuthorizeUrl();
+        $state = Str::random(40);
+        $request->session()->put(self::LIVE_STATE_KEY, $state);
+        $url = $media->liveAuthorizeUrl($state);
         if ($url === null) {
+            $request->session()->forget(self::LIVE_STATE_KEY);
+
             return redirect()->route('settings.index')->with('error', 'Isi Partner ID dan Partner Key Shopee Live terlebih dahulu lalu Simpan Pengaturan.');
         }
 
@@ -72,6 +91,12 @@ class ShopeeMediaController extends Controller
 
     public function callbackLive(Request $request, ShopeeContentLiveService $media): RedirectResponse
     {
+        $expectedState = (string) $request->session()->pull(self::LIVE_STATE_KEY, '');
+        $givenState = trim((string) $request->query('state', ''));
+        if ($expectedState === '' || $givenState === '' || ! hash_equals($expectedState, $givenState)) {
+            return redirect()->route('settings.index')->with('error', 'Sesi otorisasi Shopee Live tidak valid atau kedaluwarsa. Coba sambungkan ulang.');
+        }
+
         $code = trim((string) $request->query('code', ''));
         $userId = trim((string) ($request->query('main_account_id') ?? $request->query('user_id') ?? ''));
         $shopId = trim((string) $request->query('shop_id', ''));

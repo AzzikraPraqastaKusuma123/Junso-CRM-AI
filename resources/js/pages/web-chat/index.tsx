@@ -156,6 +156,7 @@ export default function WebChatIndex() {
     const [search, setSearch] = useState("");
     const [draft, setDraft] = useState("");
     const [draftingAi, setDraftingAi] = useState(false);
+    const [chatError, setChatError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [mobileShowChat, setMobileShowChat] = useState(
@@ -202,14 +203,47 @@ export default function WebChatIndex() {
     ]);
 
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+        if (typeof document === "undefined") return;
+        const hideChrome =
+            csChannel === "website" &&
+            mobileShowChat &&
+            activeSession !== null;
+        if (hideChrome) {
+            document.body.dataset.mobileChatOpen = "1";
+        } else {
+            delete document.body.dataset.mobileChatOpen;
+        }
+        return () => {
+            delete document.body.dataset.mobileChatOpen;
+        };
+    }, [csChannel, mobileShowChat, activeSession]);
+
+    const prevSessionIdRef = useRef<number | null>(null);
+    useEffect(() => {
+        const el = bottomRef.current;
+        if (!el) return;
+        const container = el.parentElement;
+        const sessionChanged = prevSessionIdRef.current !== (activeSession?.id ?? null);
+        prevSessionIdRef.current = activeSession?.id ?? null;
+        if (!container) return;
+        const nearBottom =
+            container.scrollHeight - container.scrollTop - container.clientHeight < 140;
+        if (sessionChanged || nearBottom) {
+            container.scrollTo({
+                top: container.scrollHeight,
+                behavior: sessionChanged ? "auto" : "smooth",
+            });
+        }
     }, [messages.length, activeSession?.id]);
 
-    // Auto-polling live tiap 4 detik agar chat masuk & handoff dari junso.id tampil real-time.
+    // Auto-polling live tiap 8 detik hanya saat tab Chat Website aktif, dengan guard anti-tumpuk.
     useEffect(() => {
+        if (csChannel !== "website") return;
         let cancelled = false;
+        let inFlight = false;
         const poll = async () => {
-            if (document.visibilityState !== "visible") return;
+            if (document.visibilityState !== "visible" || inFlight) return;
+            inFlight = true;
             try {
                 const params = new URLSearchParams({ filter });
                 if (activeSession?.id) {
@@ -233,15 +267,17 @@ export default function WebChatIndex() {
                 }
             } catch {
                 // Abaikan error jaringan sesaat.
+            } finally {
+                inFlight = false;
             }
         };
 
-        const timer = window.setInterval(poll, 4000);
+        const timer = window.setInterval(poll, 8000);
         return () => {
             cancelled = true;
             window.clearInterval(timer);
         };
-    }, [filter, activeSession?.id]);
+    }, [filter, activeSession?.id, csChannel]);
 
     const visibleSessions = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -277,6 +313,7 @@ export default function WebChatIndex() {
         e.preventDefault();
         if (!activeSession || !draft.trim() || sending) return;
         const body = draft.trim();
+        setChatError(null);
         router.post(
             `/web-chat/${activeSession.id}/reply`,
             { body },
@@ -285,6 +322,14 @@ export default function WebChatIndex() {
                 onStart: () => setSending(true),
                 onFinish: () => setSending(false),
                 onSuccess: () => setDraft(""),
+                onError: (errs) => {
+                    const msg = Object.values(errs)[0];
+                    setChatError(
+                        typeof msg === "string"
+                            ? msg
+                            : "Gagal mengirim balasan. Coba lagi.",
+                    );
+                },
             },
         );
     };
@@ -292,6 +337,7 @@ export default function WebChatIndex() {
     const handleDraftAi = async () => {
         if (!activeSession || draftingAi) return;
         setDraftingAi(true);
+        setChatError(null);
         try {
             const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
             const res = await fetch(`/web-chat/${activeSession.id}/draft-ai`, {
@@ -303,17 +349,31 @@ export default function WebChatIndex() {
                 },
                 credentials: "same-origin",
             });
-            if (res.ok) {
-                const data = (await res.json()) as {
-                    ok?: boolean;
-                    draft?: string;
-                    reply?: string;
-                };
-                const nextDraft = data.draft || data.reply || "";
-                if (nextDraft) {
-                    setDraft(nextDraft);
-                }
+            const data = (await res.json().catch(() => null)) as {
+                ok?: boolean;
+                draft?: string;
+                reply?: string;
+                message?: string;
+            } | null;
+            if (!res.ok || !data) {
+                setChatError(
+                    data?.message ||
+                        (res.status === 419
+                            ? "Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi."
+                            : `Gagal menyusun draf AI (HTTP ${res.status}).`),
+                );
+                return;
             }
+            const nextDraft = data.draft || data.reply || "";
+            if (nextDraft) {
+                setDraft(nextDraft);
+            } else {
+                setChatError(data.message || "AI belum menghasilkan draf balasan.");
+            }
+        } catch {
+            setChatError(
+                "Tidak dapat terhubung ke server saat menyusun draf AI.",
+            );
         } finally {
             setDraftingAi(false);
         }
@@ -411,7 +471,7 @@ export default function WebChatIndex() {
                 </div>
 
                 {/* Layout 3 Kolom — di HP/Tablet berganti antara daftar dan ruang chat */}
-                <div className="grid h-[calc(100dvh-14.5rem)] min-h-[280px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[340px] lg:min-h-[480px] lg:grid-cols-12">
+                <div className="grid h-[calc(100dvh-14.5rem)] min-h-[220px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[300px] lg:min-h-[480px] lg:grid-cols-12">
                     {/* Kolom Kiri: Daftar Sesi */}
                     <div
                         className={`min-h-0 flex-col border-b border-border-subtle lg:col-span-4 lg:flex lg:border-r lg:border-b-0 xl:col-span-3 ${
@@ -713,6 +773,14 @@ export default function WebChatIndex() {
                                             </span>
                                         </button>
                                     </div>
+                                    {chatError && (
+                                        <p
+                                            role="alert"
+                                            className="mt-2 rounded-lg border border-danger/30 bg-rose-50 px-3 py-1.5 text-[12px] font-medium text-danger"
+                                        >
+                                            {chatError}
+                                        </p>
+                                    )}
                                 </form>
                             </>
                         ) : (
@@ -734,7 +802,7 @@ export default function WebChatIndex() {
                     </div>
 
                     {/* Kolom Kanan: Info Pengunjung & Konteks CRM */}
-                    <div className="hidden flex-col bg-surface-muted/20 p-4 xl:col-span-3 xl:flex">
+                    <div className="hidden min-h-0 flex-col overflow-y-auto bg-surface-muted/20 p-4 xl:col-span-3 xl:flex">
                         <h3 className="text-xs font-semibold text-text-primary">
                             Info Pengunjung
                         </h3>
@@ -1020,6 +1088,47 @@ export default function WebChatIndex() {
                                         </strong>
                                     </p>
                                 )}
+                            </div>
+                        )}
+
+                        {buyerOrders.length > 0 && (
+                            <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3.5">
+                                <p className="text-[11px] font-semibold text-text-primary">
+                                    Riwayat Pesanan ({buyerOrders.length})
+                                </p>
+                                <div className="divide-y divide-border-subtle">
+                                    {buyerOrders.map((ord) => (
+                                        <div
+                                            key={ord.id}
+                                            className="py-2 first:pt-0 last:pb-0"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                {canOpenCustomerAndOrder ? (
+                                                    <Link
+                                                        href={`/orders/${ord.id}`}
+                                                        className="truncate font-mono text-[11.5px] font-semibold text-navy hover:underline"
+                                                    >
+                                                        {ord.order_number}
+                                                    </Link>
+                                                ) : (
+                                                    <span className="truncate font-mono text-[11.5px] font-semibold text-text-primary">
+                                                        {ord.order_number}
+                                                    </span>
+                                                )}
+                                                <span className="shrink-0 rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
+                                                    {ord.status_label}
+                                                </span>
+                                            </div>
+                                            <p className="mt-0.5 text-[10.5px] text-text-muted">
+                                                {ord.channel_name} ·{" "}
+                                                {ord.items_count} pcs
+                                                {ord.airwaybill_number
+                                                    ? ` · Resi ${ord.airwaybill_number}`
+                                                    : ""}
+                                            </p>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </div>

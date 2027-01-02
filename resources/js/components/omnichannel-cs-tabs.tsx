@@ -9,18 +9,20 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { TikTokBuyerCsInbox } from "@/components/tiktok-buyer-cs-inbox";
 import { btn } from "@/components/ui";
+import { fetchJson } from "@/lib/fetch-json";
 import { formatDateTime } from "@/lib/format";
-import { csrfHeaders } from "@/lib/instant-chat";
 
 type CsChannel = "tiktok" | "shopee" | "whatsapp";
 
 type BuyerConversation = {
     conversation_id: string;
+    to_id?: string;
     buyer_id: string;
     buyer_name: string;
     buyer_avatar?: string | null;
     unread_count: number;
     last_message: string;
+    last_message_at?: string | null;
     updated_at: string | null;
 };
 
@@ -86,23 +88,25 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
         setLoading(true);
         setNotice(null);
         try {
-            const res = await fetch(`/cs/${channel}/conversations`, {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            });
-            const data = await res.json();
-            const list: BuyerConversation[] = Array.isArray(data.conversations)
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+                conversations?: BuyerConversation[];
+            }>(`/cs/${channel}/conversations`);
+            if (!ok) {
+                setNotice(error ?? `Gagal memuat daftar chat pembeli ${label}.`);
+                return;
+            }
+            const list: BuyerConversation[] = Array.isArray(data?.conversations)
                 ? data.conversations
                 : [];
             setConversations(list);
-            if (!data.ok && data.message) {
+            if (!data?.ok && data?.message) {
                 setNotice(String(data.message));
             }
             if (list.length > 0 && !active) {
                 setActive(list[0]);
             }
-        } catch {
-            setNotice(`Gagal memuat daftar chat pembeli ${label}.`);
         } finally {
             setLoading(false);
         }
@@ -120,26 +124,39 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
         async (conv: BuyerConversation) => {
             setLoadingMsg(true);
             try {
-                const res = await fetch(
+                const { ok, data, error } = await fetchJson<{
+                    ok?: boolean;
+                    message?: string;
+                    messages?: BuyerMessage[];
+                }>(
                     `/cs/${channel}/conversations/${encodeURIComponent(conv.conversation_id)}/messages`,
-                    {
-                        headers: { Accept: "application/json" },
-                        credentials: "same-origin",
-                    },
                 );
-                const data = await res.json();
-                setMessages(Array.isArray(data.messages) ? data.messages : []);
-                if (!data.ok && data.message) {
+                if (!ok) {
+                    setNotice(error ?? `Gagal memuat isi chat pembeli ${label}.`);
+                    return;
+                }
+                setMessages(Array.isArray(data?.messages) ? data.messages : []);
+                if (!data?.ok && data?.message) {
                     setNotice(String(data.message));
                 }
-            } catch {
-                setNotice(`Gagal memuat isi chat pembeli ${label}.`);
             } finally {
                 setLoadingMsg(false);
             }
         },
         [channel, label],
     );
+
+    useEffect(() => {
+        if (typeof document === "undefined") return;
+        if (mobileShowChat && active !== null) {
+            document.body.dataset.mobileChatOpen = "1";
+        } else {
+            delete document.body.dataset.mobileChatOpen;
+        }
+        return () => {
+            delete document.body.dataset.mobileChatOpen;
+        };
+    }, [mobileShowChat, active]);
 
     useEffect(() => {
         if (active) {
@@ -150,18 +167,18 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
     const handleAiDraft = async () => {
         if (!active || draftingAi) return;
         setDraftingAi(true);
+        setNotice(null);
         try {
             const lastBuyerMsg = [...messages]
                 .reverse()
                 .find((m) => m.sender_role !== "SELLER");
-            const res = await fetch("/cs/ai-reply", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                reply?: string;
+                message?: string;
+            }>("/cs/ai-reply", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     channel: label,
                     buyer_name: active.buyer_name,
@@ -169,9 +186,14 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                         lastBuyerMsg?.content || active.last_message || "",
                 }),
             });
-            const data = await res.json();
-            if (data.ok && data.reply) {
+            if (!ok) {
+                setNotice(error ?? "Gagal menyusun draf balasan AI.");
+                return;
+            }
+            if (data?.ok && data.reply) {
                 setDraft(String(data.reply));
+            } else if (data?.message) {
+                setNotice(String(data.message));
             }
         } finally {
             setDraftingAi(false);
@@ -191,27 +213,22 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
             const payload =
                 channel === "tiktok"
                     ? { content: draft.trim() }
-                    : { to_id: active.buyer_id, content: draft.trim() };
+                    : { to_id: active.to_id || active.buyer_id, content: draft.trim() };
 
-            const res = await fetch(url, {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>(url, {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
-            const data = await res.json();
-            if (res.ok && data.ok) {
+            if (ok && data?.ok) {
                 setDraft("");
                 await loadMessages(active);
             } else {
-                setNotice(String(data.message || "Gagal mengirim balasan."));
+                setNotice(error ?? String(data?.message || "Gagal mengirim balasan."));
             }
-        } catch {
-            setNotice("Gagal menghubungi server saat mengirim balasan.");
         } finally {
             setSending(false);
         }
@@ -246,7 +263,7 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                 </div>
             )}
 
-            <div className="grid h-[calc(100dvh-14.5rem)] min-h-[280px] max-h-[720px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[340px] lg:min-h-[480px] lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="grid h-[calc(100dvh-14.5rem)] min-h-[220px] max-h-[720px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:h-[calc(100dvh-14rem)] sm:min-h-[300px] lg:min-h-[480px] lg:grid-cols-[20rem_minmax(0,1fr)]">
                 <div
                     className={`min-h-0 flex-col divide-y divide-border-subtle overflow-y-auto border-border-subtle lg:flex lg:border-r ${
                         mobileShowChat && active ? "hidden" : "flex"
@@ -425,13 +442,16 @@ function WaFollowupPanel() {
 
     const loadQueue = useCallback(async (nextType: string) => {
         setLoading(true);
+        setFeedback(null);
         try {
-            const res = await fetch(`/cs/whatsapp/queue?type=${nextType}`, {
-                headers: { Accept: "application/json" },
-                credentials: "same-origin",
-            });
-            const data = await res.json();
-            const list: WaQueueItem[] = Array.isArray(data.items)
+            const { ok, data, error } = await fetchJson<{
+                items?: WaQueueItem[];
+            }>(`/cs/whatsapp/queue?type=${encodeURIComponent(nextType)}`);
+            if (!ok) {
+                setFeedback(error ?? "Gagal memuat antrean WhatsApp.");
+                return;
+            }
+            const list: WaQueueItem[] = Array.isArray(data?.items)
                 ? data.items
                 : [];
             setItems(list);
@@ -461,27 +481,26 @@ function WaFollowupPanel() {
         setSendingId(item.order_id);
         setFeedback(null);
         try {
-            const res = await fetch("/cs/whatsapp/send", {
+            const { ok, data, error } = await fetchJson<{
+                ok?: boolean;
+                message?: string;
+            }>("/cs/whatsapp/send", {
                 method: "POST",
-                credentials: "same-origin",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    ...csrfHeaders(),
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ phone: item.phone, message }),
             });
-            const data = await res.json();
+            if (!ok) {
+                setFeedback(error ?? "Gagal mengirim pesan WhatsApp.");
+                return;
+            }
             setFeedback(
                 String(
-                    data.message ||
-                        (data.ok
+                    data?.message ||
+                        (data?.ok
                             ? "Pesan WhatsApp terkirim."
                             : "Gagal mengirim pesan WhatsApp."),
                 ),
             );
-        } catch {
-            setFeedback("Gagal menghubungi server saat mengirim WhatsApp.");
         } finally {
             setSendingId(null);
         }

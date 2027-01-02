@@ -314,15 +314,15 @@ class AttendanceTest extends TestCase
         $this->checkIn($siti)->assertOk();
 
         $this->at('16:30:00');
-        $this->actingAs($budi)->post('/absensi/pulang', ['lat' => self::LAT, 'lng' => self::LNG], ['Accept' => 'application/json'])->assertOk()
+        $this->actingAs($budi)->post('/absensi/pulang', ['lat' => self::LAT, 'lng' => self::LNG, 'photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertOk()
             ->assertJsonPath('record.early_leave_minutes', 30)->assertJsonPath('record.work_minutes', 460);
         $this->assertSame(0, AttendanceRecord::query()->where('user_id', $budi->id)->sole()->check_out_distance_m);
         $this->at('18:00:00');
-        $this->actingAs($siti)->post('/absensi/pulang', [], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('record.overtime_minutes', 60);
-        $this->actingAs($siti)->post('/absensi/pulang', [], ['Accept' => 'application/json'])->assertStatus(422);
+        $this->actingAs($siti)->post('/absensi/pulang', ['photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('record.overtime_minutes', 60);
+        $this->actingAs($siti)->post('/absensi/pulang', ['photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertStatus(422);
 
-        // Foto pulang wajib bila diaktifkan.
-        CrmSetting::set('attendance_checkout_photo', '1');
+        // Foto pulang wajib di jam berapa pun, walau setelan lama dimatikan.
+        CrmSetting::set('attendance_checkout_photo', '0');
         $this->at('08:00:00', '2026-12-29');
         $this->checkIn($budi)->assertOk();
         $this->actingAs($budi)->post('/absensi/pulang', [], ['Accept' => 'application/json'])->assertStatus(422);
@@ -519,7 +519,7 @@ class AttendanceTest extends TestCase
         $this->at('08:55:00');
         $this->checkIn($budi)->assertOk();
         $this->at('17:10:00');
-        $this->actingAs($budi)->post('/absensi/pulang', [], ['Accept' => 'application/json'])->assertOk();
+        $this->actingAs($budi)->post('/absensi/pulang', ['photo' => UploadedFile::fake()->image('pulang.jpg', 600, 800)], ['Accept' => 'application/json'])->assertOk();
 
         $this->actingAs($budi)->get('/absensi')->assertOk()->assertInertia(fn (Assert $page) => $page->component('attendance/index')
             ->where('tabs', ['saya'])->where('me.today.status', 'on_time')->where('me.stats.score', 100)->where('team', null));

@@ -26,7 +26,10 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { useConfirmDialog } from "@/components/confirm-dialog";
+import { PlannerAnalysisPanel } from "@/components/not/planner-analysis-panel";
 import { RecordHistoryButton } from "@/components/record-history";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { isNotAppMode } from "@/lib/not-app-mode";
 
 export type ContentPlannerItemRow = {
@@ -53,6 +56,12 @@ export type ContentPlannerItemRow = {
     caption: string | null;
     video_link: string | null;
     post_link: string | null;
+    link_source?: string | null;
+    analysis?: {
+        status: string;
+        skor: number | null;
+        rencana: number | null;
+    } | null;
     status: string;
     note: string | null;
     source_sheet: string | null;
@@ -181,6 +190,43 @@ const STATUS_STYLE: Record<string, string> = {
     "SUDAH DIREVISI": "border-violet-200 bg-violet-50 text-violet-700",
 };
 
+/** Nama status yang mudah dipahami. Nilai aslinya tetap sama supaya cocok dengan spreadsheet. */
+const STATUS_LABEL: Record<string, string> = {
+    SCHEDULED: "Rencana",
+    "SCHEDULE POST": "Dijadwalkan posting",
+    POSTED: "Sudah tayang",
+    "BUTUH DIREVISI": "Butuh revisi",
+    "SUDAH DIREVISI": "Sudah direvisi",
+};
+
+function todayJakarta(): string {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Rencana yang tanggal tayangnya sudah lewat tetapi belum tayang dan belum dijadwalkan posting. */
+function isOverdue(it: { status: string; post_date: string | null }): boolean {
+    return (
+        Boolean(it.post_date) &&
+        (it.post_date ?? "").slice(0, 10) < todayJakarta() &&
+        it.status !== "POSTED" &&
+        it.status !== "SCHEDULE POST"
+    );
+}
+
+function statusText(it: { status: string; post_date: string | null }): string {
+    const label = STATUS_LABEL[it.status] ?? it.status;
+    return isOverdue(it) ? `${label} · Terlewat` : label;
+}
+
+function statusStyle(it: {
+    status: string;
+    post_date: string | null;
+}): string | undefined {
+    return isOverdue(it)
+        ? "border-red-300 bg-red-50 text-red-700"
+        : STATUS_STYLE[it.status];
+}
+
 const APPROVAL_STYLE: Record<string, string> = {
     APPROVED: "border-emerald-200 bg-emerald-50 text-emerald-700",
     "BUTUH REVISI": "border-amber-200 bg-amber-50 text-amber-800",
@@ -266,8 +312,14 @@ function ModalShell({
     children: ReactNode;
     wide?: boolean;
 }) {
+    useModalBehavior(true, onClose);
     return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4">
+        <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
             <div
                 role="dialog"
                 aria-modal="true"
@@ -360,11 +412,13 @@ function ItemEditorModal({
 }) {
     const [form, setForm] = useState<ItemDraft>(draft);
     const [busy, setBusy] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const isEdit = typeof form.id === "number";
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         setBusy(true);
+        setErrorMsg(null);
         const payload = {
             ...form,
             post_date: form.post_date || null,
@@ -376,6 +430,10 @@ function ItemEditorModal({
         const opts = {
             preserveScroll: true,
             onFinish: () => setBusy(false),
+            onError: (errs: Record<string, string>) => {
+                const first = Object.values(errs)[0];
+                setErrorMsg(first || "Gagal menyimpan jadwal konten. Periksa kembali isian Anda.");
+            },
             onSuccess: () => onClose(),
         };
         if (isEdit && form.id) {
@@ -401,6 +459,14 @@ function ItemEditorModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                         <label className={labelCls}>Date Post / Tanggal</label>
@@ -742,7 +808,7 @@ function ItemEditorModal({
                         >
                             {options.statuses.map((s) => (
                                 <option key={s} value={s}>
-                                    {s}
+                                    {STATUS_LABEL[s] ?? s}
                                 </option>
                             ))}
                         </select>
@@ -826,11 +892,13 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
     const [file, setFile] = useState<File | null>(null);
     const [replace, setReplace] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!file) return;
         setBusy(true);
+        setErrorMsg(null);
         router.post(
             "/tasks/content-planner/import",
             { file, replace },
@@ -838,6 +906,10 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
                 forceFormData: true,
                 preserveScroll: true,
                 onFinish: () => setBusy(false),
+                onError: (errs) => {
+                    const first = Object.values(errs)[0];
+                    setErrorMsg(first || "Impor Excel gagal. Periksa format file Anda.");
+                },
                 onSuccess: () => onClose(),
             },
         );
@@ -850,6 +922,14 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
                 <div className="rounded-xl border border-dashed border-border-subtle bg-surface-muted/40 p-4 text-center">
                     <FileSpreadsheet className="mx-auto h-7 w-7 text-emerald-600" />
                     <p className="mt-1.5 text-xs font-semibold text-text-primary">
@@ -908,6 +988,41 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
     );
 }
 
+/** Lencana skor analisis AI terakhir di kartu dan tabel Jadwal Konten. */
+function AnalysisBadge({
+    analysis,
+}: {
+    analysis?: ContentPlannerItemRow["analysis"];
+}) {
+    if (!analysis) return null;
+    if (analysis.status === "antre" || analysis.status === "proses") {
+        return (
+            <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                AI menganalisis
+            </span>
+        );
+    }
+    if (analysis.skor === null) return null;
+    const tone =
+        analysis.skor >= 75
+            ? "bg-emerald-100 text-emerald-800"
+            : analysis.skor >= 50
+              ? "bg-amber-100 text-amber-800"
+              : "bg-rose-100 text-rose-700";
+    return (
+        <span
+            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+            title={
+                analysis.rencana !== null
+                    ? `Skor AI ${analysis.skor}, sesuai rencana ${analysis.rencana}`
+                    : `Skor AI ${analysis.skor}`
+            }
+        >
+            AI {analysis.skor}
+        </span>
+    );
+}
+
 function DetailModal({
     item,
     canEdit,
@@ -922,42 +1037,69 @@ function DetailModal({
     const [revNote, setRevNote] = useState(item.revision_notes ?? "");
     const [postLinkDraft, setPostLinkDraft] = useState(item.post_link ?? "");
     const [busy, setBusy] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
 
     const quickUpdate = (patch: Record<string, string | null>) => {
         setBusy(true);
+        setErrorMsg(null);
         router.patch(`/tasks/content-planner/items/${item.id}/status`, patch, {
             preserveScroll: true,
             onFinish: () => setBusy(false),
+            onError: (errs) => {
+                const first = Object.values(errs)[0];
+                setErrorMsg(first || "Gagal memperbarui status jadwal konten.");
+            },
             onSuccess: () => onClose(),
         });
     };
 
-    const removeItem = () => {
-        if (!window.confirm("Hapus jadwal konten ini?")) return;
+    const removeItem = async () => {
+        const ok = await askConfirm({
+            title: "Hapus jadwal konten ini?",
+            message: `Jadwal "${item.title}" akan dihapus dari kalender konten.`,
+            confirmLabel: "Hapus jadwal",
+            danger: true,
+        });
+        if (!ok) return;
         setBusy(true);
+        setErrorMsg(null);
         router.delete(`/tasks/content-planner/items/${item.id}`, {
             preserveScroll: true,
             onFinish: () => setBusy(false),
+            onError: (errs) => {
+                const first = Object.values(errs)[0];
+                setErrorMsg(first || "Gagal menghapus jadwal konten.");
+            },
             onSuccess: () => onClose(),
         });
     };
 
     return (
+        <>
         <ModalShell
             wide
             title={item.title}
-            subtitle={`${item.creator_name ?? "TIM"} · Date Post: ${formatDateId(item.post_date)}${item.post_time ? ` ${item.post_time} WIB` : ""} (${item.hari}) · Pengerjaan: ${formatDateId(item.work_date)}`}
+            subtitle={`${item.creator_name ?? "TIM"} · Tanggal Posting: ${formatDateId(item.post_date)}${item.post_time ? ` ${item.post_time} WIB` : ""} (${item.hari}) · Pengerjaan: ${formatDateId(item.work_date)}`}
             onClose={onClose}
         >
             <div className="space-y-3.5">
+                {errorMsg && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+                    >
+                        {errorMsg}
+                    </div>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                            STATUS_STYLE[item.status] ??
+                            statusStyle(item) ??
                             "border-border-subtle bg-surface-muted text-text-primary"
                         }`}
                     >
-                        {item.status}
+                        {statusText(item)}
                     </span>
                     <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
@@ -1139,6 +1281,8 @@ function DetailModal({
                     ) : null}
                 </div>
 
+                <PlannerAnalysisPanel itemId={item.id} />
+
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[11px] text-text-muted">
                     <div className="space-y-0.5">
                         <p>
@@ -1179,7 +1323,7 @@ function DetailModal({
                                 type="text"
                                 value={revNote}
                                 onChange={(e) => setRevNote(e.target.value)}
-                                placeholder="Tulis Revisi Notes (jika butuh revisi)..."
+                                placeholder="Tulis catatan revisi (jika butuh revisi)..."
                                 className={inputCls}
                             />
                             <input
@@ -1188,7 +1332,7 @@ function DetailModal({
                                 onChange={(e) =>
                                     setPostLinkDraft(e.target.value)
                                 }
-                                placeholder="Tempel Link Post saat sudah tayang..."
+                                placeholder="Tempel link postingan saat sudah tayang..."
                                 className={inputCls}
                             />
                         </div>
@@ -1205,7 +1349,7 @@ function DetailModal({
                                     }
                                     className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                                 >
-                                    Setujui (APPROVED)
+                                    Setujui
                                 </button>
                                 <button
                                     type="button"
@@ -1241,7 +1385,7 @@ function DetailModal({
                                     }
                                     className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-text-primary hover:bg-surface-muted disabled:opacity-50"
                                 >
-                                    Schedule Post
+                                    Jadwalkan
                                 </button>
                                 <button
                                     type="button"
@@ -1254,7 +1398,7 @@ function DetailModal({
                                     }
                                     className="rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
                                 >
-                                    Tandai POSTED
+                                    Tandai Tayang
                                 </button>
                             </div>
                             <div className="flex gap-1.5">
@@ -1270,7 +1414,7 @@ function DetailModal({
                                 <button
                                     type="button"
                                     disabled={busy}
-                                    onClick={removeItem}
+                                    onClick={() => void removeItem()}
                                     className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -1282,6 +1426,8 @@ function DetailModal({
                 ) : null}
             </div>
         </ModalShell>
+        {confirmDialog}
+        </>
     );
 }
 
@@ -1471,14 +1617,14 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                         applyFilter({ cp_search: searchText });
                                     }
                                 }}
-                                placeholder="Cari konten, hook, creator..."
-                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
+                                placeholder="Cari konten, hook, kreator..."
+                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] outline-none focus:border-navy sm:h-8 sm:text-[13px]"
                             />
                         </div>
                         <button
                             type="button"
                             onClick={() => applyFilter({ cp_search: searchText })}
-                            className="h-8 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted sm:hidden"
+                            className="h-10 shrink-0 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-text-primary hover:bg-surface-muted sm:hidden"
                         >
                             Cari
                         </button>
@@ -1528,7 +1674,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                         <option value="all">Semua Status</option>
                         {data.options.statuses.map((s) => (
                             <option key={s} value={s}>
-                                {s}
+                                {STATUS_LABEL[s] ?? s}
                             </option>
                         ))}
                     </select>
@@ -1555,16 +1701,16 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                         Tampil: {data.summary.filtered} / {data.summary.total}
                     </span>
                     <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
-                        POSTED: {data.summary.posted}
+                        Sudah Tayang: {data.summary.posted}
                     </span>
                     <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-semibold text-sky-700">
-                        TERJADWAL: {data.summary.scheduled}
+                        Terjadwal: {data.summary.scheduled}
                     </span>
                     <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
-                        APPROVED: {data.summary.approved}
+                        Disetujui: {data.summary.approved}
                     </span>
                     <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
-                        REVISI: {data.summary.need_revision}
+                        Revisi: {data.summary.need_revision}
                     </span>
                     {data.logs[0] ? (
                         <button
@@ -1592,7 +1738,29 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                 <div className="flex items-center gap-1.5">
                                     <CalendarDays className="h-4 w-4 text-navy" />
                                     <span className="text-xs font-bold text-text-primary">
-                                        Kalender Posting ({gridMonth})
+                                        Kalender Posting —{" "}
+                                        {(() => {
+                                            const [yy, mm] = gridMonth
+                                                .split("-")
+                                                .map(Number);
+                                            const names = [
+                                                "Januari",
+                                                "Februari",
+                                                "Maret",
+                                                "April",
+                                                "Mei",
+                                                "Juni",
+                                                "Juli",
+                                                "Agustus",
+                                                "September",
+                                                "Oktober",
+                                                "November",
+                                                "Desember",
+                                            ];
+                                            return mm >= 1 && mm <= 12 && yy
+                                                ? `${names[mm - 1]} ${yy}`
+                                                : gridMonth;
+                                        })()}
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-1">
@@ -1627,7 +1795,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                 </div>
                             </div>
 
-                            <div className="overflow-x-auto">
+                            <div className="hidden overflow-x-auto md:block">
                                 <div className="grid min-w-[680px] grid-cols-7 border-b border-border-subtle bg-surface-muted/60 text-center text-[11px] font-bold text-text-muted">
                                     {DAY_HEADERS.map((d) => (
                                         <div key={d} className="py-1.5">
@@ -1706,10 +1874,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                         ? "px-0.5 py-1.5"
                                                                         : "px-1.5 py-0.5"
                                                                 } ${
-                                                                    STATUS_STYLE[
-                                                                        it
-                                                                            .status
-                                                                    ] ??
+                                                                    statusStyle(it) ??
                                                                     "border-border-subtle bg-surface-muted text-text-primary"
                                                                 }`}
                                                                 title={`${it.creator_name ?? ""} — ${it.title}${it.post_time ? ` · Jam ${it.post_time} WIB` : ""}`}
@@ -1786,11 +1951,11 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                             </div>
                                             <span
                                                 className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                                    STATUS_STYLE[it.status] ??
+                                                    statusStyle(it) ??
                                                     "border-border-subtle bg-surface-muted text-text-primary"
                                                 }`}
                                             >
-                                                {it.status}
+                                                {statusText(it)}
                                             </span>
                                         </div>
                                         {it.products.length > 0 && (
@@ -1835,6 +2000,9 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                         Post
                                                     </a>
                                                 ) : null}
+                                                <AnalysisBadge
+                                                    analysis={it.analysis}
+                                                />
                                             </div>
                                         </div>
                                         {it.note ? (
@@ -1984,6 +2152,11 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                 Post
                                                             </a>
                                                         ) : null}
+                                                        <AnalysisBadge
+                                                            analysis={
+                                                                it.analysis
+                                                            }
+                                                        />
                                                         {!it.video_link &&
                                                         !it.post_link
                                                             ? "-"
@@ -1993,13 +2166,11 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 <td className="px-3 py-2 whitespace-nowrap">
                                                     <span
                                                         className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                                            STATUS_STYLE[
-                                                                it.status
-                                                            ] ??
+                                                            statusStyle(it) ??
                                                             "border-border-subtle bg-surface-muted text-text-primary"
                                                         }`}
                                                     >
-                                                        {it.status}
+                                                        {statusText(it)}
                                                     </span>
                                                 </td>
                                                 <td
@@ -2093,11 +2264,11 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                             ) : null}
                                             <span
                                                 className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                                    STATUS_STYLE[it.status] ??
+                                                    statusStyle(it) ??
                                                     "border-border-subtle"
                                                 }`}
                                             >
-                                                {it.status}
+                                                {statusText(it)}
                                             </span>
                                         </div>
                                     </div>

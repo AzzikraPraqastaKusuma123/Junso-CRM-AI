@@ -298,7 +298,7 @@ const Lanes = memo(function Lanes({
                     <span className="flex items-center text-muted">
                         {!clips.length && !readOnly ? (
                             <button
-                                className={`${headBtn} opacity-0 group-hover:opacity-100 focus-visible:opacity-100`}
+                                className={`${headBtn} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100`}
                                 title="Hapus lapisan kosong"
                                 aria-label={`Hapus lapisan ${t.name}`}
                                 onClick={() => removeTrack(t.id)}

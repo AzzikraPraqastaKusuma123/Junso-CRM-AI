@@ -14,6 +14,7 @@ use App\Services\Assistant\GeminiAssistant;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -207,17 +208,22 @@ class PipelineService
      */
     public function sendAnyway(AiMarketingJob $job, User $user): void
     {
-        if ($job->status !== AiMarketingJob::NEEDS_REVIEW) {
-            throw new RuntimeException('Pekerjaan ini tidak sedang perlu dicek.');
-        }
-        if ($job->latestStep('nara') === null) {
-            throw new RuntimeException('Belum ada skrip yang bisa dikirim ke NOT.');
-        }
+        DB::transaction(function () use ($job, $user): void {
+            /** @var AiMarketingJob $locked */
+            $locked = AiMarketingJob::query()->lockForUpdate()->findOrFail($job->id);
+            if ($locked->status !== AiMarketingJob::NEEDS_REVIEW || $locked->daily_task_id !== null) {
+                throw new RuntimeException('Pekerjaan ini tidak sedang perlu dicek atau sudah dikirim ke NOT.');
+            }
+            if ($locked->latestStep('nara') === null) {
+                throw new RuntimeException('Belum ada skrip yang bisa dikirim ke NOT.');
+            }
 
-        $warning = (string) $job->status_message;
-        $this->remember($job, $user, 'send', '');
-        $this->deliver($job, $user, $warning);
-        $job->save();
+            $warning = (string) $locked->status_message;
+            $this->remember($locked, $user, 'send', '');
+            $this->deliver($locked, $user, $warning);
+            $locked->save();
+            $job->refresh();
+        });
     }
 
     /** Catat tindakan manusia pada pekerjaan. */
@@ -1355,8 +1361,15 @@ class PipelineService
         }
         $kpiConv = is_array(($job->brief ?? [])['kpi_conversion'] ?? null) ? ($job->brief['kpi_conversion']['summary_text'] ?? '') : '';
         if ($kpiConv !== '') {
-            $lines[] = '';
-            $lines[] = 'Evaluasi KPI Conversion: '.mb_substr((string) $kpiConv, 0, 400);
+            // Isolasi finansial: angka CPA/ROAS/Rupiah hanya disertakan bila penerima khusus Owner.
+            $recipientCanSeeMoney = $recipient !== null && $recipient->canViewFinancialReports();
+            $safeKpi = $recipientCanSeeMoney
+                ? (string) $kpiConv
+                : trim((string) preg_replace('/\b(Rp|IDR)\s?-?[\d.,]+(\s?(jt|juta|rb|ribu|miliar|m)\b)?/iu', '(khusus Owner)', preg_replace('/\b(CPA|ROAS|GMV|Omzet|Revenue|Spend)\s*[:=]?\s*[^,;.\n]+/iu', '$1: (khusus Owner)', (string) $kpiConv)));
+            if ($safeKpi !== '') {
+                $lines[] = '';
+                $lines[] = 'Evaluasi KPI Conversion: '.mb_substr($safeKpi, 0, 400);
+            }
         }
         if ($warning !== null && $warning !== '') {
             $lines[] = '';

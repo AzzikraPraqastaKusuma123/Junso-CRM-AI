@@ -135,9 +135,17 @@ export function WaGroupAnnouncementsCard({
                 headers: { Accept: "application/json" },
                 credentials: "same-origin",
             });
-            const body = await res.json();
-            if (!res.ok) throw new Error(body.message ?? "Gagal mengambil jadwal LIVE.");
-            form.setData((d) => ({ ...d, body: body.body, send_at: wibInput(new Date(body.send_at)) }));
+            const body = (await res.json().catch(() => ({}))) as {
+                body?: string;
+                send_at?: string;
+                message?: string;
+            };
+            if (!res.ok) throw new Error(body.message ?? `Gagal mengambil jadwal LIVE (HTTP ${res.status}).`);
+            form.setData((d) => ({
+                ...d,
+                body: body.body ?? d.body,
+                send_at: body.send_at ? wibInput(new Date(body.send_at)) : d.send_at,
+            }));
         } catch (e) {
             setDraftError((e as Error).message);
         } finally {

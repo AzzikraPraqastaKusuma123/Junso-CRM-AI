@@ -43,8 +43,10 @@ import {
     MoreVertical,
     UploadCloud,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import {
     AttachmentBlock,
@@ -69,6 +71,7 @@ import { AssistantBotMessage } from "@/components/not/assistant-bot-message";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { ForwardModal } from "@/components/not/forward-modal";
 import { MessageActionMenu } from "@/components/not/message-action-menu";
+import { PhotoZoomLightbox } from "@/components/not/photo-zoom-lightbox";
 import {
     attachmentProblem,
     DOC_MAX_MB,
@@ -85,18 +88,15 @@ import {
     ScheduleEditModal,
 } from "@/components/not/schedule-board";
 import type { SchedulePayload } from "@/components/not/schedule-board";
-import { HostLiveBoard } from "@/components/not/host-live-board";
 import type { HostLivePayload } from "@/components/not/host-live-board";
-import { ContentPlannerBoard } from "@/components/not/content-planner-board";
 import { PULSE_NOT_EVENT } from "@/hooks/use-realtime-pulse";
-import { UploadBoard, type UploadBoardData } from "@/components/not/upload-board";
+import type { UploadBoardData } from "@/components/not/upload-board";
 import type { ContentPlannerPayload } from "@/components/not/content-planner-board";
 import {
     findUrls,
     isShortTikTok,
     videosInText,
 } from "@/components/not/video-links";
-import { WeeklyRecapModal } from "@/components/weekly-recap";
 import type { WeeklyRecapRow } from "@/components/weekly-recap";
 import {
     isStaffNavigablePath,
@@ -110,6 +110,22 @@ import {
 } from "@/lib/instant-chat";
 import { useNotAppBack } from "@/lib/not-app-back";
 import { isNotAppMode } from "@/lib/not-app-mode";
+
+// Tab besar NOT dimuat hanya saat dibuka, supaya NOT di HP terbuka lebih cepat.
+const HostLiveBoard = lazy(() => import("@/components/not/host-live-board").then((m) => ({ default: m.HostLiveBoard })));
+const ContentPlannerBoard = lazy(() => import("@/components/not/content-planner-board").then((m) => ({ default: m.ContentPlannerBoard })));
+const UploadBoard = lazy(() => import("@/components/not/upload-board").then((m) => ({ default: m.UploadBoard })));
+const WeeklyRecapModal = lazy(() => import("@/components/weekly-recap").then((m) => ({ default: m.WeeklyRecapModal })));
+
+function BoardLoading() {
+    return (
+        <div className="space-y-2 p-4" aria-busy="true" aria-label="Memuat">
+            {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-16 animate-pulse rounded-xl bg-surface-muted" />
+            ))}
+        </div>
+    );
+}
 import type {
     QuickAssigneeOption,
     QuickGroupOption,
@@ -249,6 +265,7 @@ export default function TasksIndex() {
     const [guideOpen, , closeGuide] = useNotOnboarding();
     const [showFilters, setShowFilters] = useState(false);
     const [scheduleEditOpen, setScheduleEditOpen] = useState(false);
+    const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog();
     const activeFilterCount =
         (filters.category && filters.category !== "all" ? 1 : 0) +
         (filters.status !== "all" ? 1 : 0) +
@@ -394,6 +411,9 @@ export default function TasksIndex() {
         url: string;
         name: string;
     } | null>(null);
+    const closeLightbox = useCallback(() => setLightbox(null), []);
+    useModalBehavior(lightbox !== null, closeLightbox);
+    const [mutatingBusy, setMutatingBusy] = useState(false);
     const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
     const [pendingMessages, setPendingMessages] = useState<
@@ -966,9 +986,16 @@ export default function TasksIndex() {
                 body: JSON.stringify({ peer_id: emp.id }),
             });
             if (!res.ok) {
+                const errBody = (await res.json().catch(() => ({}))) as {
+                    message?: string;
+                };
+                setFileNotice(
+                    errBody.message ||
+                        `Gagal membuka chat langsung dengan ${emp.name}. Silakan coba lagi.`,
+                );
                 return;
             }
-            const data = (await res.json()) as { task?: TaskRow };
+            const data = (await res.json().catch(() => ({}))) as { task?: TaskRow };
             if (data.task) {
                 const room = data.task;
                 setExtraDirectRooms((prev) => [
@@ -990,7 +1017,9 @@ export default function TasksIndex() {
                 });
             }
         } catch {
-            // Abaikan gangguan jaringan sesaat; pengguna dapat mengetuk ulang.
+            setFileNotice(
+                `Gagal membuka chat langsung dengan ${emp.name}. Periksa koneksi internet lalu coba lagi.`,
+            );
         } finally {
             setOpeningDirectPeerId(null);
         }
@@ -1305,6 +1334,10 @@ export default function TasksIndex() {
 
         const taskId = activeTask.id;
         const queuedFiles = currentFiles;
+        if (queuedFiles.length > 0 && sendingRef.current) {
+            setFileNotice("Tunggu unggahan file sebelumnya selesai.");
+            return;
+        }
         const reply = currentReply;
         const opts = {
             ...sendIdentity(taskId, msg, queuedFiles),
@@ -1389,6 +1422,8 @@ export default function TasksIndex() {
     };
 
     const deleteSingleMessage = (taskId: number, msgId: number) => {
+        if (mutatingBusy) return;
+        setMutatingBusy(true);
         router.delete(`/tasks/${taskId}/messages/${msgId}`, {
             preserveScroll: true,
             preserveState: true,
@@ -1400,11 +1435,13 @@ export default function TasksIndex() {
                         : prev,
                 );
             },
+            onFinish: () => setMutatingBusy(false),
         });
     };
 
     const deleteSelectedMessages = (taskId: number) => {
-        if (selectedMsgIds.length === 0) return;
+        if (selectedMsgIds.length === 0 || mutatingBusy) return;
+        setMutatingBusy(true);
         router.post(
             `/tasks/${taskId}/messages/bulk-delete`,
             { message_ids: selectedMsgIds },
@@ -1416,12 +1453,14 @@ export default function TasksIndex() {
                     setSelectMsgsMode(false);
                     setConfirmBulkMsgs(false);
                 },
+                onFinish: () => setMutatingBusy(false),
             },
         );
     };
 
     const deleteSelectedTasks = () => {
-        if (selectedTaskIds.length === 0) return;
+        if (selectedTaskIds.length === 0 || mutatingBusy) return;
+        setMutatingBusy(true);
         router.post(
             "/tasks/bulk-delete",
             { task_ids: selectedTaskIds },
@@ -1433,6 +1472,7 @@ export default function TasksIndex() {
                     setConfirmBulkTasks(false);
                     setMobileChatOpen(false);
                 },
+                onFinish: () => setMutatingBusy(false),
             },
         );
     };
@@ -1723,15 +1763,21 @@ export default function TasksIndex() {
                     </div>
                 ) : mode === "live" && hostLive ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
-                        <HostLiveBoard data={hostLive} />
+                        <Suspense fallback={<BoardLoading />}>
+                            <HostLiveBoard data={hostLive} />
+                        </Suspense>
                     </div>
                 ) : mode === "content" && contentPlanner ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
-                        <ContentPlannerBoard data={contentPlanner} />
+                        <Suspense fallback={<BoardLoading />}>
+                            <ContentPlannerBoard data={contentPlanner} />
+                        </Suspense>
                     </div>
                 ) : mode === "upload" && uploadContent ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
-                        <UploadBoard data={uploadContent} />
+                        <Suspense fallback={<BoardLoading />}>
+                            <UploadBoard data={uploadContent} />
+                        </Suspense>
                     </div>
                 ) : mode !== "chat" && schedule ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
@@ -1861,6 +1907,27 @@ export default function TasksIndex() {
                                                     )}
                                                 </button>
                                             </div>
+                                        )}
+                                        {(isOwner || canCreateNote) && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowCreateModal(true)
+                                                }
+                                                aria-label={
+                                                    isOwner
+                                                        ? "Buat tugas atau NOT baru"
+                                                        : "Buat NOT baru"
+                                                }
+                                                title={
+                                                    isOwner
+                                                        ? "Buat tugas atau NOT baru"
+                                                        : "Buat NOT baru"
+                                                }
+                                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition-colors ${accentBg}`}
+                                            >
+                                                <Plus className="h-4 w-4" />
+                                            </button>
                                         )}
                                         <button
                                             type="button"
@@ -2103,7 +2170,7 @@ export default function TasksIndex() {
                                                             e.target.value,
                                                     })
                                                 }
-                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
+                                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] text-text-primary outline-none focus:border-navy sm:h-8 sm:text-[13px]"
                                             >
                                                 <option value="all">
                                                     Semua label
@@ -2129,7 +2196,7 @@ export default function TasksIndex() {
                                                         status: e.target.value,
                                                     })
                                                 }
-                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
+                                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] text-text-primary outline-none focus:border-navy sm:h-8 sm:text-[13px]"
                                             >
                                                 <option value="all">
                                                     Semua status
@@ -2157,7 +2224,7 @@ export default function TasksIndex() {
                                                                 e.target.value,
                                                         })
                                                     }
-                                                    className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
+                                                    className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] text-text-primary outline-none focus:border-navy sm:h-8 sm:text-[13px]"
                                                 >
                                                     <option value="all">
                                                         Semua staf
@@ -3295,7 +3362,7 @@ export default function TasksIndex() {
                                                             activeTask.source_path
                                                         }
                                                         title={`Buka halaman ${activeTask.source_label}`}
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-semibold text-navy hover:bg-indigo-100"
+                                                        className="hidden h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-semibold text-navy hover:bg-indigo-100 sm:inline-flex"
                                                     >
                                                         <MapPin className="h-3.5 w-3.5" />
                                                         <span className="hidden xl:inline">
@@ -3311,7 +3378,7 @@ export default function TasksIndex() {
                                             activeTask.room_kind === "group" ||
                                             activeTask.is_group ? null : !isOwner &&
                                               !activeTask.can_act ? (
-                                                <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700">
+                                                <span className="hidden h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 sm:inline-flex">
                                                     <MessageCircle className="h-3.5 w-3.5" />
                                                     Diskusi Tim
                                                 </span>
@@ -3330,7 +3397,7 @@ export default function TasksIndex() {
                                                                         "in_progress",
                                                                     )
                                                                 }
-                                                                className="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                                                                className="hidden h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 sm:inline-flex"
                                                             >
                                                                 Kerjakan
                                                             </button>
@@ -3350,9 +3417,14 @@ export default function TasksIndex() {
                                                                 className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                             >
                                                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                                                {currentFile
-                                                                    ? "Selesai + Bukti"
-                                                                    : "Selesai"}
+                                                                <span>
+                                                                    Selesai
+                                                                </span>
+                                                                {currentFile && (
+                                                                    <span className="hidden sm:inline">
+                                                                        + Bukti
+                                                                    </span>
+                                                                )}
                                                             </button>
                                                         )}
                                                 </>
@@ -3498,30 +3570,77 @@ export default function TasksIndex() {
                                                                 );
                                                             },
                                                         },
+                                                    !notApp &&
+                                                        Boolean(
+                                                            activeTask.source_label,
+                                                        ) &&
+                                                        (isOwner ||
+                                                            isStaffNavigablePath(
+                                                                activeTask.source_path,
+                                                            )) &&
+                                                        Boolean(
+                                                            activeTask.source_path,
+                                                        ) &&
+                                                        activeTask.source_path !==
+                                                            "/tasks" && {
+                                                            label: `Buka ${activeTask.source_label}`,
+                                                            icon: MapPin,
+                                                            run: () =>
+                                                                router.visit(
+                                                                    activeTask.source_path!,
+                                                                ),
+                                                        },
+                                                    !activeTask.is_system_room &&
+                                                        !isOwner &&
+                                                        activeTask.can_act &&
+                                                        activeTask.room_kind !==
+                                                            "direct" &&
+                                                        activeTask.room_kind !==
+                                                            "group" &&
+                                                        !activeTask.is_group &&
+                                                        activeTask.status !==
+                                                            "in_progress" &&
+                                                        activeTask.status !==
+                                                            "completed" &&
+                                                        activeTask.status !==
+                                                            "submitted" && {
+                                                            label: "Tandai sedang dikerjakan",
+                                                            icon: CheckCircle2,
+                                                            run: () =>
+                                                                changeStatus(
+                                                                    "in_progress",
+                                                                ),
+                                                        },
                                                     !activeTask.is_system_room &&
                                                         activeTask.can_delete && {
                                                         label: "Hapus NOT",
                                                         hint: "Untuk semua orang",
                                                         icon: Trash2,
                                                         danger: true,
-                                                        run: () => {
-                                                            if (
-                                                                window.confirm(
-                                                                    `Hapus NOT "${activeTask.title}" untuk semua orang? Chat dan filenya ikut terhapus.`,
-                                                                )
-                                                            ) {
-                                                                router.delete(
-                                                                    `/tasks/${activeTask.id}`,
+                                                        run: async () => {
+                                                            const ok =
+                                                                await askConfirm(
                                                                     {
-                                                                        preserveScroll: true,
-                                                                        onSuccess:
-                                                                            () =>
-                                                                                setMobileChatOpen(
-                                                                                    false,
-                                                                                ),
+                                                                        title: `Hapus NOT "${activeTask.title}"?`,
+                                                                        message:
+                                                                            "Seluruh isi chat dan lampiran di ruang ini akan ikut terhapus untuk semua orang.",
+                                                                        confirmLabel:
+                                                                            "Hapus NOT",
+                                                                        danger: true,
                                                                     },
                                                                 );
-                                                            }
+                                                            if (!ok) return;
+                                                            router.delete(
+                                                                `/tasks/${activeTask.id}`,
+                                                                {
+                                                                    preserveScroll: true,
+                                                                    onSuccess:
+                                                                        () =>
+                                                                            setMobileChatOpen(
+                                                                                false,
+                                                                            ),
+                                                                },
+                                                            );
                                                         },
                                                     },
                                                 ]}
@@ -4639,7 +4758,10 @@ export default function TasksIndex() {
                                                                         </select>
                                                                         <button
                                                                             type="button"
-                                                                            onClick={() =>
+                                                                            disabled={mutatingBusy}
+                                                                            onClick={() => {
+                                                                                if (mutatingBusy) return;
+                                                                                setMutatingBusy(true);
                                                                                 router.post(
                                                                                     `/tasks/${activeTask.id}/messages/${msg.id}/promote`,
                                                                                     {
@@ -4662,10 +4784,14 @@ export default function TasksIndex() {
                                                                                                     [],
                                                                                                 );
                                                                                             },
+                                                                                        onFinish: () =>
+                                                                                            setMutatingBusy(
+                                                                                                false,
+                                                                                            ),
                                                                                     },
-                                                                                )
-                                                                            }
-                                                                            className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white"
+                                                                                );
+                                                                            }}
+                                                                            className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white disabled:opacity-50"
                                                                         >
                                                                             {promoteRecipientIds.length >
                                                                             0
@@ -5504,10 +5630,8 @@ export default function TasksIndex() {
                 )}
 
                 {notApp &&
-                    !(shownMode === "chat" && mobileChatOpen) &&
-                    (shownMode === "chat" ||
-                        shownMode === "week" ||
-                        shownMode === "timeline") &&
+                    shownMode === "chat" &&
+                    !mobileChatOpen &&
                     (isOwner || canCreateNote) && (
                         <button
                             type="button"
@@ -5601,44 +5725,15 @@ export default function TasksIndex() {
 
             {/* Lightbox Zoom Foto */}
             {lightbox && (
-                <div
-                    className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/85 p-4"
-                    onClick={() => setLightbox(null)}
-                >
-                    <div
-                        className="mb-3 flex w-full max-w-3xl items-center justify-between text-white"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <span className="truncate text-xs font-semibold">
-                            {lightbox.name}
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <a
-                                href={`${lightbox.url}?download=1`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold hover:bg-white/25"
-                            >
-                                <Download className="h-3.5 w-3.5" />
-                                Unduh
-                            </a>
-                            <button
-                                type="button"
-                                onClick={() => setLightbox(null)}
-                                className="rounded-lg bg-white/15 p-1.5 hover:bg-white/25"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-                    </div>
-                    <img
-                        src={lightbox.url}
-                        alt={lightbox.name}
-                        onClick={(e) => e.stopPropagation()}
-                        className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-lg"
-                    />
-                </div>
+                <PhotoZoomLightbox
+                    url={lightbox.url}
+                    name={lightbox.name}
+                    onClose={() => setLightbox(null)}
+                />
             )}
 
             {showRecap && (
+                <Suspense fallback={null}>
                 <WeeklyRecapModal
                     recaps={weeklyRecaps}
                     initialId={selectedRecapId}
@@ -5649,6 +5744,7 @@ export default function TasksIndex() {
                         openTaskChat(taskId, messageId ?? null);
                     }}
                 />
+                </Suspense>
             )}
 
             {(isOwner || canCreateNote) && showCreateModal && (
@@ -5720,6 +5816,7 @@ export default function TasksIndex() {
                 onCapture={(file) => handlePickedFile(file)}
                 onCaptureMany={(picked) => handlePickedFiles(picked)}
             />
+            {confirmDialog}
         </>
     );
 }

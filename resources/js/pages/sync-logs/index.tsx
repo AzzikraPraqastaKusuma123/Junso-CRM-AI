@@ -1,5 +1,5 @@
-import { Head, router, usePage } from "@inertiajs/react";
-import { Search } from "lucide-react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
+import { AlertTriangle, Search } from "lucide-react";
 import { useState } from "react";
 import { PageHeader, Pagination } from "@/components/ui";
 import { formatDateTime, statusBadgeClass } from "@/lib/format";
@@ -18,13 +18,21 @@ type LogRow = {
 
 type SyncLogsProps = SharedProps & {
     logs: Paginated<LogRow>;
-    channels: Array<{ id: number; name: string }>;
+    channels: Array<{ id: number; code?: string; name: string }>;
     syncSummary?: {
         success_24h: number;
         failed_24h: number;
         web_source_url: string;
         web_last_synced_at: string | null;
     };
+    repeatedFailures?: Array<{
+        channel_id: number | null;
+        channel_name: string;
+        topic: string;
+        message: string;
+        count: number;
+        last_at: string | null;
+    }>;
     filters: {
         channel_id: string;
         status: string;
@@ -34,8 +42,13 @@ type SyncLogsProps = SharedProps & {
 };
 
 export default function SyncLogsIndex() {
-    const { logs, channels, syncSummary, filters } =
-        usePage<SyncLogsProps>().props;
+    const {
+        logs,
+        channels,
+        syncSummary,
+        repeatedFailures = [],
+        filters,
+    } = usePage<SyncLogsProps>().props;
     const [search, setSearch] = useState(filters.search ?? "");
 
     const navigate = (patch: Partial<SyncLogsProps["filters"]>) => {
@@ -101,13 +114,154 @@ export default function SyncLogsIndex() {
                     </div>
                 )}
 
+                {/* Ringkasan Kendala Berulang (48 Jam) */}
+                {repeatedFailures.length > 0 && (
+                    <section
+                        aria-label="Ringkasan kendala berulang 48 jam"
+                        className="rounded-[10px] border border-rose-200/80 bg-rose-50/40 p-3.5 sm:p-4"
+                    >
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-[13px] font-semibold text-rose-950">
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
+                                <span>
+                                    Kendala Berulang (48 Jam Terakhir)
+                                </span>
+                            </div>
+                            <Link
+                                href="/settings"
+                                className="text-[12px] font-medium text-navy hover:underline"
+                            >
+                                Buka Setelan API →
+                            </Link>
+                        </div>
+                        <div className="divide-y divide-rose-200/60 overflow-hidden rounded-lg border border-rose-200/70 bg-surface">
+                            {repeatedFailures.map((item, idx) => (
+                                <div
+                                    key={`${item.topic}-${idx}`}
+                                    className="flex flex-col gap-2 px-3 py-2.5 text-[12px] sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800 tabular-nums">
+                                                {item.count}x
+                                            </span>
+                                            <span className="font-semibold text-text-primary">
+                                                {item.channel_name}
+                                            </span>
+                                            <span className="font-mono text-[11px] text-text-muted">
+                                                {item.topic}
+                                            </span>
+                                        </div>
+                                        <p className="mt-0.5 truncate text-text-secondary">
+                                            {item.message || "Tanpa detail pesan"}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSearch(item.topic);
+                                            navigate({
+                                                status: "failed",
+                                                search: item.topic,
+                                                channel_id: item.channel_id
+                                                    ? String(item.channel_id)
+                                                    : "all",
+                                            });
+                                        }}
+                                        className="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-navy hover:bg-surface-muted"
+                                    >
+                                        Filter Log Ini
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* Filter Cepat 1-Klik per Status dan Platform */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSearch("");
+                            navigate({
+                                channel_id: "all",
+                                status: "all",
+                                direction: "all",
+                                search: "",
+                            });
+                        }}
+                        className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${
+                            filters.channel_id === "all" &&
+                            filters.status === "all" &&
+                            !filters.search
+                                ? "border-navy bg-navy text-white"
+                                : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                        }`}
+                    >
+                        Semua Log
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            navigate({
+                                status:
+                                    filters.status === "failed"
+                                        ? "all"
+                                        : "failed",
+                            })
+                        }
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${
+                            filters.status === "failed"
+                                ? "border-danger bg-danger text-white"
+                                : "border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
+                        }`}
+                    >
+                        <span>Gagal Saja</span>
+                        {syncSummary && syncSummary.failed_24h > 0 && (
+                            <span
+                                className={`rounded px-1 text-[10.5px] font-semibold tabular-nums ${
+                                    filters.status === "failed"
+                                        ? "bg-white/20 text-white"
+                                        : "bg-rose-200/80 text-rose-900"
+                                }`}
+                            >
+                                {syncSummary.failed_24h}
+                            </span>
+                        )}
+                    </button>
+                    {channels.map((c) => {
+                        const active = filters.channel_id === String(c.id);
+                        return (
+                            <button
+                                key={`chip-${c.id}`}
+                                type="button"
+                                onClick={() =>
+                                    navigate({
+                                        channel_id: active
+                                            ? "all"
+                                            : String(c.id),
+                                    })
+                                }
+                                className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${
+                                    active
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                                }`}
+                            >
+                                {c.name}
+                            </button>
+                        );
+                    })}
+                </div>
+
                 <div className="flex flex-wrap gap-3 rounded-[10px] border border-border-subtle bg-surface p-3 text-xs shadow-xs">
                     <select
                         value={filters.channel_id}
                         onChange={(e) =>
                             navigate({ channel_id: e.target.value })
                         }
-                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
+                        className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none transition-colors duration-150 focus:border-navy sm:h-9 sm:w-auto"
                     >
                         <option value="all">Semua Toko</option>
                         {channels.map((c) => (
@@ -122,7 +276,7 @@ export default function SyncLogsIndex() {
                         onChange={(e) =>
                             navigate({ direction: e.target.value })
                         }
-                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
+                        className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none transition-colors duration-150 focus:border-navy sm:h-9 sm:w-auto"
                     >
                         <option value="all">Semua Arah</option>
                         <option value="inbound">Data Masuk (Inbound)</option>

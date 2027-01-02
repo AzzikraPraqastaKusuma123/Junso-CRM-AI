@@ -836,79 +836,136 @@ export function DailyTable({
     rows: LiveDayRow[];
     financial: boolean;
 }) {
+    const ordered = [...rows].reverse();
+
     return (
-        <div className="max-h-64 overflow-auto rounded-lg border border-border-subtle">
-            <table className="w-full min-w-[680px] text-xs tabular-nums">
-                <thead className="sticky top-0 bg-surface-muted text-[11px] text-text-muted">
-                    <tr>
-                        <th className="px-2 py-1.5 text-left font-medium whitespace-nowrap">
-                            Tanggal
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            LIVE
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            Durasi
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            View LIVE
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            Puncak
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            Pesanan
-                        </th>
-                        {financial && (
-                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                                Omzet LIVE
-                            </th>
-                        )}
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            View Konten
-                        </th>
-                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
-                            Konten Baru
-                        </th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle/60">
-                    {[...rows].reverse().map((r) => (
-                        <tr key={r.date}>
-                            <td className="px-2 py-1.5 whitespace-nowrap text-text-primary">
+        <>
+            <div className="max-h-80 space-y-2 overflow-y-auto md:hidden">
+                {ordered.map((r) => (
+                    <div
+                        key={r.date}
+                        className="rounded-lg border border-border-subtle bg-surface-muted/35 p-2.5 text-xs tabular-nums"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-text-primary">
                                 {r.label}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                                {r.lives}
-                            </td>
-                            <td className="px-2 py-1.5 text-right whitespace-nowrap">
-                                {r.minutes > 0 ? duration(r.minutes) : "–"}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                                {fmt(r.live_views)}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                                {r.peak > 0 ? fmt(r.peak) : "–"}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                                {fmt(r.orders)}
-                            </td>
-                            {financial && (
-                                <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                            </span>
+                            <span className="text-[11px] text-text-muted">
+                                {r.lives} LIVE
+                                {r.minutes > 0 ? ` · ${duration(r.minutes)}` : ""}
+                            </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
+                            <div className="rounded bg-surface px-2 py-1">
+                                <span className="block text-[10px] text-text-muted">
+                                    View LIVE
+                                </span>
+                                <span className="font-semibold text-text-primary">
+                                    {fmt(r.live_views)}
+                                </span>
+                            </div>
+                            <div className="rounded bg-surface px-2 py-1">
+                                <span className="block text-[10px] text-text-muted">
+                                    Puncak / Ord
+                                </span>
+                                <span className="font-semibold text-text-primary">
+                                    {r.peak > 0 ? fmt(r.peak) : "–"} / {fmt(r.orders)}
+                                </span>
+                            </div>
+                            <div className="rounded bg-surface px-2 py-1">
+                                <span className="block text-[10px] text-text-muted">
+                                    Konten ({r.new_posts})
+                                </span>
+                                <span className="font-semibold text-text-primary">
+                                    {fmt(r.content_views)}
+                                </span>
+                            </div>
+                        </div>
+                        {financial && (
+                            <div className="mt-1.5 flex items-center justify-between border-t border-border-subtle/70 pt-1.5 text-[11px]">
+                                <span className="text-text-muted">Omzet LIVE</span>
+                                <span className="font-semibold text-navy">
                                     {rupiah(r.gmv ?? 0)}
-                                </td>
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                ))}
+            </div>
+
+            <div className="hidden max-h-64 overflow-auto rounded-lg border border-border-subtle md:block">
+                <table className="w-full min-w-[680px] text-xs tabular-nums">
+                    <thead className="sticky top-0 bg-surface-muted text-[11px] text-text-muted">
+                        <tr>
+                            <th className="px-2 py-1.5 text-left font-medium whitespace-nowrap">
+                                Tanggal
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                LIVE
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                Durasi
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                View LIVE
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                Puncak
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                Pesanan
+                            </th>
+                            {financial && (
+                                <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                    Omzet LIVE
+                                </th>
                             )}
-                            <td className="px-2 py-1.5 text-right">
-                                {fmt(r.content_views)}
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                                {r.new_posts}
-                            </td>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                View Konten
+                            </th>
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
+                                Konten Baru
+                            </th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle/60">
+                        {ordered.map((r) => (
+                            <tr key={r.date}>
+                                <td className="px-2 py-1.5 whitespace-nowrap text-text-primary">
+                                    {r.label}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                    {r.lives}
+                                </td>
+                                <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                                    {r.minutes > 0 ? duration(r.minutes) : "–"}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                    {fmt(r.live_views)}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                    {r.peak > 0 ? fmt(r.peak) : "–"}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                    {fmt(r.orders)}
+                                </td>
+                                {financial && (
+                                    <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                                        {rupiah(r.gmv ?? 0)}
+                                    </td>
+                                )}
+                                <td className="px-2 py-1.5 text-right">
+                                    {fmt(r.content_views)}
+                                </td>
+                                <td className="px-2 py-1.5 text-right">
+                                    {r.new_posts}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
     );
 }
 
@@ -1299,6 +1356,13 @@ export function ScheduleList({
     }
 
     const cancel = (id: number) => {
+        if (
+            !window.confirm(
+                "Batalkan jadwal LIVE ini? Pengingat otomatis untuk jadwal ini akan dihentikan.",
+            )
+        ) {
+            return;
+        }
         setBusyId(id);
         router.visit(`/live-schedules/${id}`, {
             method: "delete",

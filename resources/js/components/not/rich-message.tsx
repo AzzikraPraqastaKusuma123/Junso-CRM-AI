@@ -322,14 +322,14 @@ export function VideoCard({
     const frameCls =
         !playing && !video.thumbnail
             ? compact
-                ? "h-[120px] w-[220px]"
+                ? "h-[120px] w-[min(100%,220px)]"
                 : "h-[164px] w-[min(100%,300px)]"
             : video.vertical
               ? compact
                   ? "aspect-[9/16] w-[112px] sm:w-[150px]"
                   : "aspect-[9/16] w-[min(100%,280px)]"
               : compact
-                ? "aspect-video w-[240px]"
+                ? "aspect-video w-[min(100%,240px)]"
                 : "aspect-video w-[min(100%,420px)]";
 
     return (

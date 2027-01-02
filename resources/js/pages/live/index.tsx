@@ -31,6 +31,7 @@ import { LiveSessionInsightDrawer } from "@/components/live/live-session-insight
 import { ScheduleAuditTab } from "@/components/live/schedule-audit-tab";
 import type { ScheduleAuditData } from "@/components/live/schedule-audit-tab";
 import { PageHeader, Pagination, Tabs } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import type { Paginated, SharedProps } from "@/types";
 
 type Tab = "now" | "schedule" | "history" | "content" | "host" | "ai";
@@ -248,6 +249,7 @@ export default function LivePage() {
             const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
             const res = await fetch("/live/check-connections", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
                     "X-Requested-With": "XMLHttpRequest",
@@ -255,7 +257,11 @@ export default function LivePage() {
                 },
             });
             if (res.ok) {
-                const payload = await res.json();
+                const payload = (await res.json().catch(() => ({}))) as {
+                    connections?: typeof initialConnections;
+                    ok?: boolean;
+                    summary?: string;
+                };
                 if (Array.isArray(payload.connections)) {
                     setConnections(payload.connections);
                 }
@@ -267,7 +273,7 @@ export default function LivePage() {
                 setCheckSummary({
                     ok: false,
                     message:
-                        "Gagal memeriksa koneksi API (HTTP " +
+                        "Gagal memeriksa koneksi platform (HTTP " +
                         res.status +
                         ").",
                 });
@@ -275,7 +281,7 @@ export default function LivePage() {
         } catch {
             setCheckSummary({
                 ok: false,
-                message: "Koneksi ke server CRM terputus saat menguji API.",
+                message: "Koneksi ke server CRM terputus saat menguji sambungan.",
             });
         } finally {
             setCheckingConn(false);
@@ -599,7 +605,11 @@ export default function LivePage() {
                 )}
 
                 {tab === "host" && props.hostRecap && (
-                    <HostRecap data={props.hostRecap} financial={financial} />
+                    <HostRecap
+                        data={props.hostRecap}
+                        financial={financial}
+                        canOpenNot={Boolean(props.canOpenNot)}
+                    />
                 )}
 
                 {tab === "ai" && (
@@ -1393,12 +1403,7 @@ function ContentPreviewDrawer({
     onClose: () => void;
 }) {
     const videoId = extractTikTokVideoId(content);
-
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+    useModalBehavior(true, onClose);
 
     const metrics: [string, string][] = [
         ["Total view", fmt(content.views)],

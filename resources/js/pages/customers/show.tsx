@@ -52,11 +52,13 @@ export default function CustomerShow() {
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [insight, setInsight] = useState<CustomerInsight | null>(null);
     const [loading, setLoading] = useState(false);
+    const [aiError, setAiError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [notes, setNotes] = useState(customer.ai_notes);
 
     const runAiInsight = async () => {
         setLoading(true);
+        setAiError(null);
         try {
             const res = await fetch(`/customers/${customer.id}/ai-insight`, {
                 method: "POST",
@@ -67,13 +69,33 @@ export default function CustomerShow() {
                     ...csrfHeaders(),
                 },
             });
-            if (res.ok) {
-                const data = (await res.json()) as CustomerInsight;
-                setInsight(data);
-                setNotes(
-                    `${data.summary}\n\nLangkah disarankan: ${data.next_best_action}`,
+            const data = (await res.json().catch(() => null)) as
+                | (CustomerInsight & { message?: string })
+                | null;
+            if (!res.ok || !data) {
+                setAiError(
+                    data?.message ||
+                        (res.status === 419
+                            ? "Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi."
+                            : `Gagal menyusun sapaan AI (HTTP ${res.status}).`),
                 );
+                return;
             }
+            setInsight({
+                ...data,
+                product_recommendations: Array.isArray(
+                    data.product_recommendations,
+                )
+                    ? data.product_recommendations
+                    : [],
+            });
+            setNotes(
+                `${data.summary}\n\nLangkah disarankan: ${data.next_best_action}`,
+            );
+        } catch {
+            setAiError(
+                "Tidak dapat terhubung ke server saat membuat sapaan WhatsApp.",
+            );
         } finally {
             setLoading(false);
         }
@@ -81,9 +103,13 @@ export default function CustomerShow() {
 
     const copyWhatsapp = async () => {
         if (!insight) return;
-        await navigator.clipboard.writeText(insight.whatsapp_script);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        try {
+            await navigator.clipboard.writeText(insight.whatsapp_script);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setAiError("Gagal menyalin teks ke clipboard browser.");
+        }
     };
 
     return (
@@ -114,6 +140,15 @@ export default function CustomerShow() {
                         </>
                     }
                 />
+
+                {aiError && (
+                    <div
+                        role="alert"
+                        className="rounded-[10px] border border-danger/30 bg-rose-50 px-4 py-2.5 text-[12.5px] font-medium text-danger"
+                    >
+                        {aiError}
+                    </div>
+                )}
 
                 {/* Saran dan contoh sapaan WhatsApp */}
                 {(insight || notes) && (
@@ -149,16 +184,19 @@ export default function CustomerShow() {
                                             Produk yang Cocok Ditawarkan
                                         </p>
                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                            {insight.product_recommendations.map(
-                                                (rec, i) => (
-                                                    <span
-                                                        key={i}
-                                                        className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-navy"
-                                                    >
-                                                        {rec}
-                                                    </span>
-                                                ),
-                                            )}
+                                            {(Array.isArray(
+                                                insight.product_recommendations,
+                                            )
+                                                ? insight.product_recommendations
+                                                : []
+                                            ).map((rec, i) => (
+                                                <span
+                                                    key={i}
+                                                    className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                                >
+                                                    {rec}
+                                                </span>
+                                            ))}
                                         </div>
                                     </div>
                                 </div>

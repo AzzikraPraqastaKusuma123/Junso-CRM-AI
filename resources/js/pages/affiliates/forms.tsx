@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { btn, PageHeader, SectionCard } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import type { SharedProps } from "@/types";
 
 type FormField = {
@@ -84,6 +85,7 @@ export default function AffiliateFormsPage() {
     );
     const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
     const [showCreateForm, setShowCreateForm] = useState(false);
+    const [busyFormId, setBusyFormId] = useState<number | null>(null);
 
     useEffect(() => {
         setForms(initial.forms);
@@ -280,22 +282,30 @@ export default function AffiliateFormsPage() {
                                         </button>
                                         <button
                                             type="button"
+                                            disabled={busyFormId === f.id}
                                             onClick={() =>
                                                 router.patch(
                                                     `/affiliates/forms/${f.id}/toggle`,
                                                     {},
-                                                    { preserveScroll: true },
+                                                    {
+                                                        preserveScroll: true,
+                                                        onStart: () => setBusyFormId(f.id),
+                                                        onFinish: () => setBusyFormId(null),
+                                                    },
                                                 )
                                             }
-                                            className="rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-muted hover:text-text-primary"
+                                            className="rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-muted hover:text-text-primary disabled:opacity-50"
                                         >
-                                            {f.is_active
-                                                ? "Tutup Form"
-                                                : "Buka Form"}
+                                            {busyFormId === f.id
+                                                ? "Menyimpan..."
+                                                : f.is_active
+                                                  ? "Tutup Form"
+                                                  : "Buka Form"}
                                         </button>
                                         {canDelete && forms.length > 1 && (
                                             <button
                                                 type="button"
+                                                disabled={busyFormId === f.id}
                                                 onClick={() => {
                                                     if (
                                                         window.confirm(
@@ -306,11 +316,13 @@ export default function AffiliateFormsPage() {
                                                             `/affiliates/forms/${f.id}`,
                                                             {
                                                                 preserveScroll: true,
+                                                                onStart: () => setBusyFormId(f.id),
+                                                                onFinish: () => setBusyFormId(null),
                                                             },
                                                         );
                                                     }
                                                 }}
-                                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                                                 title="Hapus formulir ini"
                                                 aria-label="Hapus formulir ini"
                                             >
@@ -797,6 +809,7 @@ function FormBuilderEditor({
 }
 
 function CreateFormModal({ onClose }: { onClose: () => void }) {
+    useModalBehavior(true, onClose);
     const form = useForm({
         title: "",
         slug: "",
@@ -820,9 +833,12 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
             role="dialog"
             aria-modal="true"
             aria-label="Buat Link Formulir Baru"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
         >
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
+            <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-bold text-text-primary">
@@ -836,7 +852,8 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
+                        aria-label="Tutup form buat link"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted sm:h-8 sm:w-8"
                     >
                         <X className="h-4 w-4" />
                     </button>

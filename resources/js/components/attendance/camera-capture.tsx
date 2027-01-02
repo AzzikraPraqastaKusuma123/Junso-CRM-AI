@@ -2,6 +2,7 @@ import { Camera, LoaderCircle, RefreshCw, SwitchCamera, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SignScanOverlay } from "@/components/attendance/sign-scan-overlay";
 import { btn } from "@/components/ui";
+import { useModalBehavior } from "@/hooks/use-modal-behavior";
 import { distanceMeters, formatDistance } from "@/lib/attendance-geo";
 import {
     captureStampedPhoto,
@@ -176,6 +177,7 @@ export function CameraCapture({
     const [capturing, setCapturing] = useState(false);
     const [error, setError] = useState("");
     const [shot, setShot] = useState<{ blob: Blob; url: string } | null>(null);
+    useModalBehavior(true, onClose);
 
     const serverOffset = useMemo(
         () =>
@@ -300,8 +302,8 @@ export function CameraCapture({
             aria-modal="true"
             aria-label={title}
         >
-            <div className="flex w-full max-w-md flex-col overflow-hidden bg-surface shadow-2xl sm:rounded-[12px]">
-                <div className="pt-safe flex items-center justify-between border-b border-border-subtle px-4 py-3">
+            <div className="flex h-dvh max-h-dvh w-full max-w-md flex-col overflow-hidden bg-surface shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-[12px]">
+                <div className="pt-safe flex shrink-0 items-center justify-between border-b border-border-subtle px-4 py-3">
                     <div className="min-w-0">
                         <p className="text-[14px] font-semibold text-text-primary">
                             {title}
@@ -314,14 +316,14 @@ export function CameraCapture({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="rounded-lg p-1.5 text-text-muted hover:bg-surface-muted"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted sm:h-8 sm:w-8"
                         aria-label="Tutup kamera"
                     >
                         <X className="h-5 w-5" />
                     </button>
                 </div>
 
-                <div className="relative min-h-0 flex-1 overflow-hidden bg-black sm:aspect-[3/4] sm:flex-none">
+                <div className="relative min-h-[200px] flex-1 overflow-hidden bg-black sm:aspect-[3/4] sm:max-h-[calc(92dvh-8.5rem)]">
                     {shot ? (
                         <img
                             src={shot.url}

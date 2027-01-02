@@ -416,10 +416,13 @@ class WebPushService
     private function subject(): string
     {
         $url = (string) config('app.url');
-        if (str_starts_with($url, 'https://')) {
+        $host = parse_url($url, PHP_URL_HOST) ?: '';
+        if (str_starts_with($url, 'https://') && $host !== '' && $host !== 'localhost' && ! filter_var($host, FILTER_VALIDATE_IP)) {
             return rtrim($url, '/');
         }
-        $host = parse_url($url, PHP_URL_HOST) ?: 'localhost';
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || filter_var($host, FILTER_VALIDATE_IP)) {
+            return 'mailto:admin@junso.id';
+        }
 
         return 'mailto:noreply@'.$host;
     }

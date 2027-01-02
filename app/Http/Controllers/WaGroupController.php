@@ -285,6 +285,7 @@ class WaGroupController extends Controller implements HasMiddleware
                 'gateway_ready' => $token !== '',
                 'token_set' => $token !== '',
                 'webhook_set' => trim((string) $settings->get('wa_group_webhook_secret')) !== '',
+                'webhook_weak' => ($weakLen = strlen(trim((string) $settings->get('wa_group_webhook_secret')))) > 0 && $weakLen < 24,
                 'webhook_url' => url('/webhooks/wa').'?secret=ISI_KUNCI_PENGAMAN',
                 'can_configure' => $canConfigure,
                 'cooldown_seconds' => WhatsAppGroupBotService::GROUP_COOLDOWN_SECONDS,
@@ -316,13 +317,15 @@ class WaGroupController extends Controller implements HasMiddleware
             'wa_group_base_url' => ['nullable', 'url', 'max:255'],
             'wa_group_trigger_word' => ['nullable', 'string', 'max:40'],
             'wa_group_token' => ['nullable', 'string', 'max:255'],
-            'wa_group_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'wa_group_webhook_secret' => ['nullable', 'string', 'min:24', 'max:255'],
             'clear_token' => ['nullable', 'boolean'],
             'clear_webhook_secret' => ['nullable', 'boolean'],
             'wa_group_listen_only' => ['nullable', 'boolean'],
             'wa_group_daily_limit' => ['nullable', 'integer', 'min:'.WaGroupSendGuard::MIN_LIMIT, 'max:'.WaGroupSendGuard::MAX_LIMIT],
             'wa_group_cs_user_ids' => ['nullable', 'array', 'max:20'],
             'wa_group_cs_user_ids.*' => ['integer', 'exists:users,id'],
+        ], [
+            'wa_group_webhook_secret.min' => 'Kunci pengaman minimal 24 huruf supaya tidak bisa ditebak. Tekan Buat kunci acak.',
         ]);
 
         $values = [

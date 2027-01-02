@@ -168,6 +168,9 @@ class TikTokPublisher implements SocialPublisher
      */
     public static function chunkPlan(int $size): array
     {
+        if ($size <= 0) {
+            throw new RuntimeException('Ukuran file video TikTok tidak valid (0 byte). Unggah ulang video terlebih dahulu.');
+        }
         if ($size <= self::SINGLE_CHUNK_MAX) {
             return [$size, 1];
         }
